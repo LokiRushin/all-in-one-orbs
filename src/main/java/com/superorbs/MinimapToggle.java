@@ -1,0 +1,224 @@
+package com.superorbs;
+
+import com.superorbs.render.OrbShape;
+import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
+import java.util.Collection;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import net.runelite.api.Client;
+import net.runelite.api.Menu;
+import net.runelite.api.MenuAction;
+import net.runelite.api.MenuEntry;
+import net.runelite.api.Point;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarClientID;
+import net.runelite.api.widgets.Widget;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.Keybind;
+import net.runelite.client.util.HotkeyListener;
+
+/**
+ * Compact Orbs parity: show or hide the game minimap with a hotkey and with a right-click entry on the orb rings. Both
+ * only call {@code flip}, which flips the "Hide minimap" setting (so it syncs and survives restarts).
+ *
+ * <p>The idea (a hotkey plus a "toggle" entry with a click handler) follows Compact Orbs (BSD-2, copyright (c) 2025
+ * cue / its-cue): {@code CompactOrbsPlugin.keyPressed}, {@code CompactOrbsManager.addCustomMenuEntries}. The typing
+ * guard follows RuneLite's Key Remapping plugin (BSD-2, Copyright (c) 2018 Abex, Adam and RuneLite contributors; Key Remapping plugin header: "Adam, Abexlry and RuneLite contributors"): {@code chatboxFocused} and
+ * {@code isDialogOpen} (focused input field, chat-box dialog, world map search) and its "Press Enter to Chat..." lock.
+ */
+public class MinimapToggle
+{
+	static final String OPTION = "Toggle minimap";
+	private static final String PRESS_ENTER = "press enter to chat";
+
+	private final Client client;
+	private final ClientThread clientThread;
+	private final BooleanSupplier menuEnabled;
+	private final Supplier<Collection<Rectangle>> rings;
+	private final Supplier<OrbShape> shape;
+	private final Runnable flip;
+	private final HotkeyListener hotkey;
+
+	public MinimapToggle(Client client, ClientThread clientThread, Supplier<Keybind> key, BooleanSupplier menuEnabled,
+		Supplier<Collection<Rectangle>> rings, Runnable flip)
+	{
+		this(client, clientThread, key, menuEnabled, rings, flip, () -> OrbShape.CIRCLE);
+	}
+
+	public MinimapToggle(Client client, ClientThread clientThread, Supplier<Keybind> key, BooleanSupplier menuEnabled,
+		Supplier<Collection<Rectangle>> rings, Runnable flip, Supplier<OrbShape> shape)
+	{
+		this.client = client;
+		this.clientThread = clientThread;
+		this.menuEnabled = menuEnabled;
+		this.rings = rings;
+		this.shape = shape;
+		this.flip = flip;
+		this.hotkey = new HotkeyListener(key)
+		{
+			@Override
+			public void keyPressed(KeyEvent e)
+			{
+				// text is being entered: the listener never sees the key (so it is neither used nor consumed)
+				if (!key.get().matches(e))
+				{
+					return;
+				}
+				Boolean typingNow = sampledTyping;
+				Boolean lockedNow = sampledLocked;
+				// Fable review m7: no sample yet (before the first client tick, or the last one failed) counts as
+				// typing: the key is left alone rather than reading widgets here on the AWT thread
+				if (typingNow == null || lockedNow == null || typingNow || (plainPrintable(e) && !lockedNow))
+				{
+					return;
+				}
+				super.keyPressed(e);
+			}
+
+			@Override
+			public void hotkeyPressed()
+			{
+				onHotkey();
+			}
+		};
+	}
+
+	/** M10: what the key handler (AWT thread) reads; sampled on the client thread every client tick. */
+	private volatile Boolean sampledTyping;
+	private volatile Boolean sampledLocked;
+
+	/** Client thread, every client tick: reads the widgets and varcs where they belong. */
+	public void sample()
+	{
+		try
+		{
+			sampledTyping = typing();
+			sampledLocked = chatLocked();
+		}
+		catch (RuntimeException e)
+		{
+			sampledTyping = null;
+			sampledLocked = null;
+		}
+	}
+
+	public HotkeyListener hotkey()
+	{
+		return hotkey;
+	}
+
+	/** Key pressed (AWT thread): the flip happens on the client thread. */
+	void onHotkey()
+	{
+		if (clientThread != null)
+		{
+			clientThread.invokeLater(flip);
+		}
+		else
+		{
+			flip.run();
+		}
+	}
+
+	/** An unmodified letter, digit, symbol or space: the kind of key that starts a chat message. */
+	static boolean plainPrintable(KeyEvent e)
+	{
+		char c = e.getKeyChar();
+		return c != KeyEvent.CHAR_UNDEFINED && !Character.isISOControl(c)
+			&& !e.isControlDown() && !e.isAltDown() && !e.isMetaDown();
+	}
+
+	/** Key Remapping's lock is on and showing "Press Enter to Chat...": plain keys are free for hotkeys. */
+	boolean chatLocked()
+	{
+		Widget input = client.getWidget(InterfaceID.Chatbox.INPUT);
+		String text = input == null ? null : input.getText();
+		return text != null && text.toLowerCase(java.util.Locale.ROOT).contains(PRESS_ENTER);
+	}
+
+	/** True while text is being entered somewhere (the key belongs to the text). */
+	boolean typing()
+	{
+		if (client.getFocusedInputFieldWidget() != null)
+		{
+			return true;
+		}
+		// text already in the chat line
+		String line = client.getVarcStrValue(VarClientID.CHATINPUT);
+		if (line != null && !line.isEmpty())
+		{
+			return true;
+		}
+		// a chat-box dialog (bank / GE search, Enter amount, names ...), as Key Remapping's isDialogOpen
+		if (selfHidden(InterfaceID.Chatbox.MES_LAYER_HIDE) || selfHidden(InterfaceID.Chatbox.CHATDISPLAY)
+			|| shown(InterfaceID.BankpinKeypad.UNIVERSE))
+		{
+			return true;
+		}
+		// report abuse and the display-name box, as Key Remapping's chatboxFocused
+		if (client.getWidget(InterfaceID.Reportabuse.UNIVERSE) != null
+			|| (client.getWidget(InterfaceID.DisplaynameMenu.ENTERNAME) != null
+			&& client.getVarcIntValue(VarClientID.DISPLAYNAME_INPUT_LISTENING) == 1))
+		{
+			return true;
+		}
+		// world map search box
+		return client.getWidget(InterfaceID.Worldmap.MAPLIST_DISPLAY) != null
+			&& client.getVarcIntValue(VarClientID.WORLDMAP_SEARCHING) == 1;
+	}
+
+	private boolean selfHidden(int id)
+	{
+		Widget w = client.getWidget(id);
+		return w != null && w.isSelfHidden();
+	}
+
+	private boolean shown(int id)
+	{
+		Widget w = client.getWidget(id);
+		return w != null && !w.isSelfHidden();
+	}
+
+	/** True while the mouse is over one of our drawn rings. */
+	private boolean overRing()
+	{
+		Point m = client.getMouseCanvasPosition();
+		if (m == null)
+		{
+			return false;
+		}
+		OrbShape drawnShape = shape.get();
+		for (Rectangle r : rings.get())
+		{
+			if (drawnShape.containsPixel(r, m.getX(), m.getY(), r.width / 2.0))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Adds the toggle after the game has made its left-click decision. */
+	public void onMenuOpened()
+	{
+		if (!menuEnabled.getAsBoolean() || !overRing())
+		{
+			return;
+		}
+		Menu menu = client.getMenu();
+		MenuEntry[] entries = menu.getMenuEntries();
+		for (MenuEntry entry : entries)
+		{
+			if (OPTION.equals(entry.getOption()))
+			{
+				return;
+			}
+		}
+		menu.createMenuEntry(entries.length > 1 && entries[0].getType() == MenuAction.CANCEL ? 1 : 0)
+			.setOption(OPTION)
+			.setTarget("")
+			.setType(MenuAction.RUNELITE)
+			.onClick(c -> flip.run());
+	}
+}

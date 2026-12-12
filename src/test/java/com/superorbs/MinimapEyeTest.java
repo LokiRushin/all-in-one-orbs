@@ -1,0 +1,206 @@
+package com.superorbs;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.when;
+
+import com.superorbs.data.Cfg;
+import com.superorbs.overlay.MinimapEyeOverlay;
+import java.awt.Canvas;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import net.runelite.api.gameval.InterfaceID;
+import org.junit.Test;
+
+public class MinimapEyeTest
+{
+	@Test
+	public void optionalEyeTogglesOnlyTheMinimapAndConsumesItsOwnClick()
+	{
+		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL));
+		assertFalse(game.overlays().stream().anyMatch(o -> o instanceof MinimapEyeOverlay));
+		game.writesStick = true;
+		org.mockito.Mockito.doAnswer(call ->
+		{
+			game.written.put("hideMinimap", call.getArgument(2));
+			return null;
+		}).when(game.configManager).setConfiguration(org.mockito.ArgumentMatchers.eq(SuperOrbsConfig.GROUP),
+			org.mockito.ArgumentMatchers.eq("hideMinimap"), org.mockito.ArgumentMatchers.any(Object.class));
+		game.written.put("minimapToggleButton", true);
+		when(game.client.getRealDimensions()).thenReturn(new java.awt.Dimension(480, 160));
+		game.configChanged("minimapToggleButton", "true");
+		com.superorbs.nativeorbs.Fake map = game.addWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP, 300, 20, 100, 100);
+		when(map.w.getBounds()).thenReturn(new Rectangle(300, 20, 100, 100));
+		MinimapEyeOverlay eye = (MinimapEyeOverlay) game.overlays().stream()
+			.filter(o -> o instanceof MinimapEyeOverlay).findFirst().get();
+		BufferedImage image = new BufferedImage(480, 160, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = image.createGraphics();
+		try
+		{
+			eye.render(g);
+			assertTrue(image.getRGB(285, 52) != 0);
+			assertFalse(mouse(eye, MouseEvent.MOUSE_PRESSED, 200).isConsumed());
+			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
+			game.menuOpen(true);
+			assertTrue(mouse(eye, MouseEvent.MOUSE_RELEASED, 285).isConsumed());
+			game.runQueued();
+			assertFalse(map.w.isHidden());
+			game.menuOpen(false);
+			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
+			assertTrue(mouse(eye, MouseEvent.MOUSE_RELEASED, 285).isConsumed());
+			assertTrue(mouse(eye, MouseEvent.MOUSE_CLICKED, 285).isConsumed());
+			game.runQueued();
+			game.frame();
+			assertEquals(Boolean.TRUE, game.written.get("hideMinimap"));
+			assertTrue(map.w.isHidden());
+			eye.render(g);
+			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
+			assertTrue(mouse(eye, MouseEvent.MOUSE_RELEASED, 285).isConsumed());
+			game.runQueued();
+			game.frame();
+			assertEquals(Boolean.FALSE, game.written.get("hideMinimap"));
+			assertFalse(map.w.isHidden());
+			game.written.put("minimapToggleButton", false);
+			game.configChanged("minimapToggleButton", "false");
+			assertFalse(game.overlays().contains(eye));
+		}
+		finally
+		{
+			g.dispose();
+			game.shutDown();
+		}
+	}
+
+	/** Fable review m5: with the minimap hidden, a wider window moves the eye with the top-right corner. */
+	@Test
+	public void theEyeFollowsTheCornerWhenTheWindowWidensWhileTheMinimapIsHidden()
+	{
+		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL));
+		game.writesStick = true;
+		org.mockito.Mockito.doAnswer(call ->
+		{
+			game.written.put("hideMinimap", call.getArgument(2));
+			return null;
+		}).when(game.configManager).setConfiguration(org.mockito.ArgumentMatchers.eq(SuperOrbsConfig.GROUP),
+			org.mockito.ArgumentMatchers.eq("hideMinimap"), org.mockito.ArgumentMatchers.any(Object.class));
+		game.written.put("minimapToggleButton", true);
+		when(game.client.getRealDimensions()).thenReturn(new java.awt.Dimension(480, 160));
+		game.configChanged("minimapToggleButton", "true");
+		com.superorbs.nativeorbs.Fake map = game.addWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP, 300, 20, 100, 100);
+		when(map.w.getBounds()).thenReturn(new Rectangle(300, 20, 100, 100));
+		MinimapEyeOverlay eye = (MinimapEyeOverlay) game.overlays().stream()
+			.filter(o -> o instanceof MinimapEyeOverlay).findFirst().get();
+		BufferedImage image = new BufferedImage(680, 160, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = image.createGraphics();
+		try
+		{
+			eye.render(g);
+			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
+			assertTrue(mouse(eye, MouseEvent.MOUSE_RELEASED, 285).isConsumed());
+			assertTrue(mouse(eye, MouseEvent.MOUSE_CLICKED, 285).isConsumed());
+			game.runQueued();
+			game.frame();
+			assertTrue("minimap hidden", map.w.isHidden());
+			// the window grows 200 px wider; the hidden minimap's widget still reports its old place
+			when(game.client.getRealDimensions()).thenReturn(new java.awt.Dimension(680, 160));
+			eye.render(g);
+			assertFalse("the eye left its old spot", mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
+			assertTrue("the eye moved with the corner", mouse(eye, MouseEvent.MOUSE_PRESSED, 485).isConsumed());
+		}
+		finally
+		{
+			g.dispose();
+			game.shutDown();
+		}
+	}
+
+	@Test
+	public void theEyeLeavesBothTheCompassGraphicAndItsClickAreaClear()
+	{
+		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "minimapToggleButton", true));
+		when(game.client.getRealDimensions()).thenReturn(new java.awt.Dimension(480, 180));
+		game.addWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP, 300, 20, 100, 100);
+		game.addWidget(InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC6, 280, 18, 42, 33);
+		game.addWidget(InterfaceID.ToplevelOsrsStretch.COMPASSCLICK, 280, 56, 38, 25);
+		MinimapEyeOverlay eye = game.overlays().stream().filter(MinimapEyeOverlay.class::isInstance)
+			.map(MinimapEyeOverlay.class::cast).findFirst().get();
+		BufferedImage image = new BufferedImage(480, 180, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D graphics = image.createGraphics();
+		try
+		{
+			eye.render(graphics);
+			assertEquals(0, image.getRGB(285, 48));
+			assertEquals(0, image.getRGB(285, 70));
+			assertTrue(image.getRGB(285, 100) != 0);
+			assertFalse(mouse(eye, MouseEvent.MOUSE_PRESSED, 285, 48).isConsumed());
+			assertFalse(mouse(eye, MouseEvent.MOUSE_PRESSED, 285, 70).isConsumed());
+			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285, 100).isConsumed());
+		}
+		finally
+		{
+			graphics.dispose();
+			game.shutDown();
+		}
+	}
+
+	@Test
+	public void visibleEyeStillConsumesThePressWhileTheNextFrameFindsItsAnchor() throws Exception
+	{
+		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "minimapToggleButton", true));
+		when(game.client.getRealDimensions()).thenReturn(new java.awt.Dimension(480, 160));
+		com.superorbs.nativeorbs.Fake map = game.addWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP, 300, 20, 100, 100);
+		when(map.w.getBounds()).thenReturn(new Rectangle(300, 20, 100, 100));
+		MinimapEyeOverlay eye = game.overlays().stream().filter(MinimapEyeOverlay.class::isInstance)
+			.map(MinimapEyeOverlay.class::cast).findFirst().get();
+		Graphics2D g = new BufferedImage(480, 160, BufferedImage.TYPE_INT_ARGB).createGraphics();
+		java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+		java.util.concurrent.CountDownLatch resume = new java.util.concurrent.CountDownLatch(1);
+		Thread render = new Thread(() -> eye.render(g));
+		try
+		{
+			eye.render(g);
+			when(game.client.getWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP)).thenAnswer(call ->
+			{
+				entered.countDown();
+				if (!resume.await(5, java.util.concurrent.TimeUnit.SECONDS))
+				{
+					throw new AssertionError("Render did not resume");
+				}
+				return map.w;
+			});
+			render.start();
+			assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+			javax.swing.SwingUtilities.invokeAndWait(() ->
+				assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed()));
+		}
+		finally
+		{
+			resume.countDown();
+			render.join(5000);
+			g.dispose();
+			game.shutDown();
+		}
+	}
+
+	private static MouseEvent mouse(MinimapEyeOverlay eye, int type, int x)
+	{
+		return mouse(eye, type, x, 52);
+	}
+
+	private static MouseEvent mouse(MinimapEyeOverlay eye, int type, int x, int y)
+	{
+		MouseEvent event = new MouseEvent(new Canvas(), type, 0, 0, x, y, 1, false, MouseEvent.BUTTON1);
+		switch (type)
+		{
+			case MouseEvent.MOUSE_PRESSED:
+				return eye.mouse().mousePressed(event);
+			case MouseEvent.MOUSE_RELEASED:
+				return eye.mouse().mouseReleased(event);
+			default:
+				return eye.mouse().mouseClicked(event);
+		}
+	}
+}

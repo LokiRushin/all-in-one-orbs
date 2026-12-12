@@ -1,0 +1,312 @@
+package com.superorbs.overlay;
+
+import com.superorbs.model.Orb;
+import com.superorbs.layout.CanvasPlacement;
+import com.superorbs.render.OrbPainter;
+import com.superorbs.render.OrbShape;
+import java.awt.Dimension;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
+/**
+ * Keeps the single rings apart, frame by frame ({@link SingleSpots}). A ring that would lie on another one is moved
+ * to the nearest free spot by changing its overlay's preferred location in memory only: RuneLite saves a location
+ * only when the player drags (or resets) an overlay, so the saved spot stays as it was and a later drag saves as
+ * usual. Its Alt-drag box moves with it, so the ring can be picked up where it is drawn.
+ *
+ * <p>Who gives way: HP, prayer, run, spec, except that a ring the player (or RuneLite) moved goes to the back, so a
+ * drag that ends on another ring settles the dragged ring, never the one it was dropped on. Client thread only.
+ */
+public final class SingleSettle
+{
+	/** Per orb: the location the player wants (RuneLite's terms), while ours differs from it. */
+	private final Map<Orb, Point> want = new EnumMap<>(Orb.class);
+	/** Per orb: the location we set (null = none, the overlay is at its wanted spot). */
+	private final Map<Orb, Point> mine = new EnumMap<>(Orb.class);
+	private final List<Orb> order = new ArrayList<>(Arrays.asList(Orb.values()));
+	/** Per orb: the canvas top-left our last move should give it. */
+	private final Map<Orb, Point> expect = new EnumMap<>(Orb.class);
+	/**
+	 * Per orb: the wanted location at which a move of ours did not take (RuneLite drew the overlay somewhere else, for
+	 * example clamped at the canvas edge): that ring is left at its own spot until the player moves it.
+	 */
+	private final Map<Orb, Point> stuck = new EnumMap<>(Orb.class);
+	/**
+	 * Per stuck orb: where it was drawn at its own spot after giving up. If it is later drawn somewhere else at that
+	 * same location (its origin moved: a resize, a hand-set minimap/side panel origin), the cause is gone: try again
+	 * (M0).
+	 */
+	private final Map<Orb, Point> stuckAt = new EnumMap<>(Orb.class);
+	/** Canvas size the expected spots belong to (a resize moves overlays tied to the right or bottom edge). */
+	private long expectCanvas;
+	private final Map<Orb, Point> moves = new EnumMap<>(Orb.class);
+
+	public Point moveCentre(Orb orb)
+	{
+		return moves.get(orb);
+	}
+
+	private List<Object> lastKey;
+	private Map<Orb, Point> lastResult;
+
+	/** The location the player wants for this overlay: our own move seen through. */
+	public Point wanted(Orb o, Point pref)
+	{
+		Point m = mine.get(o);
+		return m != null && m.equals(pref) ? want.get(o) : pref;
+	}
+
+	/** Our own code (the default spot) set this overlay's location: it is the wanted one, nobody "moved" it. */
+	public void forget(Orb o)
+	{
+		want.remove(o);
+		mine.remove(o);
+		expect.remove(o);
+		stuck.remove(o);
+		stuckAt.remove(o);
+	}
+
+	public void reset()
+	{
+		want.clear();
+		mine.clear();
+		expect.clear();
+		stuck.clear();
+		stuckAt.clear();
+		order.clear();
+		order.addAll(Arrays.asList(Orb.values()));
+		moves.clear();
+		lastKey = null;
+		lastResult = null;
+	}
+
+	/** Who gives way last (for tests and the log). */
+	public List<Orb> order()
+	{
+		return new ArrayList<>(order);
+	}
+
+	/**
+	 * @param singles the single ring overlays
+	 * @param buttons the game's click button sizes per orb
+	 * @param below   per orb, pixels its overlay box reaches below the pad box (the reserved label strip)
+	 * @return true when the planned canvas centre of an orb changed
+	 */
+	public boolean settle(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
+		java.util.function.ToIntFunction<Orb> below, int scalePercent, int cw, int ch, OrbShape shape,
+		double gap, List<Rectangle> compass, List<Rectangle> controls,
+		SingleOrbDrag.Motion drag)
+	{
+		return settle(singles, buttons, below, o -> scalePercent, cw, ch, shape, gap, compass, controls, drag);
+	}
+
+	/** @param scalePercent per orb, the scale it is drawn at (each orb's own size, owner request 2026-12-08) */
+	public boolean settle(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
+		java.util.function.ToIntFunction<Orb> below, java.util.function.ToIntFunction<Orb> scalePercent, int cw, int ch,
+		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
+		SingleOrbDrag.Motion drag)
+	{
+		moves.clear();
+		Map<Orb, Integer> pads = new EnumMap<>(Orb.class);
+		Map<Orb, Integer> radii = new EnumMap<>(Orb.class);
+		Map<Orb, Integer> percents = new EnumMap<>(Orb.class);
+		for (SingleOrbOverlay s : singles)
+		{
+			Orb o = s.anchorOrb();
+			int pct = scalePercent.applyAsInt(o);
+			percents.put(o, pct);
+			pads.put(o, OrbPainter.pad(OrbPainter.scaleOf(pct)));
+			radii.put(o, OrbPainter.radius(OrbPainter.scaleOf(pct)));
+		}
+		Orb dragged = drag == null ? null : drag.overlay.anchorOrb();
+		Point pointer = drag == null ? null : SingleSpots.clamp(drag.centre, pads.getOrDefault(dragged,
+			OrbPainter.pad(OrbPainter.scaleOf(scalePercent.applyAsInt(dragged)))), below.applyAsInt(dragged), cw, ch);
+		if (drag != null && drag.dropped)
+		{
+			forget(dragged);
+			order.remove(dragged);
+			order.add(dragged);
+		}
+		Map<Orb, Point> wantCentre = new EnumMap<>(Orb.class);
+		Map<Orb, Point> nowCentre = new EnumMap<>(Orb.class);
+		Map<Orb, Point> prefs = new EnumMap<>(Orb.class);
+		java.util.Set<Orb> anchored = java.util.EnumSet.noneOf(Orb.class);
+		boolean ready = true;
+		long canvas = ((long) cw << 32) | (ch & 0xFFFFFFFFL);
+		if (canvas != expectCanvas)
+		{
+			expect.clear();
+			expectCanvas = canvas;
+		}
+		for (SingleOrbOverlay s : singles)
+		{
+			Orb o = s.anchorOrb();
+			int pad = pads.get(o);
+			if (o == dragged && drag.dropped)
+			{
+				anchored.add(o);
+				wantCentre.put(o, pointer);
+				continue;
+			}
+			Point pref = s.getPreferredLocation();
+			if (pref == null)
+			{
+				ready = false;
+				continue;
+			}
+			Point m = mine.get(o);
+			if (m == null || !m.equals(pref))
+			{
+				Point w = want.get(o);
+				if (m != null || (w != null && !w.equals(pref)))
+				{
+					// moved by the player (a drag) or by RuneLite (a reset): this ring gives way from now on
+					order.remove(o);
+					order.add(o);
+				}
+				want.put(o, new Point(pref));
+				mine.remove(o);
+				expect.remove(o);
+				if (!pref.equals(stuck.get(o)))
+				{
+					stuck.remove(o);
+					stuckAt.remove(o);
+				}
+			}
+			Point saved = s.savedLocation(cw, ch);
+			if (saved != null)
+			{
+				int x = CanvasPlacement.clamp(saved.x, cw, 2 * pad);
+				int y = CanvasPlacement.clamp(saved.y, ch, 2 * pad + below.applyAsInt(o));
+				anchored.add(o);
+				wantCentre.put(o, new Point(x + pad, y + pad));
+				continue;
+			}
+			Point[] r = s.rendered();
+			if (r == null || !r[0].equals(pref))
+			{
+				// not drawn at this location yet: its canvas spot is not known
+				ready = false;
+				continue;
+			}
+			if (pref.equals(stuck.get(o)))
+			{
+				Point at = stuckAt.get(o);
+				if (at == null)
+				{
+					stuckAt.put(o, new Point(r[1]));
+				}
+				else if (!at.equals(r[1]))
+				{
+					stuck.remove(o);
+					stuckAt.remove(o);
+				}
+			}
+			Point w = want.get(o);
+			Point e = expect.get(o);
+			if (e != null && m != null && m.equals(pref) && !e.equals(r[1]))
+			{
+				// our move did not land where it should: give the ring its own spot back and leave it there
+				stuck.put(o, new Point(w));
+				stuckAt.remove(o);
+				mine.remove(o);
+				expect.remove(o);
+				s.setPreferredLocation(new Point(w));
+				moves.put(o, new Point(r[1].x + w.x - pref.x + pad, r[1].y + w.y - pref.y + pad));
+				ready = false;
+				continue;
+			}
+			prefs.put(o, pref);
+			nowCentre.put(o, new Point(r[1].x + pad, r[1].y + pad));
+			wantCentre.put(o, new Point(r[1].x + (w.x - pref.x) + pad, r[1].y + (w.y - pref.y) + pad));
+		}
+		if ((!ready && drag == null) || wantCentre.isEmpty())
+		{
+			return !moves.isEmpty();
+		}
+		Map<Orb, List<Dimension>> sizes = new EnumMap<>(Orb.class);
+		Map<Orb, Integer> strips = new EnumMap<>(Orb.class);
+		for (Orb o : wantCentre.keySet())
+		{
+			sizes.put(o, buttons.apply(o));
+			strips.put(o, below.applyAsInt(o));
+		}
+		List<Object> key = Arrays.asList(new ArrayList<>(order), new EnumMap<>(stuck), wantCentre, sizes, strips,
+			percents, cw, ch, shape, gap, compass, controls);
+		Map<Orb, Point> settled;
+		if (key.equals(lastKey))
+		{
+			settled = lastResult;
+		}
+		else
+		{
+			// a ring whose move did not take keeps its spot: placed first, the others make room round it
+			List<Orb> first = new ArrayList<>();
+			for (Orb o : order)
+			{
+				if (stuck.containsKey(o))
+				{
+					first.add(o);
+				}
+			}
+			for (Orb o : order)
+			{
+				if (!stuck.containsKey(o))
+				{
+					first.add(o);
+				}
+			}
+			settled = SingleSpots.settle(first, wantCentre, sizes, radii, pads, strips, cw, ch, shape, gap, compass, controls);
+			lastKey = key;
+			lastResult = settled;
+		}
+		for (SingleOrbOverlay s : singles)
+		{
+			Orb o = s.anchorOrb();
+			int pad = pads.get(o);
+			Point at = settled.get(o);
+			if (anchored.contains(o) && at != null)
+			{
+				moves.put(o, at);
+				continue;
+			}
+			Point now = nowCentre.get(o);
+			Point pref = prefs.get(o);
+			if (at == null || now == null)
+			{
+				continue;
+			}
+			if (stuck.containsKey(o))
+			{
+				at = wantCentre.get(o);
+			}
+			Point next = new Point(pref.x + at.x - now.x, pref.y + at.y - now.y);
+			if (at.equals(wantCentre.get(o)))
+			{
+				mine.remove(o);
+				expect.remove(o);
+			}
+			else
+			{
+				mine.put(o, next);
+				expect.put(o, new Point(at.x - pad, at.y - pad));
+			}
+			if (!next.equals(pref))
+			{
+				s.setPreferredLocation(next);
+				moves.put(o, at);
+			}
+		}
+		if (drag != null && !drag.dropped)
+		{
+			moves.put(dragged, pointer);
+		}
+		return !moves.isEmpty();
+	}
+}

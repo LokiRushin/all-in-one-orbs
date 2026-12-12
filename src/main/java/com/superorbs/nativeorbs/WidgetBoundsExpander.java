@@ -1,0 +1,235 @@
+/*
+ * Copyright (c) 2018, Tomas Slusny <slusnucky@gmail.com>
+ * Copyright (c) 2025, its-cue
+ * Copyright (c) 2025, Richardant
+ * Copyright (c) 2016-2017, Adam <Adam@sigterm.info>
+ * Copyright (c) 2026, Frederick Campbell
+ * Copyright (c) 2026, wukuna
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice, this
+ *    list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+ * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ * ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ * (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+ * LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ * ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ * Adapted for All-in-One Orbs from Interface Layout's WidgetBoundsExpander, WidgetStateStore and WidgetGeometry (BSD-2):
+ * the state store is folded in (restore() puts every touched widget back, parents first) and positions come from
+ * the same computed geometry (relative positions summed up the parent chain).
+ */
+package com.superorbs.nativeorbs;
+
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import net.runelite.api.Client;
+import net.runelite.api.widgets.Widget;
+import net.runelite.api.widgets.WidgetSizeMode;
+import net.runelite.api.widgets.WidgetType;
+
+/**
+ * A widget placed outside its parent's box is clipped (and unclickable). This grows the widget's ancestors to cover
+ * the whole canvas, outermost first, and puts every child back on its own canvas spot, so the widget can then be
+ * forced anywhere on the canvas and still receive clicks.
+ *
+ * <p>Like Interface Layout, it is meant to be used in a cycle: {@link #restore()} then grow again every frame (and
+ * restore before the game's own layout scripts), never as a persistent change.
+ */
+public class WidgetBoundsExpander
+{
+	private static final class State
+	{
+		final int width;
+		final int height;
+		final int widthMode;
+		final int heightMode;
+		final boolean noClickThrough;
+
+		State(Widget w)
+		{
+			width = w.getOriginalWidth();
+			height = w.getOriginalHeight();
+			widthMode = w.getWidthMode();
+			heightMode = w.getHeightMode();
+			noClickThrough = w.getNoClickThrough();
+		}
+	}
+
+	/** How far the grown container reaches beyond the canvas on its top and left sides. */
+	static final int MARGIN = 64;
+	private int margin = MARGIN;
+
+	/**
+	 * Margin for the next growths. 0 when RuneLite's own minimap overlay forces the container to the canvas origin
+	 * every frame (a spot the player saved there): a container that starts above the canvas would be pushed back.
+	 */
+	public void setMargin(int px)
+	{
+		margin = Math.max(0, px);
+	}
+
+	private final Client client;
+	private final Map<Widget, State> states = new IdentityHashMap<>();
+	private final Map<Widget, Boolean> expanded = new IdentityHashMap<>();
+
+	public WidgetBoundsExpander(Client client)
+	{
+		this.client = client;
+	}
+
+	public boolean isEmpty()
+	{
+		return states.isEmpty();
+	}
+
+	/** True while this container has been grown to the canvas and its children pinned. */
+	public boolean isGrown(Widget container)
+	{
+		return expanded.containsKey(container);
+	}
+
+	private boolean coversCanvas(Widget w)
+	{
+		Rectangle b = WidgetGeometry.bounds(w);
+		return b.x <= 0 && b.y <= 0 && b.x + b.width >= client.getCanvasWidth()
+			&& b.y + b.height >= client.getCanvasHeight();
+	}
+
+	/** Makes it possible to give {@code widget} a forced position anywhere on the canvas. */
+	public void allowCanvasPosition(Widget widget)
+	{
+		List<Widget> ancestors = new ArrayList<>();
+		for (Widget p = widget.getParent(); p != null && ancestors.size() < 16; p = p.getParent())
+		{
+			ancestors.add(p);
+			if (coversCanvas(p))
+			{
+				break;
+			}
+		}
+		Collections.reverse(ancestors);
+		for (Widget p : ancestors)
+		{
+			expand(p);
+		}
+	}
+
+	private void expand(Widget parent)
+	{
+		if (expanded.containsKey(parent) || coversCanvas(parent))
+		{
+			return;
+		}
+		expanded.put(parent, Boolean.TRUE);
+		Map<Widget, Point> canvasSpots = new IdentityHashMap<>();
+		collect(parent.getStaticChildren(), canvasSpots);
+		collect(parent.getDynamicChildren(), canvasSpots);
+		collect(parent.getNestedChildren(), canvasSpots);
+		for (Widget k : canvasSpots.keySet())
+		{
+			states.putIfAbsent(k, new State(k));
+			if (parent.getNoClickThrough() && k.getType() == WidgetType.LAYER)
+			{
+				k.setNoClickThrough(true);
+			}
+			k.setOriginalWidth(k.getWidth());
+			k.setOriginalHeight(k.getHeight());
+			k.setWidthMode(WidgetSizeMode.ABSOLUTE);
+			k.setHeightMode(WidgetSizeMode.ABSOLUTE);
+		}
+		states.putIfAbsent(parent, new State(parent));
+		Rectangle outer = WidgetGeometry.bounds(parent.getParent());
+		// from MARGIN px above and left of the canvas, so a box whose ring sits at the window edge never needs a
+		// negative position (and so is never clamped away from its ring)
+		parent.setForcedPosition(-outer.x - margin, -outer.y - margin);
+		parent.setOriginalWidth(client.getCanvasWidth() + 2 * margin);
+		parent.setOriginalHeight(client.getCanvasHeight() + 2 * margin);
+		parent.setWidthMode(WidgetSizeMode.ABSOLUTE);
+		parent.setHeightMode(WidgetSizeMode.ABSOLUTE);
+		parent.setNoClickThrough(false);
+		parent.revalidate();
+		Rectangle now = WidgetGeometry.bounds(parent);
+		for (Map.Entry<Widget, Point> e : canvasSpots.entrySet())
+		{
+			e.getKey().setForcedPosition(e.getValue().x - now.x, e.getValue().y - now.y);
+			e.getKey().revalidate();
+		}
+	}
+
+	private static void collect(Widget[] children, Map<Widget, Point> spots)
+	{
+		if (children == null)
+		{
+			return;
+		}
+		for (Widget k : children)
+		{
+			if (k != null)
+			{
+				spots.put(k, WidgetGeometry.location(k));
+			}
+		}
+	}
+
+	/**
+	 * Puts every widget this expander touched back: forced position off, original size, modes and click-through.
+	 * Revalidates parents first, so a child never computes against a parent that is still canvas-sized.
+	 */
+	public void restore()
+	{
+		for (Map.Entry<Widget, State> e : states.entrySet())
+		{
+			Widget w = e.getKey();
+			State s = e.getValue();
+			// best effort per call: a widget that throws never stops the rest
+			com.superorbs.Failsafe.quietly(() -> w.setForcedPosition(-1, -1));
+			com.superorbs.Failsafe.quietly(() -> w.setOriginalWidth(s.width));
+			com.superorbs.Failsafe.quietly(() -> w.setOriginalHeight(s.height));
+			com.superorbs.Failsafe.quietly(() -> w.setWidthMode(s.widthMode));
+			com.superorbs.Failsafe.quietly(() -> w.setHeightMode(s.heightMode));
+			com.superorbs.Failsafe.quietly(() -> w.setNoClickThrough(s.noClickThrough));
+		}
+		Map<Widget, Integer> depths = new IdentityHashMap<>();
+		for (Widget w : states.keySet())
+		{
+			depths.put(w, depth(w));
+		}
+		List<Widget> byDepth = new ArrayList<>(states.keySet());
+		byDepth.sort(Comparator.comparingInt(depths::get));
+		for (Widget w : byDepth)
+		{
+			com.superorbs.Failsafe.quietly(w::revalidate);
+		}
+		states.clear();
+		expanded.clear();
+	}
+
+	private static int depth(Widget widget)
+	{
+		int depth = 0;
+		for (Widget parent = widget.getParent(); parent != null && depth < 32; parent = parent.getParent())
+		{
+			depth++;
+		}
+		return depth;
+	}
+}

@@ -1,0 +1,1544 @@
+package com.superorbs.nativeorbs;
+
+import com.superorbs.Failsafe;
+import com.superorbs.model.Orb;
+import com.superorbs.render.OrbPainter;
+import com.superorbs.render.OrbShape;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Set;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.widgets.Widget;
+
+/**
+ * Keeps the game's own orbs invisible (opacity 255, never hidden) and clickable exactly under the rings.
+ *
+ * <p>The click area is the native orb box, not the ring: the box is moved so the orb circle (its button) is centred
+ * on the ring centre. Box and button are never resized (growing them made clicks stop working in an early live
+ * test). Outside the fixed minimap container the box's ancestors are first grown to the canvas ({@link WidgetBoundsExpander}), otherwise
+ * the moved box would be clipped and unclickable.
+ *
+ * <p>Works in Interface Layout's cycle: every {@link #apply} first puts the game's layout back
+ * ({@link #restoreLayout()}) and then grows and places again, so a resize, a layout switch or the game's own layout
+ * scripts never see (or keep) our changes. Client thread only.
+ */
+public class NativeOrbs
+{
+	private final Client client;
+	private final WidgetBoundsExpander expander;
+	private final MapOrbWidgets mapOrbs;
+	private final Map<Widget, Integer> originalOpacity = new IdentityHashMap<>();
+	private final Map<Widget, Boolean> originalNoClickThrough = new IdentityHashMap<>();
+	private final Map<Widget, Boolean> layoutClickThrough = new IdentityHashMap<>();
+	/** "Stop clicks passing through the orbs": on = the orb boxes block clicks, off = they keep the game's own flag. */
+	private boolean blockClicks = true;
+	private OrbShape shape = OrbShape.CIRCLE;
+
+	public void setBlockClicks(boolean on)
+	{
+		blockClicks = on;
+	}
+
+	private boolean freeSingles;
+
+	public void setFreeSingles(boolean freeSingles)
+	{
+		this.freeSingles = freeSingles;
+	}
+
+	public void setShape(OrbShape shape)
+	{
+		this.shape = shape;
+	}
+	/** boxes this class made invisible / moved, per orb, so restore can undo exactly those */
+	private final Map<Orb, Map<Widget, Boolean>> moved = new EnumMap<>(Orb.class);
+	private final Map<Orb, Point> homes = new EnumMap<>(Orb.class);
+	/** last sighting per native orb box (both minimap groups can be loaded) */
+	private final Map<Widget, Point> pendingHomes = new IdentityHashMap<>();
+	private boolean sightedThisCall;
+	/** orbs the last {@link #apply} could not put under their ring (fixed mode): their game orb was given back */
+	private final Set<Orb> unreachable = EnumSet.noneOf(Orb.class);
+	/** Compass collisions are retried with the next frame's layout, without the placement-failure hold. */
+	private final Set<Orb> compassCollisions = EnumSet.noneOf(Orb.class);
+	/** the detached minimap block, laid out in the same cycle (null = none) */
+	private DetachedMinimap block;
+
+	public NativeOrbs(Client client)
+	{
+		this(client, null);
+	}
+
+	public NativeOrbs(Client client, net.runelite.client.game.SpriteManager sprites)
+	{
+		this.client = client;
+		this.expander = new WidgetBoundsExpander(client);
+		this.mapOrbs = new MapOrbWidgets(client, expander, sprites);
+	}
+
+	/**
+	 * The detached minimap shares this cycle: it is put back with the orbs' layout and moved after the orb homes are
+	 * read (so rings never follow it) and before the orbs are placed (so they are placed against the moved block).
+	 */
+	public void setDetachedMinimap(DetachedMinimap block)
+	{
+		this.block = block;
+	}
+
+	/** Orbs the last {@link #apply} gave back because their ring could not be reached (fixed mode). */
+	public Set<Orb> unreachable()
+	{
+		return unreachable;
+	}
+
+	public boolean collidedWithCompass(Orb orb)
+	{
+		return compassCollisions.contains(orb);
+	}
+
+	/**
+	 * Fixed mode: can this orb's box sit with its circle exactly on the game's own spot, inside the minimap container?
+	 * Pure geometry (box size, circle offset, parent), the same test {@link #apply} makes for a ring placed there; false
+	 * when the spot or the widgets are unknown.
+	 */
+	public boolean fitsAtHome(Orb o)
+	{
+		if (o.isMapControl())
+		{
+			return mapOrbs.home(o) != null;
+		}
+		Point home = homes.get(o);
+		Widget[][] pairs = pairs(o);
+		if (home == null || pairs.length == 0)
+		{
+			return false;
+		}
+		for (Widget[] pair : pairs)
+		{
+			Widget box = pair[0];
+			Rectangle pb = WidgetGeometry.bounds(box.getParent());
+			Rectangle bb = WidgetGeometry.bounds(box);
+			Rectangle btn = WidgetGeometry.bounds(pair[1]);
+			int x = home.x - pb.x - (btn.x - bb.x + btn.width / 2);
+			int y = home.y - pb.y - (btn.y - bb.y + btn.height / 2);
+			if (x < 0 || y < 0 || x > box.getParent().getWidth() - box.getWidth()
+				|| y > box.getParent().getHeight() - box.getHeight())
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Game's own orb box size (measured live), with room for a different skin. */
+	private static final int BOX_W = 57;
+	private static final int BOX_H = 34;
+	private static final int BOX_SLACK = 8;
+
+	private static boolean inside(Widget child, Widget ancestor)
+	{
+		int depth = 0;
+		for (Widget p = child == null ? null : child.getParent(); p != null && depth < 12; p = p.getParent(), depth++)
+		{
+			if (p == ancestor)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The widgets of this orb are what we think they are (spec R2, "a layout we do not recognise"): the button is a
+	 * descendant of the box, the box is about 57 x 34, the button lies inside it, and the number text is inside it.
+	 *
+	 * @return null when all is well, otherwise what is wrong (the caller leaves the game's orb alone)
+	 */
+	public String doubt(Orb o)
+	{
+		Widget[][] pairs = pairs(o);
+		if (pairs.length == 0)
+		{
+			return null;
+		}
+		for (Widget[] pair : pairs)
+		{
+			Widget box = pair[0];
+			Widget button = pair[1];
+			if (!inside(button, box))
+			{
+				return "the button is not inside the box";
+			}
+			if (Math.abs(box.getWidth() - BOX_W) > BOX_SLACK || Math.abs(box.getHeight() - BOX_H) > BOX_SLACK)
+			{
+				return "the box is " + box.getWidth() + " x " + box.getHeight();
+			}
+			if (!WidgetGeometry.bounds(box).contains(WidgetGeometry.bounds(button)))
+			{
+				return "the button lies outside the box";
+			}
+			for (int id : OrbWidgets.text(o))
+			{
+				Widget t = client.getWidget(id);
+				if (t != null && !t.isHidden() && !inside(t, box) && !inside(t, box.getParent()))
+				{
+					return "the number text is not part of the orb";
+				}
+			}
+		}
+		return null;
+	}
+
+	/** The game's own number for this orb when it is plain digits (what the orb shows), otherwise null. */
+	public String gameText(Orb o)
+	{
+		for (int id : OrbWidgets.text(o))
+		{
+			Widget t = client.getWidget(id);
+			if (t == null || t.isHidden())
+			{
+				continue;
+			}
+			String text = t.getText();
+			if (isOrbNumber(text))
+			{
+				return text;
+			}
+		}
+		return null;
+	}
+
+	private static boolean isOrbNumber(String text)
+	{
+		if (text == null || text.isEmpty() || text.length() > 5)
+		{
+			return false;
+		}
+		for (int i = 0; i < text.length(); i++)
+		{
+			char digit = text.charAt(i);
+			if (digit < '0' || digit > '9')
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** True while orbs are moved or the minimap block is detached: {@link #apply} must run to keep them in step. */
+	public boolean isActive()
+	{
+		return !moved.isEmpty() || !mapOrbs.placed().isEmpty() || (block != null && block.isApplied());
+	}
+
+	/** Every orb that has a ring is enabled; every other orb goes back to the game's own place. */
+	public void apply(Map<Orb, Rectangle> ringBounds)
+	{
+		apply(ringBounds, ringBounds.keySet());
+	}
+
+	/**
+	 * @param ringBounds canvas rectangle of each drawn ring this frame
+	 * @param enabled orbs the player has switched on; an enabled orb without a ring this frame (for example the spec
+	 *                orb while it is hidden) stays invisible at its home place, a disabled one is restored
+	 */
+	public void apply(Map<Orb, Rectangle> ringBounds, Set<Orb> enabled)
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		beginLayout();
+		applyPrepared(ringBounds, enabled);
+	}
+
+	/** Put the game layout back, then move the minimap so planning sees its final control positions. */
+	public void beginLayout()
+	{
+		beginLayout(() -> { });
+	}
+
+	/** Restore the previous frame before a visibility switch reads any widget's hidden flag. */
+	public void beginLayout(Runnable applyVisibility)
+	{
+		Failsafe.force("apply");
+		restoreLayout();
+		applyVisibility.run();
+		// Fable review O9: from here to endPass() the orb widgets are looked up once per orb
+		pairMemo = new Widget[Orb.values().length][][];
+		unreachable.clear();
+		compassCollisions.clear();
+		if (!sightedThisCall)
+		{
+			captureHomes(true);
+		}
+		sightedThisCall = false;
+		expander.setMargin(block != null && block.followsRuneLite() ? 0 : WidgetBoundsExpander.MARGIN);
+		layoutClickThrough.clear();
+		// Capture the native layout before growing any container, which can move boxes and change their click flags.
+		for (Orb o : Orb.STATUS_ORBS)
+		{
+			for (Widget[] pair : pairs(o))
+			{
+				Widget box = pair[0];
+				boxHomes.put(box, WidgetGeometry.location(box));
+				layoutClickThrough.put(box, box.getNoClickThrough());
+			}
+		}
+		if (block != null)
+		{
+			block.apply();
+		}
+		mapOrbs.readHomes();		planningGlobe.clear();
+		planning = true;
+	}
+
+	public int mapSprite(Orb orb)
+	{
+		return mapOrbs.sprite(orb);
+	}
+
+	public boolean isMapButton(Orb orb, int id)
+	{
+		return mapOrbs.isButton(orb, id);
+	}
+
+	public int compassDiameter()
+	{
+		return mapOrbs.compassDiameter();
+	}
+
+	/**
+	 * Fable review N1: the game's own boxes of these status orbs as the widgets are now, visible ones only. For an orb
+	 * that stays the game's they are at home, and a ring that reaches one is given up by the check after placing.
+	 */
+	public java.util.List<Rectangle> gameBoxes(Set<Orb> orbs)
+	{
+		java.util.List<Rectangle> out = new java.util.ArrayList<>();
+		for (Orb o : orbs)
+		{
+			if (o.isMapControl())
+			{
+				continue;
+			}
+			for (Widget[] pair : pairs(o))
+			{
+				if (!pair[0].isHidden())
+				{
+					Rectangle box = WidgetGeometry.bounds(pair[0]);
+					if (!box.isEmpty())
+					{
+						out.add(box);
+					}
+				}
+			}
+		}
+		return out;
+	}
+
+	/**
+	 * Fable review N1: like {@link #gameBoxes}, but each box where the game draws it at home, even while the widget is
+	 * still under a ring (a faulted orb between its fault and the hand-back). Falls back to the box as it is now while the
+	 * home is not known yet. Keeps the result steady when a fault comes and goes.
+	 */
+	public java.util.List<Rectangle> homeBoxes(Set<Orb> orbs)
+	{
+		java.util.List<Rectangle> out = new java.util.ArrayList<>();
+		for (Orb o : orbs)
+		{
+			if (o.isMapControl())
+			{
+				continue;
+			}
+			Point home = homes.get(o);
+			for (Widget[] pair : pairs(o))
+			{
+				if (pair[0].isHidden())
+				{
+					continue;
+				}
+				Rectangle box = WidgetGeometry.bounds(pair[0]);
+				if (box.isEmpty())
+				{
+					continue;
+				}
+				Rectangle circle = WidgetGeometry.bounds(pair[1]);
+				if (home != null && circle.width > 0 && circle.height > 0)
+				{
+					box.translate(home.x - (circle.x + circle.width / 2), home.y - (circle.y + circle.height / 2));
+				}
+				out.add(box);
+			}
+		}
+		return out;
+	}
+
+	public java.util.List<Rectangle> mapObstacles(GameParts.Part part, Set<Orb> replacing)
+	{
+		Set<Integer> excluded = mapOrbs.replacedIds(replacing);
+		if (part != GameParts.Part.WORLD_MAP || !planning)
+		{
+			return GameParts.visibleBounds(client, part, excluded);
+		}
+		// Planning (between beginLayout and the placing): nothing moves the globe, so the group's default spot and the
+		// dry run share one read of it.
+		java.util.List<Rectangle> seen = planningGlobe.get(excluded);
+		if (seen == null)
+		{
+			seen = java.util.Collections.unmodifiableList(GameParts.visibleBounds(client, part, excluded));
+			planningGlobe.put(excluded, seen);
+		}
+		return seen;
+	}
+
+	/** True from {@link #beginLayout} until the orbs are placed: the map controls' widgets stay where they are. */
+	private boolean planning;
+	private final Map<Set<Integer>, java.util.List<Rectangle>> planningGlobe = new java.util.HashMap<>();
+
+	public java.util.List<Rectangle> nativeCompassBounds()
+	{
+		return mapObstacles(GameParts.Part.COMPASS, mapOrbs.placed());
+	}
+
+	/** Place the verified candidate orbs in the layout from {@link #beginLayout()}. */
+	public void applyPrepared(Map<Orb, Rectangle> ringBounds, Set<Orb> enabled)
+	{
+		applyPrepared(ringBounds, enabled, java.util.Collections.emptyMap());
+	}
+
+	public void applyPrepared(Map<Orb, Rectangle> ringBounds, Set<Orb> enabled, Map<Orb, Rectangle> fallbackSpots)
+	{
+		planning = false;
+		planningGlobe.clear();
+		boolean resized = client.isResized() || freeSingles;
+		for (Orb o : Orb.STATUS_ORBS)
+		{
+			if (!enabled.contains(o))
+			{
+				restoreOrb(o);
+			}
+		}
+		for (Orb o : Orb.STATUS_ORBS)
+		{
+			if (!enabled.contains(o))
+			{
+				continue;
+			}
+			Rectangle ring = ringBounds.get(o);
+			boolean reachable = true;
+			for (Widget[] pair : pairs(o))
+			{
+				noteMoved(o, pair[0]);
+				reachable &= place(o, pair[0], pair[1], ring, resized);
+			}
+			if (!reachable)
+			{
+				// fixed mode, ring outside the minimap container: the game's own orb stays visible at home
+				unreachable.add(o);
+				restoreOrb(o);
+			}
+		}
+		for (Orb orb : Orb.MAP_CONTROLS)
+		{
+			Rectangle disc = ringBounds.get(orb);
+			if (disc != null && enabled.contains(orb) && !mapOrbs.place(orb, disc, shape))
+			{
+				unreachable.add(orb);
+			}
+		}
+		verifyAndBlock(ringBounds, enabled, fallbackSpots);
+	}
+
+	/** Canvas rectangle of every click target (the orb circles) placed and verified in the last {@link #apply}. */
+	public java.util.List<Rectangle> clickTargets()
+	{
+		return clickTargets;
+	}
+
+	/** Boxes we hid for real (the spec orb switched off on purpose); shown again as soon as they are given back. */
+	private final Set<Widget> hiddenByUs = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/** True for a box this class hid for real (the spec orb switched off on purpose). */
+	public boolean hidesForReal(Widget w)
+	{
+		return hiddenByUs.contains(w);
+	}
+
+	private final Map<Widget, java.awt.Point> boxHomes = new IdentityHashMap<>();
+	private final Set<Widget> fallbackBoxes = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+	/** Buttons made smaller than the game had them (the ring's bounding square): widget -> {w, h, widthMode, heightMode}. */
+	private final Map<Widget, int[]> shrunk = new IdentityHashMap<>();
+	private final Map<Widget, Widget> shrunkBox = new IdentityHashMap<>();
+
+	private java.util.List<Rectangle> clickTargets = java.util.Collections.emptyList();
+
+	/** What counts as "on the ring": the button's centre within this many pixels of the ring's centre. */
+	static final int CENTRE_TOLERANCE = 1;
+
+	/**
+	 * The "verified" step of spec R3, run after every placement on the widgets as they are now: each button's centre
+	 * must be on its ring's centre, no earlier orb's circle may lie over it, and a box blocks clicks only where it
+	 * does not lie over another orb's ring. An orb that fails is given back to the game (visible, at home) and listed
+	 * in {@link #unreachable()}.
+	 */
+	private void verifyAndBlock(Map<Orb, Rectangle> rings, Set<Orb> enabled, Map<Orb, Rectangle> fallbackSpots)
+	{
+		java.awt.Dimension logicalSize = client.getRealDimensions();
+		int width = logicalSize == null ? client.getCanvasWidth() : logicalSize.width;
+		int height = logicalSize == null ? client.getCanvasHeight() : logicalSize.height;
+		java.util.List<Rectangle> worldMap = mapObstacles(GameParts.Part.WORLD_MAP, mapOrbs.placed());
+		java.util.List<Rectangle> compass = nativeCompassBounds();
+		java.util.List<Rectangle> accepted = new java.util.ArrayList<>();
+		Map<Orb, java.util.List<Rectangle>> visibleTargets = new EnumMap<>(Orb.class);
+		Map<Orb, Widget[][]> eligibleToBlock = new EnumMap<>(Orb.class);
+		java.util.List<Rectangle> acceptedRings = new java.util.ArrayList<>();
+		for (Orb o : Orb.values())
+		{
+			Rectangle ring = rings.get(o);
+			if (!enabled.contains(o) || ring == null || unreachable.contains(o))
+			{
+				continue;
+			}
+			if (o.isMapControl())
+			{
+				Rectangle target = mapOrbs.target(o);
+				if (target != null && !ringHitsCompass(ring, compass) && !hitsCompass(target, compass)
+					&& !guardReachesAny(ring, worldMap) && !intersectsAny(target, worldMap)
+					&& fitsBeside(shape, ring, java.util.List.of(target), acceptedRings, accepted))
+				{
+					accepted.add(target);
+					visibleTargets.put(o, java.util.List.of(target));
+					acceptedRings.add(ring);
+				}
+				else
+				{
+					unreachable.add(o);
+					mapOrbs.restore(o, true);
+				}
+				continue;
+			}
+			if (ringHitsCompass(ring, compass))
+			{
+				compassCollisions.add(o);
+				unreachable.add(o);
+				restoreOrb(o);
+				continue;
+			}
+			Widget[][] pairs = pairs(o);
+			if (pairs.length == 0)
+			{
+				if (moved.containsKey(o) || hasVisibleBox(o))
+				{
+					// a widget we moved is gone (a lookup that fails after good frames): the ring must not stay with no
+					// click and the game's orb invisible
+					unreachable.add(o);
+					restoreOrb(o);
+				}
+				continue; // no game box at all (data orbs off): nothing to click, nothing to give back
+			}
+			boolean foreign = false;
+			boolean ok = !guardReachesAny(ring, worldMap);
+			java.util.List<Rectangle> mine = new java.util.ArrayList<>();
+			java.util.List<Rectangle> mineVisible = new java.util.ArrayList<>();
+			for (Widget[] pair : pairs)
+			{
+				Rectangle btn = WidgetGeometry.bounds(pair[1]);
+				if (hitsCompass(btn, compass))
+				{
+					compassCollisions.add(o);
+					ok = false;
+					break;
+				}
+				ok &= !intersectsAny(btn, worldMap);
+				if ((width > 0 && (btn.x < 0 || btn.getMaxX() > width))
+					|| (height > 0 && (btn.y < 0 || btn.getMaxY() > height))
+					|| Math.abs(btn.x + btn.width / 2 - (int) Math.round(ring.getCenterX())) > CENTRE_TOLERANCE
+					|| Math.abs(btn.y + btn.height / 2 - (int) Math.round(ring.getCenterY())) > CENTRE_TOLERANCE)
+				{
+					ok = false;
+					break;
+				}
+				mine.add(btn);
+				if (!pair[1].isHidden())
+				{
+					mineVisible.add(btn);
+				}
+				Rectangle box = WidgetGeometry.bounds(pair[0]);
+				if (intersectsAny(box, compass) && pair[0].getNoClickThrough())
+				{
+					// The transparent parent can extend past both the painted orb and its button.
+					pair[0].setNoClickThrough(false);
+				}
+				for (Orb p : Orb.values())
+				{
+					Rectangle r = rings.get(p);
+					foreign |= p != o && enabled.contains(p) && r != null && reaches(shape, r, box);
+				}
+			}
+			// no button on another's, no ring over another orb's button, no button under another orb's ring (the same rule
+			// as the dry run and the single-ring layout)
+			ok = ok && fitsBeside(shape, ring, mine, acceptedRings, accepted);
+			if (!ok)
+			{
+				unreachable.add(o);
+				restoreOrb(o);
+				continue;
+			}
+			accepted.addAll(mine);
+			visibleTargets.put(o, mineVisible);
+			acceptedRings.add(ring);
+			if (blockClicks && !foreign && shape == OrbShape.CIRCLE)
+			{
+				// Square looks use the shape-aware guard. A native parent flag would block its whole rectangle.
+				eligibleToBlock.put(o, pairs);
+			}
+		}
+		// Every hand-back can expose a native control under an earlier ring. Keep checking until ownership is stable.
+		java.util.List<Rectangle> detachedParts = block != null && block.isApplied() && block.isWanted()
+			? block.visiblePartBounds() : java.util.Collections.emptyList();
+		boolean restored;
+		java.util.List<Rectangle> nativeBoxes = new java.util.ArrayList<>();
+		java.util.List<Rectangle> nativeButtons = new java.util.ArrayList<>();
+		do
+		{
+			restored = false;
+			nativeBoxes.clear();
+			nativeButtons.clear();
+			for (Orb orb : Orb.STATUS_ORBS)
+			{
+				if (!enabled.contains(orb) || unreachable.contains(orb))
+				{
+					// Fable review N1 (live 2026-12-12): the room each ring still ours needs. A game box this pass moves away
+					// from its home (off the moved minimap, or to a switched-off orb's last free spot) is put outside it,
+					// so the check below never refuses a ring because of where we put a given-back box. Before, the
+					// switched-off spec orb's box, moved up off the minimap, landed under the run ring: run was handed
+					// back, its box at home reached the prayer ring, and so on up to hitpoints.
+					java.util.List<Rectangle> ringRoom = new java.util.ArrayList<>();
+					for (Map.Entry<Orb, Rectangle> entry : rings.entrySet())
+					{
+						Orb other = entry.getKey();
+						if (other != orb && entry.getValue() != null && enabled.contains(other) && !unreachable.contains(other))
+						{
+							ringRoom.add(ringRoom(entry.getValue()));
+						}
+					}
+					Rectangle previous = fallbackSpots.get(orb);
+					if (previous != null || !detachedParts.isEmpty())
+					{
+						for (Widget[] pair : pairs(orb))
+						{
+							if (previous != null)
+							{
+								java.util.List<Rectangle> obstacles = new java.util.ArrayList<>(detachedParts);
+								obstacles.addAll(nativeBoxes);
+								positionFallback(pair[0], pair[1], previous, width, height, obstacles, ringRoom);
+							}
+							else
+							{
+								keepFallbackVisible(pair[0], pair[1], width, height, detachedParts, nativeBoxes, ringRoom);
+							}
+						}
+					}
+					addHomeControls(OrbWidgets.normal(orb), nativeBoxes, nativeButtons);
+					addHomeControls(OrbWidgets.minimised(orb), nativeBoxes, nativeButtons);
+				}
+			}
+			worldMap = mapObstacles(GameParts.Part.WORLD_MAP, mapOrbs.placed());
+			compass = nativeCompassBounds();
+			for (Orb orb : Orb.values())
+			{
+				Rectangle ring = rings.get(orb);
+				if (ring == null || !enabled.contains(orb) || unreachable.contains(orb))
+				{
+					continue;
+				}
+				java.util.List<Rectangle> targets = visibleTargets.getOrDefault(orb, java.util.Collections.emptyList());
+				if (reachesAny(shape, ring, nativeBoxes) || guardReachesAny(ring, nativeButtons)
+					|| ringHitsCompass(ring, compass) || guardReachesAny(ring, worldMap)
+					|| !fitsBeside(shape, ring, targets, java.util.Collections.emptyList(), nativeButtons))
+				{
+					unreachable.add(orb);
+					restoreOrb(orb);
+					mapOrbs.restore(orb, true);
+					visibleTargets.remove(orb);
+					restored = true;
+				}
+			}
+		}
+		while (restored);
+		for (Map.Entry<Orb, Widget[][]> entry : eligibleToBlock.entrySet())
+		{
+			if (!unreachable.contains(entry.getKey()))
+			{
+				for (Widget[] pair : entry.getValue())
+				{
+					Rectangle box = WidgetGeometry.bounds(pair[0]);
+					if (!intersectsAny(box, nativeButtons) && !intersectsAny(box, worldMap) && !intersectsAny(box, compass))
+					{
+						pair[0].setNoClickThrough(true);
+					}
+				}
+			}
+		}
+		java.util.List<Rectangle> targets = new java.util.ArrayList<>();
+		for (java.util.List<Rectangle> visible : visibleTargets.values())
+		{
+			targets.addAll(visible);
+		}
+		clickTargets = targets;
+	}
+
+	private boolean ringHitsCompass(Rectangle ring, java.util.List<Rectangle> compass)
+	{
+		if (!freeSingles)
+		{
+			return guardReachesAny(ring, compass);
+		}
+		for (Rectangle control : compass)
+		{
+			if (shape.overlapsCompass(ring, ring.width / 2.0, control))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean hitsCompass(Rectangle button, java.util.List<Rectangle> compass)
+	{
+		if (!freeSingles)
+		{
+			return intersectsAny(button, compass);
+		}
+		for (Rectangle control : compass)
+		{
+			if (OrbShape.coversCompass(button, control))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean intersectsAny(Rectangle box, java.util.List<Rectangle> controls)
+	{
+		for (Rectangle control : controls)
+		{
+			if (box.intersects(control))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A native orb can still be behind the moved minimap, or clipped by one of its moved parents. Only then is it
+	 * moved, to the nearest spot clear of the minimap, the other given-back boxes and the room of the rings still ours
+	 * ({@link #ringRoom}); a box at home is never moved because of a ring.
+	 */
+	private void keepFallbackVisible(Widget box, Widget button, int width, int height, java.util.List<Rectangle> parts,
+		java.util.List<Rectangle> orbs, java.util.List<Rectangle> ringRoom)
+	{
+		Rectangle at = WidgetGeometry.bounds(box);
+		Rectangle canvas = new Rectangle(width, height);
+		boolean clipped = !canvas.contains(at);
+		for (Widget p = box.getParent(); p != null && !clipped; p = p.getParent())
+		{
+			clipped = !WidgetGeometry.bounds(p).contains(at);
+		}
+		// Native boxes can have a transparent edge over the minimap even in the game's layout.
+		if (!clipped && !intersectsAny(WidgetGeometry.bounds(button), parts))
+		{
+			return;
+		}
+		Point home = boxHomes.getOrDefault(box, at.getLocation());
+		java.util.List<Rectangle> obstacles = new java.util.ArrayList<>(parts);
+		obstacles.addAll(orbs);
+		Point clear = clearNativeSpot(home, at.width, at.height, canvas, obstacles, ringRoom);
+		if (clear != null)
+		{
+			expander.allowCanvasPosition(box);
+			fallbackBoxes.add(box);
+			Rectangle parent = WidgetGeometry.bounds(box.getParent());
+			box.setForcedPosition(clear.x - parent.x, clear.y - parent.y);
+			box.revalidate();
+		}
+	}
+
+	/** The square a ring's painted outer band can reach: a native box outside it is clear of the ring by every rule. */
+	private static Rectangle ringRoom(Rectangle ring)
+	{
+		Rectangle room = new Rectangle(ring);
+		int margin = OrbPainter.outerReach(ring.width / 2) - ring.width / 2;
+		room.grow(margin, margin);
+		return room;
+	}
+
+	private void positionFallback(Widget box, Widget button, Rectangle ring, int width, int height,
+		java.util.List<Rectangle> obstacles)
+	{
+		positionFallback(box, button, ring, width, height, obstacles, java.util.Collections.emptyList());
+	}
+
+	private void positionFallback(Widget box, Widget button, Rectangle ring, int width, int height,
+		java.util.List<Rectangle> obstacles, java.util.List<Rectangle> ringRoom)
+	{
+		Rectangle bounds = WidgetGeometry.bounds(box);
+		Rectangle target = WidgetGeometry.bounds(button);
+		Point desired = new Point(bounds.x + (int) ring.getCenterX() - (target.x + target.width / 2),
+			bounds.y + (int) ring.getCenterY() - (target.y + target.height / 2));
+		Point clear = clearNativeSpot(desired, bounds.width, bounds.height, new Rectangle(width, height), obstacles,
+			ringRoom);
+		if (clear != null)
+		{
+			expander.allowCanvasPosition(box);
+			fallbackBoxes.add(box);
+			Rectangle parent = WidgetGeometry.bounds(box.getParent());
+			box.setForcedPosition(clear.x - parent.x, clear.y - parent.y);
+			box.revalidate();
+		}
+	}
+
+	/** Restore game artwork at the last usable free positions when the whole overlay pass fails. */
+	public void retainFallbacks(Map<Orb, Rectangle> spots)
+	{
+		java.awt.Dimension logicalSize = client.getRealDimensions();
+		int width = logicalSize == null ? client.getCanvasWidth() : logicalSize.width;
+		int height = logicalSize == null ? client.getCanvasHeight() : logicalSize.height;
+		java.util.List<Rectangle> occupied = new java.util.ArrayList<>();
+		for (Map.Entry<Orb, Rectangle> entry : spots.entrySet())
+		{
+			for (Widget[] pair : pairs(entry.getKey()))
+			{
+				positionFallback(pair[0], pair[1], entry.getValue(), width, height, occupied);
+				occupied.add(WidgetGeometry.bounds(pair[0]));
+			}
+		}
+	}
+
+	/**
+	 * The nearest spot clear of the obstacles and the rings' room; when the rings leave no room (a small canvas, a large
+	 * scale), clear of the obstacles alone: a visible game orb beats keeping a ring, which the check then gives up.
+	 */
+	private static Point clearNativeSpot(Point home, int width, int height, Rectangle canvas,
+		java.util.List<Rectangle> obstacles, java.util.List<Rectangle> ringRoom)
+	{
+		if (!ringRoom.isEmpty())
+		{
+			java.util.List<Rectangle> all = new java.util.ArrayList<>(obstacles);
+			all.addAll(ringRoom);
+			Point clear = clearNativeSpot(home, width, height, canvas, all);
+			if (clear != null)
+			{
+				return clear;
+			}
+		}
+		return clearNativeSpot(home, width, height, canvas, obstacles);
+	}
+
+	private static Point clearNativeSpot(Point home, int width, int height, Rectangle canvas,
+		java.util.List<Rectangle> obstacles)
+	{
+		// The closest free rectangle touches an obstacle edge or the canvas edge, or keeps the home coordinate.
+		java.util.List<Integer> xs = new java.util.ArrayList<>();
+		java.util.List<Integer> ys = new java.util.ArrayList<>();
+		xs.add(Math.max(0, Math.min(home.x, canvas.width - width)));
+		ys.add(Math.max(0, Math.min(home.y, canvas.height - height)));
+		for (Rectangle r : obstacles)
+		{
+			xs.add(r.x - width);
+			xs.add(r.x + r.width);
+			ys.add(r.y - height);
+			ys.add(r.y + r.height);
+		}
+		xs.sort(Integer::compareTo);
+		ys.sort(Integer::compareTo);
+		Point best = null;
+		double distance = Double.POSITIVE_INFINITY;
+		for (int y : ys)
+		{
+			for (int x : xs)
+			{
+				Rectangle candidate = new Rectangle(x, y, width, height);
+				double d = home.distanceSq(x, y);
+				if (d < distance && canvas.contains(candidate) && !intersectsAny(candidate, obstacles))
+				{
+					best = candidate.getLocation();
+					distance = d;
+				}
+			}
+		}
+		return best;
+	}
+
+	private boolean hasVisibleBox(Orb orb)
+	{
+		Widget normal = client.getWidget(OrbWidgets.normal(orb)[0]);
+		Widget minimised = client.getWidget(OrbWidgets.minimised(orb)[0]);
+		return normal != null && !normal.isHidden() || minimised != null && !minimised.isHidden();
+	}
+
+	/** The game's visibility, including boxes this plugin temporarily hides itself. */
+	public boolean gameShowsOrb(Orb orb, GameParts parts)
+	{
+		return gameShowsBox(OrbWidgets.normal(orb)[0], parts)
+			|| gameShowsBox(OrbWidgets.minimised(orb)[0], parts);
+	}
+
+	private boolean gameShowsBox(int id, GameParts parts)
+	{
+		Widget box = client.getWidget(id);
+		if (box == null)
+		{
+			return false;
+		}
+		Widget parent = box.getParent();
+		return parent != null && (!box.isHidden()
+			|| (!parent.isHidden() && (hiddenByUs.contains(box) || parts.hidesVisibleWidget(box))));
+	}
+
+	private void addHomeControls(int[] ids, java.util.List<Rectangle> boxes, java.util.List<Rectangle> buttons)
+	{
+		addVisibleControl(boxes, ids[0]);
+		addVisibleControl(buttons, ids[1]);
+	}
+
+	private void addVisibleControl(java.util.List<Rectangle> controls, int id)
+	{
+		Widget widget = client.getWidget(id);
+		if (widget != null && !widget.isHidden())
+		{
+			Rectangle box = WidgetGeometry.bounds(widget);
+			if (!box.isEmpty())
+			{
+				controls.add(box);
+			}
+		}
+	}
+
+	/** True when the ring's base, present even without a warning or timer, reaches the rectangle. */
+	private static boolean reaches(OrbShape shape, Rectangle ring, Rectangle r)
+	{
+		return shape.intersects(ring, r, ring.width / 2.0);
+	}
+
+	/** Reserve room for the outer painted bands around controls that keep their own click areas. */
+	private boolean guardReachesAny(Rectangle ring, java.util.List<Rectangle> controls)
+	{
+		int reach = OrbPainter.outerReach(ring.width / 2);
+		for (Rectangle control : controls)
+		{
+			if (shape.intersects(ring, control, reach))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean reachesAny(OrbShape shape, Rectangle ring, java.util.List<Rectangle> rects)
+	{
+		for (Rectangle r : rects)
+		{
+			if (reaches(shape, ring, r))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A dry run of the check after placing: with the game's click buttons centred on these planned rings, which orbs
+	 * would have a button on top of an earlier orb's button? Nothing is moved or drawn. Hidden buttons count (the
+	 * hitpoints Cure button can appear in a fight). Same order and rule as {@link #verifyAndBlock}.
+	 */
+	public Set<Orb> overlapFailures(Map<Orb, Rectangle> planned)
+	{
+		Map<Orb, java.util.List<java.awt.Dimension>> buttons = new EnumMap<>(Orb.class);
+		for (Orb o : planned.keySet())
+		{
+			buttons.put(o, buttonSizes(o, planned.get(o).width / 2));
+		}
+		Set<Orb> failures = overlapFailures(shape, planned, buttons);
+		java.util.List<Rectangle> worldMap = mapObstacles(GameParts.Part.WORLD_MAP, planned.keySet());
+		for (Map.Entry<Orb, Rectangle> entry : planned.entrySet())
+		{
+			if (guardReachesAny(entry.getValue(), worldMap))
+			{
+				failures.add(entry.getKey());
+			}
+		}
+		return failures;
+	}
+
+	/** Sizes of this orb's click buttons as the game has them now (one per loaded minimap layout). */
+	public java.util.List<java.awt.Dimension> buttonSizes(Orb o, int radius)
+	{
+		if (o.isMapControl())
+		{
+			return mapOrbs.buttonSizes(o, radius, shape);
+		}
+		java.util.List<java.awt.Dimension> out = new java.util.ArrayList<>();
+		for (Widget[] pair : pairs(o))
+		{
+			Rectangle btn = WidgetGeometry.bounds(pair[1]);
+			out.add(buttonSize(btn.width, btn.height, radius));
+		}
+		return out;
+	}
+
+	/**
+	 * The same dry run on plain sizes (no widgets read): each planned ring with its buttons centred on it, in orb
+	 * order; an orb whose button lies on an earlier orb's button, whose disc reaches an earlier button, or whose button
+	 * lies under an earlier ring fails.
+	 */
+	public static Set<Orb> overlapFailures(Map<Orb, Rectangle> planned, Map<Orb, java.util.List<java.awt.Dimension>> buttons)
+	{
+		return overlapFailures(OrbShape.CIRCLE, planned, buttons);
+	}
+
+	private static Set<Orb> overlapFailures(OrbShape shape, Map<Orb, Rectangle> planned,
+		Map<Orb, java.util.List<java.awt.Dimension>> buttons)
+	{
+		Set<Orb> failing = java.util.EnumSet.noneOf(Orb.class);
+		java.util.List<Rectangle> accepted = new java.util.ArrayList<>();
+		java.util.List<Rectangle> acceptedRings = new java.util.ArrayList<>();
+		for (Orb o : Orb.values())
+		{
+			Rectangle ring = planned.get(o);
+			if (ring == null)
+			{
+				continue;
+			}
+			java.util.List<Rectangle> mine = clickBoxesAt(ring, buttons.get(o));
+			if (fitsBeside(shape, ring, mine, acceptedRings, accepted))
+			{
+				accepted.addAll(mine);
+				acceptedRings.add(ring);
+			}
+			else
+			{
+				failing.add(o);
+			}
+		}
+		return failing;
+	}
+
+	/** Where the buttons of these sizes sit when centred on the ring (made no bigger than its bounding square). */
+	public static java.util.List<Rectangle> clickBoxesAt(Rectangle ring, java.util.List<java.awt.Dimension> sizes)
+	{
+		java.util.List<Rectangle> out = new java.util.ArrayList<>();
+		if (sizes == null)
+		{
+			return out;
+		}
+		for (java.awt.Dimension d : sizes)
+		{
+			// the button is made no bigger than the ring's bounding square when it is placed
+			int w = Math.min(d.width, ring.width);
+			int h = Math.min(d.height, ring.width);
+			out.add(new Rectangle((int) Math.round(ring.getCenterX()) - w / 2,
+				(int) Math.round(ring.getCenterY()) - h / 2, w, h));
+		}
+		return out;
+	}
+
+	/**
+	 * The rule of the check after placing, for one ring and its click boxes against those already accepted: no button
+	 * on another's, the ring's disc over no other button, no button under another ring's disc.
+	 */
+	public static boolean fitsBeside(Rectangle ring, java.util.List<Rectangle> mine, java.util.List<Rectangle> otherRings,
+		java.util.List<Rectangle> otherButtons)
+	{
+		return fitsBeside(OrbShape.CIRCLE, ring, mine, otherRings, otherButtons);
+	}
+
+	public static boolean fitsBeside(OrbShape shape, Rectangle ring, java.util.List<Rectangle> mine,
+		java.util.List<Rectangle> otherRings, java.util.List<Rectangle> otherButtons)
+	{
+		for (Rectangle at : mine)
+		{
+			for (Rectangle other : otherButtons)
+			{
+				if (other.intersects(at))
+				{
+					return false;
+				}
+			}
+			for (Rectangle other : otherRings)
+			{
+				if (reaches(shape, other, at))
+				{
+					return false;
+				}
+			}
+		}
+		return mine.isEmpty() || !reachesAny(shape, ring, otherButtons);
+	}
+
+	/**
+	 * Puts the game's layout back (forced positions off, grown containers shrunk, click-through as it was), parents
+	 * first. Opacity stays. Call before the game's layout scripts run and at the start of every {@link #apply}.
+	 */
+	public void restoreLayout()
+	{
+		planning = false;
+		planningGlobe.clear();
+		// I3: one map orb that throws must never stop the status orbs' layout restore below
+		Failsafe.quietly(mapOrbs::restore);
+		restoreButtons();
+		for (Widget box : fallbackBoxes)
+		{
+			Failsafe.quietly(() -> box.setForcedPosition(-1, -1));
+		}
+		for (Map<Widget, Boolean> boxes : moved.values())
+		{
+			for (Widget box : boxes.keySet())
+			{
+				// best effort per widget: one that throws never stops the others
+				Failsafe.quietly(() ->
+				{
+					Failsafe.force("restore");
+					box.setForcedPosition(-1, -1);
+				});
+				Boolean ncl = originalNoClickThrough.get(box);
+				if (ncl != null)
+				{
+					Failsafe.quietly(() -> box.setNoClickThrough(ncl));
+				}
+			}
+		}
+		Failsafe.quietly(expander::restore);
+		for (Widget box : fallbackBoxes)
+		{
+			Failsafe.quietly(box::revalidate);
+		}
+		fallbackBoxes.clear();
+		for (Map<Widget, Boolean> boxes : moved.values())
+		{
+			for (Widget box : boxes.keySet())
+			{
+				Failsafe.quietly(box::revalidate);
+			}
+		}
+		// after ours: our expander may have grown the block's container and would put our values back
+		if (block != null)
+		{
+			Failsafe.quietly(block::restore);
+		}
+	}
+
+	/**
+	 * Fable review O9: the orbs' {box, button} pairs of the pass under way (opened after the visibility switch in
+	 * beginLayout, closed by endPass); null outside a pass. Within a pass no widget changes identity, and the hidden
+	 * flags this class flips itself keep a pair in the list either way (hiddenByUs).
+	 */
+	private Widget[][][] pairMemo;
+
+	/** The pass is over: the next lookups read the game's widgets again. */
+	public void endPass()
+	{
+		pairMemo = null;
+		planning = false;
+		planningGlobe.clear();
+	}
+
+	private Widget[][] pairs(Orb o)
+	{
+		Widget[][][] memo = pairMemo;
+		if (memo == null)
+		{
+			return lookUpPairs(o);
+		}
+		Widget[][] p = memo[o.ordinal()];
+		if (p == null)
+		{
+			p = lookUpPairs(o);
+			memo[o.ordinal()] = p;
+		}
+		return p;
+	}
+
+	private Widget[][] lookUpPairs(Orb o)
+	{
+		int[] n = OrbWidgets.normal(o);
+		int[] m = OrbWidgets.minimised(o);
+		Widget nb = client.getWidget(n[0]);
+		Widget nbt = client.getWidget(n[1]);
+		Widget mb = client.getWidget(m[0]);
+		Widget mbt = client.getWidget(m[1]);
+		boolean a = nb != null && nbt != null && nb.getParent() != null && (!nb.isHidden() || hiddenByUs.contains(nb));
+		boolean b = mb != null && mbt != null && mb.getParent() != null && (!mb.isHidden() || hiddenByUs.contains(mb));
+		Widget[][] out = new Widget[(a ? 1 : 0) + (b ? 1 : 0)][];
+		int i = 0;
+		if (a)
+		{
+			out[i++] = new Widget[] {nb, nbt};
+		}
+		if (b)
+		{
+			out[i] = new Widget[] {mb, mbt};
+		}
+		return out;
+	}
+
+	/** @return false when the ring cannot be reached (fixed mode only) */
+	private boolean place(Orb o, Widget box, Widget button, Rectangle ring, boolean resized)
+	{
+		Widget parent = box.getParent();
+		seeThrough(box);
+		if (ring == null)
+		{
+			// switched off on purpose: hidden for real (a hidden widget takes no clicks), never invisible but clickable
+			// M6: only a box this plugin hid is ours to show again; one the game had hidden itself stays the game's
+			if (!box.isSelfHidden())
+			{
+				hiddenByUs.add(box);
+				box.setHidden(true);
+			}
+			return true;
+		}
+		if (hiddenByUs.remove(box))
+		{
+			box.setHidden(false);
+		}
+		if (resized)
+		{
+			expander.allowCanvasPosition(box);
+		}
+		Rectangle pb = WidgetGeometry.bounds(parent);
+		Rectangle bb = WidgetGeometry.bounds(box);
+		Rectangle btn = WidgetGeometry.bounds(button);
+		shrinkButton(button, box, bb, btn, ring.width);
+		btn = WidgetGeometry.bounds(button);
+		// the orb circle's centre inside the box
+		int offX = btn.x - bb.x + btn.width / 2;
+		int offY = btn.y - bb.y + btn.height / 2;
+		int x = (int) Math.round(ring.getCenterX()) - pb.x - offX;
+		int y = (int) Math.round(ring.getCenterY()) - pb.y - offY;
+		if (!resized)
+		{
+			// fixed mode: the orbs live inside the minimap container and cannot leave it
+			int maxX = parent.getWidth() - box.getWidth();
+			int maxY = parent.getHeight() - box.getHeight();
+			if (x < 0 || y < 0 || x > maxX || y > maxY)
+			{
+				return false;
+			}
+		}
+		else if (x < 0 || y < 0)
+		{
+			// the grown container starts above and left of the canvas, so this is out of reach of any ring; never
+			// write a position the game reads as "none" (-1) or one that moves the circle off the ring
+			return false;
+		}
+		box.setForcedPosition(x, y);
+		box.revalidate();
+		return true;
+	}
+
+	/**
+	 * The game's click button is wider than our ring at small sizes (50 x 26 whatever the size): it is made no bigger
+	 * than the ring's bounding square, keeping its centre, so nothing beside the ring acts as the orb. Taken back by
+	 * {@link #restoreLayout}.
+	 */
+	private void shrinkButton(Widget button, Widget box, Rectangle bb, Rectangle btn, int side)
+	{
+		java.awt.Dimension size = buttonSize(btn.width, btn.height, side / 2);
+		int w = size.width;
+		int h = size.height;
+		if (w == btn.width && h == btn.height)
+		{
+			return;
+		}
+		shrunk.putIfAbsent(button, new int[] {button.getOriginalWidth(), button.getOriginalHeight(), button.getWidthMode(), button.getHeightMode()});
+		shrunkBox.put(button, box);
+		button.setWidthMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
+		button.setHeightMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
+		button.setOriginalWidth(w);
+		button.setOriginalHeight(h);
+		button.setForcedPosition(btn.x - bb.x + (btn.width - w) / 2, btn.y - bb.y + (btn.height - h) / 2);
+		button.revalidate();
+	}
+
+	private java.awt.Dimension buttonSize(int width, int height, int radius)
+	{
+		return freeSingles ? shape.inscribedTarget(width, height, radius)
+			: new java.awt.Dimension(Math.min(width, 2 * radius), Math.min(height, 2 * radius));
+	}
+
+	/** Gives the shrunk buttons their size, mode and place back. */
+	private void restoreButtons()
+	{
+		restoreButtons(null);
+	}
+
+	/** @param only the boxes whose buttons to give back (null: every shrunk button) */
+	private void restoreButtons(java.util.Collection<Widget> only)
+	{
+		for (Map.Entry<Widget, int[]> e : new java.util.ArrayList<>(shrunk.entrySet()))
+		{
+			Widget b = e.getKey();
+			if (only != null && !only.contains(shrunkBox.get(b)))
+			{
+				continue;
+			}
+			int[] st = e.getValue();
+			// the ORIGINAL size setting and the modes the game had, never the computed pixel size
+			Failsafe.quietly(() -> b.setForcedPosition(-1, -1));
+			Failsafe.quietly(() -> b.setWidthMode(st[2]));
+			Failsafe.quietly(() -> b.setHeightMode(st[3]));
+			Failsafe.quietly(() -> b.setOriginalWidth(st[0]));
+			Failsafe.quietly(() -> b.setOriginalHeight(st[1]));
+			Failsafe.quietly(b::revalidate);
+			shrunk.remove(b);
+			shrunkBox.remove(b);
+		}
+	}
+
+	private void noteMoved(Orb o, Widget box)
+	{
+		originalNoClickThrough.putIfAbsent(box, layoutClickThrough.getOrDefault(box, box.getNoClickThrough()));
+		moved.computeIfAbsent(o, k -> new IdentityHashMap<>()).put(box, Boolean.TRUE);
+	}
+
+	private void pinToHome(Widget box, java.awt.Point home)
+	{
+		Widget parent = box.getParent();
+		if (parent == null || !expander.isGrown(parent))
+		{
+			return;
+		}
+		Rectangle pb = WidgetGeometry.bounds(parent);
+		box.setForcedPosition(home.x - pb.x, home.y - pb.y);
+		box.revalidate();
+	}
+
+	/**
+	 * Fable review O2: each box with all its descendants, walked once. The walk allocates and scans the interface group
+	 * in the client, so it is redone only for a new box, after an orb or layout script ran (it may have made new
+	 * children), or after the box was given back; otherwise each pass writes the cached list.
+	 */
+	private final Map<Widget, Widget[]> seeThroughTree = new IdentityHashMap<>();
+
+	/** The game's scripts may have rebuilt the orbs' children: the next pass walks every box again. */
+	public void forgetWidgetTrees()
+	{
+		seeThroughTree.clear();
+	}
+
+	/** Opacity 255 = fully see-through; the box and every descendant stay shown and clickable. */
+	private void seeThrough(Widget box)
+	{
+		if (box == null)
+		{
+			return;
+		}
+		Widget[] all = seeThroughTree.get(box);
+		if (all == null)
+		{
+			java.util.List<Widget> found = new java.util.ArrayList<>();
+			collect(box, found);
+			all = found.toArray(new Widget[0]);
+			seeThroughTree.put(box, all);
+		}
+		for (Widget w : all)
+		{
+			int was = w.getOpacity();
+			if (!originalOpacity.containsKey(w))
+			{
+				originalOpacity.put(w, was);
+			}
+			if (was != 255)
+			{
+				w.setOpacity(255);
+			}
+		}
+	}
+
+	private static void collect(Widget w, java.util.List<Widget> out)
+	{
+		if (w == null)
+		{
+			return;
+		}
+		out.add(w);
+		collectAll(w.getStaticChildren(), out);
+		collectAll(w.getDynamicChildren(), out);
+		collectAll(w.getNestedChildren(), out);
+	}
+
+	private static void collectAll(Widget[] kids, java.util.List<Widget> out)
+	{
+		if (kids != null)
+		{
+			for (Widget k : kids)
+			{
+				collect(k, out);
+			}
+		}
+	}
+
+	private void restoreOpacity(Widget w)
+	{
+		if (w == null)
+		{
+			return;
+		}
+		Integer o = originalOpacity.get(w);
+		try
+		{
+			w.setOpacity(o == null ? 0 : o);
+			originalOpacity.remove(w); // kept when the write failed: a later restore tries again
+		}
+		catch (RuntimeException | LinkageError e)
+		{
+			Failsafe.report(org.slf4j.LoggerFactory.getLogger(NativeOrbs.class), "restoring an opacity", e);
+		}
+		restoreOpacityAll(w.getStaticChildren());
+		restoreOpacityAll(w.getDynamicChildren());
+		restoreOpacityAll(w.getNestedChildren());
+	}
+
+	private void restoreOpacityAll(Widget[] kids)
+	{
+		if (kids != null)
+		{
+			for (Widget k : kids)
+			{
+				restoreOpacity(k);
+			}
+		}
+	}
+
+	/** Gives one orb back to the game completely (position, opacity, click-through). */
+	private void restoreOrb(Orb o)
+	{
+		Map<Widget, Boolean> boxes = moved.remove(o);
+		if (boxes == null)
+		{
+			return;
+		}
+		Failsafe.quietly(() -> restoreButtons(boxes.keySet()));
+		for (Widget box : boxes.keySet())
+		{
+			seeThroughTree.remove(box);
+			// opacity first: seeing the orb matters more than where it is
+			if (originalOpacity.containsKey(box))
+			{
+				Failsafe.quietly(() -> restoreOpacity(box));
+			}
+			if (hiddenByUs.remove(box))
+			{
+				Failsafe.quietly(() -> box.setHidden(false));
+			}
+			Failsafe.quietly(() -> box.setForcedPosition(-1, -1));
+			// a box given back while its container is still grown (another orb is placed) would sit at its home offset
+			// inside the moved container, up and left of its home: pin it to its home on the canvas instead
+			java.awt.Point home = boxHomes.get(box);
+			if (home != null)
+			{
+				Failsafe.quietly(() -> pinToHome(box, home));
+			}
+			Boolean ncl = originalNoClickThrough.remove(box);
+			Failsafe.quietly(() -> box.setNoClickThrough(ncl != null && ncl));
+			Failsafe.quietly(box::revalidate);
+		}
+	}
+
+	/** Puts every orb back where and how the game had it, and forgets every widget. */
+	public void restoreAll()
+	{
+		pairMemo = null;
+		planning = false;
+		planningGlobe.clear();
+		Failsafe.quietly(this::restoreLayout);
+		for (Orb o : EnumSet.allOf(Orb.class))
+		{
+			Failsafe.quietly(() -> restoreOrb(o));
+		}
+		// opacities whose restore failed (the record was kept): once more, then forget
+		for (Map.Entry<Widget, Integer> e : new java.util.ArrayList<>(originalOpacity.entrySet()))
+		{
+			Failsafe.quietly(() -> e.getKey().setOpacity(e.getValue()));
+		}
+		originalOpacity.clear();
+		seeThroughTree.clear();
+		boxHomes.clear();
+		layoutClickThrough.clear();
+		originalNoClickThrough.clear();
+		shrunk.clear();
+		shrunkBox.clear();
+	}
+
+	/** restoreAll plus forgetting the remembered home places (logout, hop, shutdown). */
+	public void reset()
+	{
+		restoreAll();
+		if (block != null)
+		{
+			Failsafe.quietly(block::reset);
+		}
+		homes.clear();
+		pendingHomes.clear();
+	}
+
+	/**
+	 * Records where each native orb circle sits in the game's own place. A place counts once it is inside the
+	 * canvas and has been seen twice in a row (so an undrawn widget's garbage position is never used). Moved orbs are
+	 * skipped here; {@link #apply} captures all of them right after the layout was put back.
+	 */
+	public void captureHomes()
+	{
+		captureHomes(false);
+	}
+
+	private void captureHomes(boolean includeMoved)
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		sightedThisCall = true;
+		for (Orb o : Orb.STATUS_ORBS)
+		{
+			if (!includeMoved && moved.containsKey(o))
+			{
+				continue;
+			}
+			boolean first = true;
+			for (Widget[] pair : pairs(o))
+			{
+				Rectangle b = WidgetGeometry.bounds(pair[1]);
+				Point c = new Point(b.x + b.width / 2, b.y + b.height / 2);
+				if (b.width <= 0 || b.height <= 0 || c.x < 0 || c.y < 0
+					|| c.x > client.getCanvasWidth() || c.y > client.getCanvasHeight())
+				{
+					continue;
+				}
+				if (c.equals(pendingHomes.get(pair[1])) && first)
+				{
+					homes.put(o, c);
+				}
+				first = false;
+				pendingHomes.put(pair[1], c);
+			}
+		}
+	}
+
+	/** Canvas centre of the native orb circle in the game's own place, or null if not seen (twice) yet. */
+	public Point homeCentre(Orb o)
+	{
+		if (o.isMapControl())
+		{
+			return mapOrbs.home(o);
+		}
+		return homes.get(o);
+	}
+}

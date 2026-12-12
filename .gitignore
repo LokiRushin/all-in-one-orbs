@@ -1,0 +1,19 @@
+astra/
+build/
+*.class
+.gradle/
+.idea/
+ref/
+.superpowers/
+tools/
+
+# internal work notes (kept locally, never shipped)
+/*-REPORT.md
+/*-TASK.md
+/SETTINGS-AUDIT*.md
+/CLAUDE-NOTES*.md
+/OWNER-*.png
+/LIVE-*.png
+/astra-out/
+/docs/superpowers/
+/*.wip

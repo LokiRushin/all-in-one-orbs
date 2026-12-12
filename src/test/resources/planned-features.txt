@@ -1,0 +1,2 @@
+# Settings whose feature a later plan task builds. Keys may only be REMOVED from this list (when the feature ships,
+# in the same commit as its scenario); adding one needs the lead. Every key here is off in every preset.

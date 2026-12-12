@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tests log to the console only: RuneLite's own logback.xml writes to ~/.runelite/logs/client.log, which belongs to the player's client. -->
+<configuration>
+	<appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+		<encoder>
+			<pattern>%d{HH:mm:ss} %-5level %logger{20} - %msg%n</pattern>
+		</encoder>
+	</appender>
+	<root level="warn">
+		<appender-ref ref="CONSOLE"/>
+	</root>
+</configuration>

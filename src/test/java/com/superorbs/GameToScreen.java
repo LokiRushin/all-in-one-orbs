@@ -221,9 +221,12 @@ public final class GameToScreen
 	public GameToScreen mouseAt(int x, int y, int param1)
 	{
 		stubMouse();
+		// the game's frame order: ClientTick sees the new pointer with the menu built for the old one; then the menu is
+		// rebuilt for the new pointer and sorted (PostMenuSort), then input is processed (Astra review 2)
 		mouse = new net.runelite.api.Point(x, y);
-		menuParam1 = param1;
 		plugin.onClientTick(new net.runelite.api.events.ClientTick());
+		menuParam1 = param1;
+		plugin.onPostMenuSort(new net.runelite.api.events.PostMenuSort());
 		return this;
 	}
 
@@ -675,6 +678,7 @@ public final class GameToScreen
 	public GameToScreen clientTick()
 	{
 		plugin.onClientTick(new net.runelite.api.events.ClientTick());
+		plugin.onPostMenuSort(new net.runelite.api.events.PostMenuSort());
 		return this;
 	}
 

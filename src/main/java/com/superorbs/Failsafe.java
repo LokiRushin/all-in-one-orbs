@@ -89,6 +89,20 @@ public final class Failsafe
 	}
 
 	/** Runs a best-effort step: whatever it throws is swallowed (restore code must never throw out). */
+	/** Like {@link #quietly}, telling whether it went through (a step that failed can be tried again later). */
+	public static boolean attempt(Runnable r)
+	{
+		try
+		{
+			r.run();
+			return true;
+		}
+		catch (RuntimeException | LinkageError ignored)
+		{
+			return false;
+		}
+	}
+
 	public static void quietly(Runnable r)
 	{
 		try

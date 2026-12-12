@@ -399,6 +399,57 @@ public class NativeOrbs
 	private boolean planning;
 	private final Map<Set<Integer>, java.util.List<Rectangle>> planningGlobe = new java.util.HashMap<>();
 
+	/** The minimap's dark rim outside its round map area, in pixels. */
+	static final int MINIMAP_RIM = 4;
+
+	/**
+	 * The game's round minimap (with its rim) as a few rectangles that together cover the circle and little else, for
+	 * the rectangle tests of the default spots. Only the round map: the square widget's corners are left free, so the
+	 * game's own orb spots beside the circle stay usable. Wherever it is now (moved with a detached block too).
+	 *
+	 * @param minimaps the round minimap widgets of the layouts ({@link GameParts#minimaps()}, no lookup here)
+	 */
+	public static java.util.List<Rectangle> minimapCover(java.util.List<Widget> minimaps)
+	{
+		java.util.List<Rectangle> out = java.util.Collections.emptyList();
+		for (Widget w : minimaps)
+		{
+			if (w.isHidden())
+			{
+				continue;
+			}
+			Rectangle b = WidgetGeometry.bounds(w);
+			if (b.isEmpty())
+			{
+				continue;
+			}
+			if (out.isEmpty())
+			{
+				out = new java.util.ArrayList<>();
+			}
+			out.addAll(circleCover(b.getCenterX(), b.getCenterY(), Math.min(b.width, b.height) / 2.0 + MINIMAP_RIM, 8));
+		}
+		return out;
+	}
+
+	/** n horizontal bands, each as wide as the circle's widest chord inside it: their union covers the circle. */
+	static java.util.List<Rectangle> circleCover(double cx, double cy, double r, int n)
+	{
+		java.util.List<Rectangle> out = new java.util.ArrayList<>(n);
+		double h = 2 * r / n;
+		for (int i = 0; i < n; i++)
+		{
+			double y0 = cy - r + i * h;
+			double y1 = y0 + h;
+			double d = y0 <= cy && cy <= y1 ? 0 : Math.min(Math.abs(y0 - cy), Math.abs(y1 - cy));
+			double half = Math.sqrt(Math.max(0, r * r - d * d));
+			int x = (int) Math.floor(cx - half);
+			int y = (int) Math.floor(y0);
+			out.add(new Rectangle(x, y, (int) Math.ceil(cx + half) - x, (int) Math.ceil(y1) - y));
+		}
+		return out;
+	}
+
 	public java.util.List<Rectangle> nativeCompassBounds()
 	{
 		return mapObstacles(GameParts.Part.COMPASS, mapOrbs.placed());
@@ -608,6 +659,9 @@ public class NativeOrbs
 			restored = false;
 			nativeBoxes.clear();
 			nativeButtons.clear();
+			// Astra review 1: the game boxes that stay where they are (given back with no last free spot) are reserved
+			// first, so a dragged orb's box put at its last free spot never lands on one of them, whatever the order
+			java.util.List<Rectangle> stationary = stationaryBoxes(enabled, fallbackSpots);
 			for (Orb orb : Orb.STATUS_ORBS)
 			{
 				if (!enabled.contains(orb) || unreachable.contains(orb))
@@ -635,6 +689,7 @@ public class NativeOrbs
 							{
 								java.util.List<Rectangle> obstacles = new java.util.ArrayList<>(detachedParts);
 								obstacles.addAll(nativeBoxes);
+								obstacles.addAll(stationary);
 								positionFallback(pair[0], pair[1], previous, width, height, obstacles, ringRoom);
 							}
 							else
@@ -804,13 +859,58 @@ public class NativeOrbs
 		}
 	}
 
+	/** The visible game boxes of given-back orbs with no last free spot: they stay where they are this pass. */
+	private java.util.List<Rectangle> stationaryBoxes(Set<Orb> enabled, Map<Orb, Rectangle> fallbackSpots)
+	{
+		java.util.List<Rectangle> out = java.util.Collections.emptyList();
+		if (fallbackSpots.isEmpty())
+		{
+			return out; // nothing is put at a last free spot: nothing to keep clear of
+		}
+		for (Orb orb : Orb.STATUS_ORBS)
+		{
+			if ((!enabled.contains(orb) || unreachable.contains(orb)) && !fallbackSpots.containsKey(orb))
+			{
+				for (Widget[] pair : pairs(orb))
+				{
+					if (!pair[0].isHidden())
+					{
+						if (out.isEmpty())
+						{
+							out = new java.util.ArrayList<>();
+						}
+						out.add(WidgetGeometry.bounds(pair[0]));
+					}
+				}
+			}
+		}
+		return out;
+	}
+
 	/** Restore game artwork at the last usable free positions when the whole overlay pass fails. */
 	public void retainFallbacks(Map<Orb, Rectangle> spots)
 	{
 		java.awt.Dimension logicalSize = client.getRealDimensions();
 		int width = logicalSize == null ? client.getCanvasWidth() : logicalSize.width;
 		int height = logicalSize == null ? client.getCanvasHeight() : logicalSize.height;
+		// Astra review 1: the game orbs back at home (no last free spot) first, so no moved one lands on them
 		java.util.List<Rectangle> occupied = new java.util.ArrayList<>();
+		if (!spots.isEmpty())
+		{
+			for (Orb orb : Orb.STATUS_ORBS)
+			{
+				if (!spots.containsKey(orb))
+				{
+					for (Widget[] pair : pairs(orb))
+					{
+						if (!pair[0].isHidden())
+						{
+							occupied.add(WidgetGeometry.bounds(pair[0]));
+						}
+					}
+				}
+			}
+		}
 		for (Map.Entry<Orb, Rectangle> entry : spots.entrySet())
 		{
 			for (Widget[] pair : pairs(entry.getKey()))
@@ -1269,7 +1369,10 @@ public class NativeOrbs
 
 	private java.awt.Dimension buttonSize(int width, int height, int radius)
 	{
-		return freeSingles ? shape.inscribedTarget(width, height, radius)
+		// Astra review 3: the square looks' guard follows the painted face, so a grouped Rounded Square's button must
+		// lie on it too (a button cut to the bounding square had live corners outside the face). Rings and Classic
+		// keep the bounding square: their guard keeps the game's rectangular live spot.
+		return freeSingles || shape != OrbShape.CIRCLE ? shape.inscribedTarget(width, height, radius)
 			: new java.awt.Dimension(Math.min(width, 2 * radius), Math.min(height, 2 * radius));
 	}
 

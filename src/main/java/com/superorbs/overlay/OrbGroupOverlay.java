@@ -197,6 +197,16 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 	private java.util.function.Supplier<Map<Orb, Rectangle>> placement;
 	private Point requested;
 	private Layout cachedLayout;
+
+	/**
+	 * The layout last worked out (rings' spacing and places, from the look, arrangement, sizes and order); a new object
+	 * whenever any of them changed. Reads nothing: the plugin's default spot is recomputed when it changes (Astra
+	 * review 5).
+	 */
+	public Object layoutStamp()
+	{
+		return cachedLayout;
+	}
 	private Layout frameLayout;
 	private long layoutFrame = Long.MIN_VALUE;
 	private CanvasPlacement canvasPlacement;

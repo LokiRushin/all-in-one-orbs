@@ -238,6 +238,7 @@ public class FinalReviewFixTest
 		when(menu.getMenuEntries()).thenReturn(list);
 		when(g.client.getMenu()).thenReturn(menu);
 		g.plugin.onClientTick(new net.runelite.api.events.ClientTick());
+		g.plugin.onPostMenuSort(new net.runelite.api.events.PostMenuSort());
 	}
 
 	private static GameToScreen settled(int scale)

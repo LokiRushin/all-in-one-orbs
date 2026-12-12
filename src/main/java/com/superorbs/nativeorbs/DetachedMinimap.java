@@ -335,34 +335,47 @@ public class DetachedMinimap
 		return saved != null && saved.at(canvas()) != null;
 	}
 
-	/** Puts the block back in the game's own place (position, click-through, grown parents). */
+	/**
+	 * Puts the block back in the game's own place (position, click-through, grown parents). Astra review 4: each step
+	 * on its own, so one widget that throws never stops the rest; what failed stays listed and is tried again by the
+	 * next restore.
+	 */
 	public void restore()
 	{
-		if (moved != null)
-		{
-			moved.setForcedPosition(-1, -1);
-		}
+		Widget container = moved;
+		boolean containerBack = container == null
+			|| com.superorbs.Failsafe.attempt(() -> container.setForcedPosition(-1, -1));
+		List<Widget> extrasLeft = new ArrayList<>();
 		for (Widget w : extras)
 		{
-			w.setForcedPosition(-1, -1);
+			if (!com.superorbs.Failsafe.attempt(() -> w.setForcedPosition(-1, -1)))
+			{
+				extrasLeft.add(w);
+			}
 		}
-		expander.restore();
+		com.superorbs.Failsafe.quietly(expander::restore);
 		// after the expander: a grown parent's restore would otherwise put back the value we had set
+		Map<Widget, Boolean> flagsLeft = new IdentityHashMap<>();
 		for (Map.Entry<Widget, Boolean> e : blocking.entrySet())
 		{
-			e.getKey().setNoClickThrough(e.getValue());
+			if (!com.superorbs.Failsafe.attempt(() -> e.getKey().setNoClickThrough(e.getValue())))
+			{
+				flagsLeft.put(e.getKey(), e.getValue());
+			}
 		}
-		if (moved != null)
+		if (container != null)
 		{
-			moved.revalidate();
+			com.superorbs.Failsafe.quietly(container::revalidate);
 		}
 		for (Widget w : extras)
 		{
-			w.revalidate();
+			com.superorbs.Failsafe.quietly(w::revalidate);
 		}
-		moved = null;
+		moved = containerBack ? null : container;
 		extras.clear();
+		extras.addAll(extrasLeft);
 		blocking.clear();
+		blocking.putAll(flagsLeft);
 		applied = false;
 	}
 
@@ -534,8 +547,9 @@ public class DetachedMinimap
 		for (int i = 0; i < outside.size(); i++)
 		{
 			Point h = outsideHome.get(i);
-			move(outside.get(i), new Point(h.x + dx, h.y + dy));
+			// Astra review 4: listed before it is moved, so a move that throws half way is still put back
 			extras.add(outside.get(i));
+			move(outside.get(i), new Point(h.x + dx, h.y + dy));
 		}
 		return true;
 	}

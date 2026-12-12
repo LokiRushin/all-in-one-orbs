@@ -508,4 +508,45 @@ public class DetachedMinimapTest
 		assertEquals(new Point(789, 593), handle.getPreferredLocation());
 		assertEquals(new Point(789, 593), new Point(map.canvasX(), map.canvasY()));
 	}
+	/**
+	 * Astra review 4: one widget that throws while the block is put back must not stop the rest (click flags, the
+	 * other parts), and what failed is tried again next time.
+	 */
+	@Test
+	public void aThrowingRestoreStillPutsTheRestBack()
+	{
+		frame();
+		drag(100, 200);
+		frame();
+		assertTrue(mask.noClickThrough);
+		boolean[] fail = {true};
+		org.mockito.Mockito.doAnswer(i ->
+		{
+			int x = i.getArgument(0);
+			int y = i.getArgument(1);
+			if (x == -1 && y == -1)
+			{
+				if (fail[0])
+				{
+					throw new IllegalStateException("test: the container cannot be put back");
+				}
+				map.relX = map.homeRelX;
+				map.relY = map.homeRelY;
+			}
+			else
+			{
+				map.relX = x;
+				map.relY = y;
+			}
+			return null;
+		}).when(map.w).setForcedPosition(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
+		com.superorbs.Failsafe.quietly(b::restore);
+		assertFalse("the minimap's own click flag is back", mask.noClickThrough);
+		assertFalse("the compass's too", compass.noClickThrough);
+		assertFalse("the globe's too", worldMap.noClickThrough);
+		fail[0] = false;
+		com.superorbs.Failsafe.quietly(b::restore);
+		assertEquals("the container is put back on the retry", map.homeRelX, map.relX);
+		assertEquals(map.homeRelY, map.relY);
+	}
 }

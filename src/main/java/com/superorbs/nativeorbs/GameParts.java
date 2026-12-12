@@ -91,18 +91,35 @@ public class GameParts
 		return Boolean.FALSE.equals(hiddenByUs.get(widget));
 	}
 
+	/** The first ids of {@link Part#MINIMAP}: the round map area of each layout (the rest is its frame). */
+	private static final int MINIMAP_MASKS = 4;
+	/** The minimap widgets the last {@link #apply} looked up (the same lookups, kept for the pass: no extra read). */
+	private final List<Widget> minimapsSeen = new ArrayList<>(MINIMAP_MASKS);
+
+	/** The game's round minimap widgets of every layout that exist this pass, as the last {@link #apply} found them. */
+	public List<Widget> minimaps()
+	{
+		return minimapsSeen;
+	}
+
 	/** Hides the given parts and shows every other part this class hid before. Safe to call every frame. */
 	public void apply(Set<Part> hidden)
 	{
+		minimapsSeen.clear();
 		for (Part p : Part.values())
 		{
 			boolean hide = hidden.contains(p);
-			for (int id : p.ids)
+			for (int i = 0; i < p.ids.length; i++)
 			{
+				int id = p.ids[i];
 				Widget w = client.getWidget(id);
 				if (w == null)
 				{
 					continue;
+				}
+				if (p == Part.MINIMAP && i < MINIMAP_MASKS)
+				{
+					minimapsSeen.add(w);
 				}
 				if (hide)
 				{

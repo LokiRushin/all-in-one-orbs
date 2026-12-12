@@ -32,7 +32,8 @@ public final class ClickGuard implements MouseListener
 	private volatile java.util.function.Supplier<Collection<Rectangle>> drawnNow = Collections::emptyList;
 	private boolean pressConsumed;
 	/**
-	 * Final review I1: the faces of rings whose left click, at the last client tick, belonged to another interface
+	 * Final review I1: the faces of rings whose left click, in the menu the game last built (Astra review 2: worked out
+	 * at PostMenuSort), belonged to another interface
 	 * drawn over the orb's own button (bank, inventory, chatbox). A press there is swallowed: it does nothing rather
 	 * than something the player cannot see.
 	 */
@@ -40,6 +41,56 @@ public final class ClickGuard implements MouseListener
 	private volatile OrbShape coveredShape = OrbShape.CIRCLE;
 	/** Second review Important 1: told (AWT thread) which orb's covered face just swallowed a press. */
 	private volatile java.util.function.Consumer<com.superorbs.model.Orb> onCoveredClick = o -> { };
+
+	/**
+	 * Astra review 2: the last left press that went to the game (menu closed, not consumed). The game runs its action
+	 * on the press, or on the release for a draggable item; MenuOptionClicked checks that action against the rings.
+	 */
+	private final java.util.concurrent.atomic.AtomicReference<Press> lastPress = new java.util.concurrent.atomic.AtomicReference<>();
+	/** Client ticks a press stays fresh after its release: the action runs in the frame after it. */
+	static final int PRESS_TICKS = 2;
+	/** Client ticks a held press stays fresh at most (about 10 s): a lost release never keeps it forever. */
+	static final int HELD_TICKS = 500;
+
+	private static final class Press
+	{
+		final Point at;
+		final boolean released;
+		final int age;
+		final int held;
+
+		Press(Point at, boolean released, int age, int held)
+		{
+			this.at = at;
+			this.released = released;
+			this.age = age;
+			this.held = held;
+		}
+	}
+
+	/** Client thread, each client tick: a press ages once released (or after a very long hold), then is dropped. */
+	public void agePress()
+	{
+		lastPress.updateAndGet(p ->
+		{
+			if (p == null)
+			{
+				return null;
+			}
+			if (!p.released && p.held + 1 <= HELD_TICKS)
+			{
+				return new Press(p.at, false, p.age, p.held + 1);
+			}
+			return p.age + 1 > PRESS_TICKS ? null : new Press(p.at, p.released, p.age + 1, p.held);
+		});
+	}
+
+	/** Client thread: the fresh left press that reached the game (null = none); taken once. */
+	public Point takePress()
+	{
+		Press p = lastPress.getAndSet(null);
+		return p == null ? null : p.at;
+	}
 
 	private static final class Snapshot
 	{
@@ -91,6 +142,7 @@ public final class ClickGuard implements MouseListener
 
 	public void clear()
 	{
+		lastPress.set(null);
 		snap = Snapshot.EMPTY;
 		covered = Collections.emptyMap();
 	}
@@ -100,7 +152,7 @@ public final class ClickGuard implements MouseListener
 		onCoveredClick = listener == null ? o -> { } : listener;
 	}
 
-	/** Client thread, once per tick: the ring faces another interface covers right now. */
+	/** Client thread, once per frame after the menu is sorted: the ring faces another interface covers right now. */
 	public void covered(java.util.Map<com.superorbs.model.Orb, Rectangle> faces, OrbShape shape)
 	{
 		coveredShape = shape;
@@ -203,6 +255,13 @@ public final class ClickGuard implements MouseListener
 	@Override
 	public MouseEvent mousePressed(MouseEvent e)
 	{
+		if (SwingUtilities.isLeftMouseButton(e))
+		{
+			// Astra review 7: every left press decides afresh. A consumed press whose release was lost (focus lost
+			// mid-click) must not make the next, unrelated press lose its release.
+			pressConsumed = false;
+		}
+		lastPress.set(null);
 		if (applies(e))
 		{
 			pressConsumed = true;
@@ -213,12 +272,21 @@ public final class ClickGuard implements MouseListener
 				onCoveredClick.accept(orb);
 			}
 		}
+		else if (!e.isConsumed() && SwingUtilities.isLeftMouseButton(e) && client.getGameState() == GameState.LOGGED_IN
+			&& !client.isMenuOpen())
+		{
+			lastPress.set(new Press(e.getPoint(), false, 0, 0));
+		}
 		return e;
 	}
 
 	@Override
 	public MouseEvent mouseReleased(MouseEvent e)
 	{
+		if (SwingUtilities.isLeftMouseButton(e))
+		{
+			lastPress.updateAndGet(p -> p == null ? null : new Press(p.at, true, 0, p.held));
+		}
 		if (pressConsumed && SwingUtilities.isLeftMouseButton(e))
 		{
 			pressConsumed = false;

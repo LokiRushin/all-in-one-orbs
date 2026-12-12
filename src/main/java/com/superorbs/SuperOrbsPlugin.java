@@ -890,13 +890,19 @@ public class SuperOrbsPlugin extends Plugin
 			try
 			{
 				Failsafe.force("tick");
-				try
+				ClickGuard guard = clickGuard;
+				if (guard != null)
 				{
-					updateHover();
+					guard.agePress();
 				}
-				catch (RuntimeException ex)
+				if (client.isMenuOpen())
 				{
-					Failsafe.report(log, "the hover cue", ex);
+					// an open menu ends the cue and the covered faces now; PostMenuSort recomputes them once it closes
+					hover = new EnumMap<>(Orb.class);
+					if (guard != null)
+					{
+						guard.covered(null, appliedShape);
+					}
 				}
 			}
 			catch (RuntimeException | LinkageError ex)
@@ -907,10 +913,26 @@ public class SuperOrbsPlugin extends Plugin
 		}
 	}
 
-	/** The client rebuilds hover entries after ClientTick, then sorts them immediately before processing input. */
+	/**
+	 * The client rebuilds hover entries after ClientTick, then sorts them immediately before processing input. Astra
+	 * review 2: the hover cue and the covered faces are worked out here, so the pointer is paired with the menu the
+	 * game built for it (at ClientTick the menu is still the one for the previous pointer). Same frame, before render:
+	 * the cue shows no lag.
+	 */
 	@Subscribe(priority = -2)
 	public void onPostMenuSort(PostMenuSort e)
 	{
+		if (minimapToggle != null)
+		{
+			try
+			{
+				updateHover();
+			}
+			catch (RuntimeException | LinkageError ex)
+			{
+				Failsafe.report(log, "the hover cue", ex);
+			}
+		}
 		if (!client.isMenuOpen())
 		{
 			try
@@ -1093,7 +1115,8 @@ public class SuperOrbsPlugin extends Plugin
 	/** Hotkey and menu entry: the same as ticking "Hide minimap" (remembered, synced). */
 	private void flipMinimap()
 	{
-		if (conflicting != null)
+		// Astra review 8: a press queued just before the plugin was switched off has no say any more
+		if (!started || conflicting != null)
 		{
 			return;
 		}
@@ -1562,7 +1585,10 @@ public class SuperOrbsPlugin extends Plugin
 		return false;
 	}
 
-	/** Client thread, once per client tick: where the mouse is relative to the rings and the game's live spots. */
+	/**
+	 * Client thread, once per frame at PostMenuSort (Astra review 2): where the mouse is relative to the rings and the
+	 * game's live spots, read against the menu the game built for this pointer.
+	 */
 	private void updateHover()
 	{
 		Map<Orb, Integer> next = new EnumMap<>(Orb.class);
@@ -1589,14 +1615,9 @@ public class SuperOrbsPlugin extends Plugin
 				if (!guard.wouldReachTheWorld(p) && client.getMenu() != null)
 				{
 					net.runelite.api.MenuEntry[] entries = client.getMenu().getMenuEntries();
-					java.util.function.IntPredicate own = orb.isMapControl()
-						? id -> nativeOrbs != null && nativeOrbs.isMapButton(orb, id)
-						: id -> com.superorbs.nativeorbs.OrbWidgets.isButton(orb, id);
+					java.util.function.IntPredicate own = ownButton(orb);
 					live = onFace && hasGameOrbOption(entries, own);
-					// Fable review I1: on the outer band only, a click that belongs to another of our own orbs (its
-					// button, or its ring's face) is not "another interface"; that orb handles it
-					if (!live && leftClickIsAnotherInterface(entries, own)
-						&& (onFace || !belongsToAnotherOrb(entries, orb, p)))
+					if (!live && coversRing(entries, orb, own, onFace, p))
 					{
 						coveredFaces.put(orb, r);
 						coveredHere = true;
@@ -1619,6 +1640,58 @@ public class SuperOrbsPlugin extends Plugin
 				guard.covered(coveredFaces, appliedShape);
 			}
 		}
+	}
+
+	private java.util.function.IntPredicate ownButton(Orb orb)
+	{
+		return orb.isMapControl()
+			? id -> nativeOrbs != null && nativeOrbs.isMapButton(orb, id)
+			: id -> com.superorbs.nativeorbs.OrbWidgets.isButton(orb, id);
+	}
+
+	/**
+	 * The left click (last entry) at p goes to another interface under this ring. Fable review I1: on the outer band
+	 * only, a click that belongs to another of our own orbs (its button, or its ring's face) is not "another
+	 * interface"; that orb handles it.
+	 */
+	private boolean coversRing(net.runelite.api.MenuEntry[] entries, Orb orb, java.util.function.IntPredicate own,
+		boolean onFace, java.awt.Point p)
+	{
+		return leftClickIsAnotherInterface(entries, own) && (onFace || !belongsToAnotherOrb(entries, orb, p));
+	}
+
+	/**
+	 * Astra review 2: the action a left press on a ring actually ran. Another interface's widget action hidden under
+	 * the ring is dropped (as a covered press would have been), whatever the guard saw a frame earlier. The orb's own
+	 * action, world entries, choices from an open menu and actions without a fresh press on a ring are left alone.
+	 * Returns the ring's orb when the action was dropped.
+	 */
+	Orb dropHiddenAction(net.runelite.api.events.MenuOptionClicked e)
+	{
+		ClickGuard guard = clickGuard;
+		java.awt.Point p = guard == null ? null : guard.takePress();
+		if (p == null || e.isConsumed() || e.getMenuEntry() == null || guard.wouldReachTheWorld(p))
+		{
+			return null;
+		}
+		net.runelite.api.MenuEntry[] clicked = {e.getMenuEntry()};
+		for (Map.Entry<Orb, Rectangle> ring : appliedRings.entrySet())
+		{
+			Rectangle r = ring.getValue();
+			boolean onFace = appliedShape.containsPixel(r, p.x, p.y, r.width / 2.0);
+			if (!onFace && !appliedShape.containsPixel(r, p.x, p.y, OrbPainter.outerReach(r.width / 2)))
+			{
+				continue;
+			}
+			Orb orb = ring.getKey();
+			java.util.function.IntPredicate own = ownButton(orb);
+			if (!(onFace && hasGameOrbOption(clicked, own)) && coversRing(clicked, orb, own, onFace, p))
+			{
+				e.consume();
+				return orb;
+			}
+		}
+		return null;
 	}
 
 	/** Orbs already explained in chat this login: one note each is enough. */
@@ -2327,10 +2400,11 @@ public class SuperOrbsPlugin extends Plugin
 
 	/**
 	 * Fable review N1: the game's boxes of these orbs at home (where a faulted one goes once it is handed back, so the key
-	 * stays steady), and for the group the game's world map globe: the dry run gives up a ring whose band reaches it, so
-	 * the default spot keeps clear of it up front rather than holding that ring back (a hold has no effect on the
-	 * layout). When they differ from the last pass every default spot is computed again. No home box is read while
-	 * none is given back; the globe is the same read the dry run makes this pass (shared, no extra widget read).
+	 * stays steady), and for the group the game's world map globe (the dry run gives up a ring whose band reaches it, so
+	 * the default spot keeps clear of it up front rather than holding that ring back; a hold has no effect on the
+	 * layout) and the round minimap (owner 2026-12-12: a column from the hitpoints orb's home ran down over it). When
+	 * they differ from the last pass every default spot is computed again. No home box is read while none is given
+	 * back; the globe is the same read the dry run makes this pass, the minimap the same lookup that hides game parts.
 	 */
 	private List<Rectangle> keepClearOf(NativeOrbs n, Set<Orb> givenBack, Set<Orb> shown, boolean group, int width,
 		int height)
@@ -2339,14 +2413,31 @@ public class SuperOrbsPlugin extends Plugin
 		if (group)
 		{
 			List<Rectangle> globe = n.mapObstacles(GameParts.Part.WORLD_MAP, shown);
-			if (!globe.isEmpty())
+			// Owner 2026-12-12: the round minimap too (moved with the detached block, or in the game's place): a column
+			// from the hitpoints orb's home ran down over it
+			List<Rectangle> minimap = gameParts == null ? java.util.Collections.emptyList()
+				: NativeOrbs.minimapCover(gameParts.minimaps());
+			if (!globe.isEmpty() || !minimap.isEmpty())
 			{
 				keepClear = new ArrayList<>(keepClear);
 				keepClear.addAll(globe);
+				keepClear.addAll(minimap);
+			}
+		}
+		// Astra review 5: the clear spot also depends on the look and the group's spacing (a new layout object)
+		Object stamp = null;
+		if (group && !keepClear.isEmpty())
+		{
+			for (Overlay overlay : overlays)
+			{
+				if (overlay instanceof OrbGroupOverlay)
+				{
+					stamp = ((OrbGroupOverlay) overlay).layoutStamp();
+				}
 			}
 		}
 		List<Object> key = keepClear.isEmpty() ? java.util.Collections.emptyList()
-			: java.util.Arrays.asList(keepClear, EnumSet.copyOf(givenBack), width, height);
+			: java.util.Arrays.asList(keepClear, EnumSet.copyOf(givenBack), width, height, frameLook, stamp);
 		if (!key.equals(lastKeepClear))
 		{
 			lastKeepClear = key;
@@ -3444,11 +3535,25 @@ public class SuperOrbsPlugin extends Plugin
 
 	/**
 	 * The flick trainer reads clicks on the quick-prayer orb and on the prayers in the prayer book (One Tick Flick's
-	 * widget ids). Read only: the click is never consumed, changed or added to, and an error here never reaches it.
+	 * widget ids); it never consumes, changes or adds to a click. The only click consumed here is Astra review 2's:
+	 * another interface's action hidden under a ring, from a fresh left press on it (see dropHiddenAction).
 	 */
 	@Subscribe
 	public void onMenuOptionClicked(net.runelite.api.events.MenuOptionClicked e)
 	{
+		try
+		{
+			Orb dropped = dropHiddenAction(e);
+			if (dropped != null)
+			{
+				coveredClick(dropped);
+				return;
+			}
+		}
+		catch (RuntimeException | LinkageError ex)
+		{
+			Failsafe.report(log, "the click check", ex);
+		}
 		try
 		{
 			if (!config.flickTrainer())

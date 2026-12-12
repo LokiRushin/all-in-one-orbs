@@ -41,14 +41,14 @@ public class HoverGlowTest
 				}
 			}
 			int near = live.getRGB(CENTRE + radius, CENTRE);
-			int far = live.getRGB(CENTRE + radius + 6, CENTRE);
+			int far = live.getRGB(CENTRE + radius + 3, CENTRE);
 			assertTrue((near >>> 24) > (far >>> 24) && (far >>> 24) > 0);
-			assertEquals(0, live.getRGB(CENTRE + radius + 8, CENTRE));
+			assertEquals(0, live.getRGB(CENTRE + radius + 5, CENTRE));
 			assertTrue((near >>> 24) > (hover.getRGB(CENTRE + radius, CENTRE) >>> 24));
 			assertEquals(Palette.PRAYER.getRed(), new Color(near, true).getRed(), 2.0);
 			assertEquals(Palette.PRAYER.getBlue(), new Color(near, true).getBlue(), 2.0);
 			int corner = live.getRGB(CENTRE + radius, CENTRE + radius) >>> 24;
-			assertEquals(look == OrbLook.SQUARE, corner >= (near >>> 24) - 2);
+			assertEquals(look == OrbLook.SQUARE, corner >= (near >>> 24) - 4);
 			assertEquals("no animation or change in reduced motion", live.getRGB(CENTRE + radius, CENTRE),
 				paint(state, 1, 2, false).getRGB(CENTRE + radius, CENTRE));
 		}
@@ -71,7 +71,8 @@ public class HoverGlowTest
 			Color before = new Color(base.getRGB(x, y), true);
 			Color after = new Color(live.getRGB(x, y), true);
 			assertEquals(before.getRed() + (255 - before.getRed()) * 40 / 255.0, after.getRed(), 2.0);
-			assertTrue((live.getRGB(CENTRE + OrbPainter.radius(2) + 13, CENTRE) >>> 24) > 0);
+			assertTrue((live.getRGB(CENTRE + OrbPainter.radius(2) + 6, CENTRE) >>> 24) > 0);
+			assertEquals(0, live.getRGB(CENTRE + OrbPainter.radius(2) + 9, CENTRE));
 		}
 	}
 

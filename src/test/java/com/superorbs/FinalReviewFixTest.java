@@ -2,7 +2,6 @@ package com.superorbs;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -279,8 +278,9 @@ public class FinalReviewFixTest
 		assertTrue("mark drawn", on.px(Orb.HP, -25, 0) != markPixel);
 		assertEquals("the orb itself is untouched", bandPixel, on.px(Orb.HP, ring.width / 2 - 5, 0));
 		assertTrue("soft glow outside", on.px(Orb.HP, glowAt, 0) != base.px(Orb.HP, glowAt, 0));
-		int beyondPad = com.superorbs.render.OrbPainter.pad(2) + 1;
-		assertNotEquals("glow past the overlay pad", base.px(Orb.HP, beyondPad, 0), on.px(Orb.HP, beyondPad, 0));
+		// a thin halo (owner 2026-12-12): nothing past 4 px x scale beyond the ring
+		int pastHalo = ring.width / 2 + 8 + 2;
+		assertEquals("glow stays a thin halo", base.px(Orb.HP, pastHalo, 0), on.px(Orb.HP, pastHalo, 0));
 		// on the live spot with the game's orb option in the menu: the ring lights
 		mouseAt(g, cx, cy, net.runelite.api.MenuAction.CANCEL, net.runelite.api.MenuAction.CC_OP);
 		assertEquals(2, g.plugin.hoverLevel(Orb.HP));

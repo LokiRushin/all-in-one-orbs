@@ -349,7 +349,8 @@ public final class OrbPainter
 			return;
 		}
 		int radius = radius(scale);
-		int spread = (int) Math.round(8 * scale);
+		// a thin halo (owner 2026-12-12: the 8 px glow was too big)
+		int spread = Math.max(2, (int) Math.round(4 * scale));
 		Color colour = state.customDisc && !state.customRing ? state.discColour : state.ringColour;
 		int rgb = colour.getRGB() & 0xFFFFFF;
 		long key = ((long) state.shape.ordinal() << 40) | ((long) radius << 32) | ((long) spread << 24) | rgb;
@@ -393,7 +394,7 @@ public final class OrbPainter
 				if (distance > 0 && distance <= spread)
 				{
 					double fade = Math.min(1, (spread - distance) / (spread / 6.0));
-					int alpha = (int) Math.round(160 * fade * Math.exp(-0.5 * (distance / sigma) * (distance / sigma)));
+					int alpha = (int) Math.round(130 * fade * Math.exp(-0.5 * (distance / sigma) * (distance / sigma)));
 					argb[y * size + x] = (alpha << 24) | rgb;
 				}
 			}

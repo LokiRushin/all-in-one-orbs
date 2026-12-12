@@ -179,7 +179,7 @@ public class CustomColoursGameToScreenTest
 		OrbPainter.paintHoverGlow(g, state, 40, 40, 1, 2);
 		OrbPainter.paint(g, state, 40, 40, 1, 0, true);
 		g.dispose();
-		Color glow = new Color(screen.getRGB(40 + OrbPainter.radius(1) + 6, 40), true);
+		Color glow = new Color(screen.getRGB(40 + OrbPainter.radius(1) + 2, 40), true);
 		assertTrue(glow.getAlpha() > 25);
 		assertEquals(RING.getGreen(), glow.getGreen(), 3.0);
 		assertEquals(RING.getRed(), glow.getRed(), 3.0);

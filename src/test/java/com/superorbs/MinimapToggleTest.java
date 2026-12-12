@@ -386,4 +386,32 @@ public class MinimapToggleTest
 		verify(menu, never()).createMenuEntry(anyInt());
 	}
 
+
+	/** Review 2, item 8: with no key bound (the default) the chat and input widgets are never read. */
+	@Test
+	public void anUnboundKeySamplesNothing()
+	{
+		keyCode = KeyEvent.VK_UNDEFINED;
+		mods = 0;
+		org.mockito.Mockito.clearInvocations(client);
+		for (int i = 0; i < 5; i++)
+		{
+			t.sample();
+		}
+		verify(client, never()).getWidget(anyInt());
+		verify(client, never()).getVarcStrValue(anyInt());
+		verify(client, never()).getVarcIntValue(anyInt());
+		verify(client, never()).getFocusedInputFieldWidget();
+	}
+
+	/** Review 3: a modifier-only key (Ctrl alone) has no key code in RuneLite's Keybind, but it is bound. */
+	@Test
+	public void aModifierOnlyKeyIsStillSampled()
+	{
+		keyCode = KeyEvent.VK_UNDEFINED;
+		mods = java.awt.event.InputEvent.CTRL_DOWN_MASK;
+		org.mockito.Mockito.clearInvocations(client);
+		t.sample();
+		verify(client, org.mockito.Mockito.atLeastOnce()).getWidget(anyInt());
+	}
 }

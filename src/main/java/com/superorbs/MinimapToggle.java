@@ -55,6 +55,7 @@ public class MinimapToggle
 		this.rings = rings;
 		this.shape = shape;
 		this.flip = flip;
+		this.key = key;
 		this.hotkey = new HotkeyListener(key)
 		{
 			@Override
@@ -65,8 +66,9 @@ public class MinimapToggle
 				{
 					return;
 				}
-				Boolean typingNow = sampledTyping;
-				Boolean lockedNow = sampledLocked;
+				Sample now = sampled;
+				Boolean typingNow = now == null ? null : now.typing;
+				Boolean lockedNow = now == null ? null : now.locked;
 				// Fable review m7: no sample yet (before the first client tick, or the last one failed) counts as
 				// typing: the key is left alone rather than reading widgets here on the AWT thread
 				if (typingNow == null || lockedNow == null || typingNow || (plainPrintable(e) && !lockedNow))
@@ -84,22 +86,41 @@ public class MinimapToggle
 		};
 	}
 
-	/** M10: what the key handler (AWT thread) reads; sampled on the client thread every client tick. */
-	private volatile Boolean sampledTyping;
-	private volatile Boolean sampledLocked;
+	/** M10: what the key handler (AWT thread) reads, one pair from one client tick; sampled on the client thread. */
+	private static final class Sample
+	{
+		final boolean typing;
+		final boolean locked;
 
-	/** Client thread, every client tick: reads the widgets and varcs where they belong. */
+		Sample(boolean typing, boolean locked)
+		{
+			this.typing = typing;
+			this.locked = locked;
+		}
+	}
+
+	private volatile Sample sampled;
+	private final Supplier<Keybind> key;
+
+	/**
+	 * Client thread, every client tick: reads the widgets and varcs where they belong. Review 2, item 8: nothing while
+	 * no key is bound (the default), and the pair is published together so the key handler never mixes two ticks.
+	 */
 	public void sample()
 	{
 		try
 		{
-			sampledTyping = typing();
-			sampledLocked = chatLocked();
+			Keybind k = key.get();
+			if (k == null || Keybind.NOT_SET.equals(k))
+			{
+				sampled = null;
+				return;
+			}
+			sampled = new Sample(typing(), chatLocked());
 		}
 		catch (RuntimeException e)
 		{
-			sampledTyping = null;
-			sampledLocked = null;
+			sampled = null;
 		}
 	}
 

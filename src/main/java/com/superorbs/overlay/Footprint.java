@@ -1,0 +1,106 @@
+package com.superorbs.overlay;
+
+import com.superorbs.render.BarGeometry;
+import com.superorbs.render.OrbPainter;
+import java.awt.Dimension;
+import java.awt.Point;
+import java.awt.Rectangle;
+
+/**
+ * What one orb takes up: its face (the rectangle placement, clicks and hover use), its overlay box (the face with its
+ * painted margin, without a label strip) and where the face's centre lies in that box. A round or square orb is a
+ * square face of side 2R in a 2 pad square box; a bar (the Bars look) is its own rectangle.
+ */
+public final class Footprint
+{
+	public final int faceWidth;
+	public final int faceHeight;
+	/** The face centre, from the box's top-left corner (an orb's "pad"). */
+	public final int centreX;
+	public final int centreY;
+	public final int boxWidth;
+	public final int boxHeight;
+	/**
+	 * A bar's clear gap (owner, live check 2026-12-12): its painted margin (rail, rim, hover halo) keeps at least this
+	 * many pixels from every other orb, bar and game part; 0 for an orb (the rings keep their own rule).
+	 */
+	public final int clear;
+
+	private Footprint(int faceWidth, int faceHeight, int centreX, int centreY, int boxWidth, int boxHeight)
+	{
+		this(faceWidth, faceHeight, centreX, centreY, boxWidth, boxHeight, 0);
+	}
+
+	private Footprint(int faceWidth, int faceHeight, int centreX, int centreY, int boxWidth, int boxHeight, int clear)
+	{
+		this.clear = clear;
+		this.faceWidth = faceWidth;
+		this.faceHeight = faceHeight;
+		this.centreX = centreX;
+		this.centreY = centreY;
+		this.boxWidth = boxWidth;
+		this.boxHeight = boxHeight;
+	}
+
+	/** A round or square orb at this scale. */
+	public static Footprint orb(double scale)
+	{
+		return orb(OrbPainter.radius(scale), OrbPainter.pad(scale));
+	}
+
+	public static Footprint orb(int radius, int pad)
+	{
+		return new Footprint(2 * radius, 2 * radius, pad, pad, 2 * pad, 2 * pad);
+	}
+
+	/** A bar with this face at this scale. */
+	public static Footprint bar(Dimension face, double scale)
+	{
+		Dimension box = BarGeometry.box(face, scale);
+		Point inset = BarGeometry.inset(face, scale);
+		return new Footprint(face.width, face.height, inset.x + face.width / 2, inset.y + face.height / 2, box.width,
+			box.height, Math.max(2, (int) Math.round(2 * scale)));
+	}
+
+	/** The face when its centre is at this canvas point. */
+	public Rectangle face(Point centre)
+	{
+		return new Rectangle(centre.x - faceWidth / 2, centre.y - faceHeight / 2, faceWidth, faceHeight);
+	}
+
+	/** The face when the box's top-left corner is at this point. */
+	public Rectangle faceAtBox(int x, int y)
+	{
+		return face(new Point(x + centreX, y + centreY));
+	}
+
+	public boolean round()
+	{
+		return faceWidth == faceHeight;
+	}
+
+	@Override
+	public boolean equals(Object o)
+	{
+		if (!(o instanceof Footprint))
+		{
+			return false;
+		}
+		Footprint f = (Footprint) o;
+		return faceWidth == f.faceWidth && faceHeight == f.faceHeight && centreX == f.centreX && centreY == f.centreY
+			&& boxWidth == f.boxWidth && boxHeight == f.boxHeight && clear == f.clear;
+	}
+
+	@Override
+	public int hashCode()
+	{
+		return ((((faceWidth * 31 + faceHeight) * 31 + centreX) * 31 + centreY) * 31 + boxWidth) * 31 + boxHeight + 7 * clear;
+	}
+
+	@Override
+	public String toString()
+	{
+		return "Footprint[face " + faceWidth + "x" + faceHeight + ", centre " + centreX + "," + centreY + ", box "
+			+ boxWidth + "x" + boxHeight + "]";
+	}
+}

@@ -38,6 +38,12 @@ public class NativeOrbs
 	/** "Stop clicks passing through the orbs": on = the orb boxes block clicks, off = they keep the game's own flag. */
 	private boolean blockClicks = true;
 	private OrbShape shape = OrbShape.CIRCLE;
+	/**
+	 * Bars (owner 2026-12-12, "keep the entire prayer bar clickable"): the pointer's spot on each hovered bar, from the
+	 * plugin's hover pass. The game's button follows it inside the bar, so the whole bar clicks; without one the button
+	 * sits in the middle.
+	 */
+	private volatile Map<Orb, Point> pointerSpots = java.util.Collections.emptyMap();
 
 	public void setBlockClicks(boolean on)
 	{
@@ -607,8 +613,8 @@ public class NativeOrbs
 				ok &= !intersectsAny(btn, worldMap);
 				if ((width > 0 && (btn.x < 0 || btn.getMaxX() > width))
 					|| (height > 0 && (btn.y < 0 || btn.getMaxY() > height))
-					|| Math.abs(btn.x + btn.width / 2 - (int) Math.round(ring.getCenterX())) > CENTRE_TOLERANCE
-					|| Math.abs(btn.y + btn.height / 2 - (int) Math.round(ring.getCenterY())) > CENTRE_TOLERANCE)
+					|| Math.abs(btn.x + btn.width / 2 - buttonCentre(o, ring, btn.width, btn.height).x) > CENTRE_TOLERANCE
+					|| Math.abs(btn.y + btn.height / 2 - buttonCentre(o, ring, btn.width, btn.height).y) > CENTRE_TOLERANCE)
 				{
 					ok = false;
 					break;
@@ -829,7 +835,7 @@ public class NativeOrbs
 	private static Rectangle ringRoom(Rectangle ring)
 	{
 		Rectangle room = new Rectangle(ring);
-		int margin = OrbPainter.outerReach(ring.width / 2) - ring.width / 2;
+		int margin = OrbPainter.outerMargin(ring);
 		room.grow(margin, margin);
 		return room;
 	}
@@ -1063,7 +1069,7 @@ public class NativeOrbs
 		Map<Orb, java.util.List<java.awt.Dimension>> buttons = new EnumMap<>(Orb.class);
 		for (Orb o : planned.keySet())
 		{
-			buttons.put(o, buttonSizes(o, planned.get(o).width / 2));
+			buttons.put(o, buttonSizes(o, planned.get(o)));
 		}
 		Set<Orb> failures = overlapFailures(shape, planned, buttons);
 		java.util.List<Rectangle> worldMap = mapObstacles(GameParts.Part.WORLD_MAP, planned.keySet());
@@ -1075,6 +1081,22 @@ public class NativeOrbs
 			}
 		}
 		return failures;
+	}
+
+	/** {@link #buttonSizes(Orb, int)} for the orb's planned rectangle (a bar keeps its buttons inside it). */
+	public java.util.List<java.awt.Dimension> buttonSizes(Orb o, Rectangle ring)
+	{
+		if (o.isMapControl() || shape != OrbShape.BAR)
+		{
+			return buttonSizes(o, ring.width / 2);
+		}
+		java.util.List<java.awt.Dimension> out = new java.util.ArrayList<>();
+		for (Widget[] pair : pairs(o))
+		{
+			Rectangle btn = WidgetGeometry.bounds(pair[1]);
+			out.add(buttonSize(btn.width, btn.height, ring));
+		}
+		return out;
 	}
 
 	/** Sizes of this orb's click buttons as the game has them now (one per loaded minimap layout). */
@@ -1142,7 +1164,7 @@ public class NativeOrbs
 		{
 			// the button is made no bigger than the ring's bounding square when it is placed
 			int w = Math.min(d.width, ring.width);
-			int h = Math.min(d.height, ring.width);
+			int h = Math.min(d.height, ring.height);
 			out.add(new Rectangle((int) Math.round(ring.getCenterX()) - w / 2,
 				(int) Math.round(ring.getCenterY()) - h / 2, w, h));
 		}
@@ -1289,6 +1311,30 @@ public class NativeOrbs
 	}
 
 	/** @return false when the ring cannot be reached (fixed mode only) */
+	/** The bars' pointer spots for the next widget passes (an empty map puts every button back in the middle). */
+	public void followPointer(Map<Orb, Point> spots)
+	{
+		pointerSpots = spots;
+	}
+
+	/**
+	 * Where the centre of this orb's button goes: the ring's centre, or on a hovered bar the pointer, kept so the
+	 * whole button stays inside the bar (no new widget read: the size is the button's own).
+	 */
+	Point buttonCentre(Orb o, Rectangle ring, int width, int height)
+	{
+		int cx = (int) Math.round(ring.getCenterX());
+		int cy = (int) Math.round(ring.getCenterY());
+		Point p = shape == OrbShape.BAR && !o.isMapControl() ? pointerSpots.get(o) : null;
+		if (p == null)
+		{
+			return new Point(cx, cy);
+		}
+		int x = Math.max(ring.x + width / 2, Math.min(ring.x + ring.width - (width - width / 2), p.x));
+		int y = Math.max(ring.y + height / 2, Math.min(ring.y + ring.height - (height - height / 2), p.y));
+		return new Point(x, y);
+	}
+
 	private boolean place(Orb o, Widget box, Widget button, Rectangle ring, boolean resized)
 	{
 		Widget parent = box.getParent();
@@ -1315,13 +1361,14 @@ public class NativeOrbs
 		Rectangle pb = WidgetGeometry.bounds(parent);
 		Rectangle bb = WidgetGeometry.bounds(box);
 		Rectangle btn = WidgetGeometry.bounds(button);
-		shrinkButton(button, box, bb, btn, ring.width);
+		shrinkButton(button, box, bb, btn, ring);
 		btn = WidgetGeometry.bounds(button);
 		// the orb circle's centre inside the box
 		int offX = btn.x - bb.x + btn.width / 2;
 		int offY = btn.y - bb.y + btn.height / 2;
-		int x = (int) Math.round(ring.getCenterX()) - pb.x - offX;
-		int y = (int) Math.round(ring.getCenterY()) - pb.y - offY;
+		Point centre = buttonCentre(o, ring, btn.width, btn.height);
+		int x = centre.x - pb.x - offX;
+		int y = centre.y - pb.y - offY;
 		if (!resized)
 		{
 			// fixed mode: the orbs live inside the minimap container and cannot leave it
@@ -1348,9 +1395,9 @@ public class NativeOrbs
 	 * than the ring's bounding square, keeping its centre, so nothing beside the ring acts as the orb. Taken back by
 	 * {@link #restoreLayout}.
 	 */
-	private void shrinkButton(Widget button, Widget box, Rectangle bb, Rectangle btn, int side)
+	private void shrinkButton(Widget button, Widget box, Rectangle bb, Rectangle btn, Rectangle ring)
 	{
-		java.awt.Dimension size = buttonSize(btn.width, btn.height, side / 2);
+		java.awt.Dimension size = buttonSize(btn.width, btn.height, ring);
 		int w = size.width;
 		int h = size.height;
 		if (w == btn.width && h == btn.height)
@@ -1365,6 +1412,16 @@ public class NativeOrbs
 		button.setOriginalHeight(h);
 		button.setForcedPosition(btn.x - bb.x + (btn.width - w) / 2, btn.y - bb.y + (btn.height - h) / 2);
 		button.revalidate();
+	}
+
+	/** The button kept on the orb's own rectangle: a bar keeps it inside the bar (the Bars look). */
+	private java.awt.Dimension buttonSize(int width, int height, Rectangle ring)
+	{
+		if (shape == OrbShape.BAR)
+		{
+			return shape.inscribedTarget(width, height, ring);
+		}
+		return buttonSize(width, height, ring.width / 2);
 	}
 
 	private java.awt.Dimension buttonSize(int width, int height, int radius)

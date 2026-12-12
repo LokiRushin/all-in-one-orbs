@@ -31,6 +31,13 @@ final class FakeMenu
 		when(client.getMenu()).thenReturn(menu);
 		when(client.isMenuOpen()).thenAnswer(i -> open);
 		when(menu.getMenuEntries()).thenAnswer(i -> entries.toArray(new MenuEntry[0]));
+		org.mockito.Mockito.doAnswer(i ->
+		{
+			MenuEntry[] now = i.getArgument(0);
+			entries.clear();
+			entries.addAll(java.util.Arrays.asList(now));
+			return null;
+		}).when(menu).setMenuEntries(org.mockito.ArgumentMatchers.any(MenuEntry[].class));
 		when(menu.createMenuEntry(anyInt())).thenAnswer(i ->
 		{
 			int idx = i.getArgument(0);

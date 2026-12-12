@@ -46,6 +46,11 @@ final class MapOrbWidgets
 		{InterfaceID.OrbsOsm.WORLDMAP, InterfaceID.OrbsOsm.ORB_WORLDMAP, InterfaceID.OrbsOsm.WORLDMAP_BACKING},
 		{InterfaceID.OrbsOsmNomap.WORLDMAP, InterfaceID.OrbsOsmNomap.ORB_WORLDMAP, InterfaceID.OrbsOsmNomap.WORLDMAP_BACKING}
 	};
+	/** Owner: the XP drops button, one widget (its art and its click) in each orbs layout, in the GLOBES order. */
+	private static final int[][] XP_BUTTONS = {
+		{InterfaceID.Orbs.XP_DROPS}, {InterfaceID.OrbsNomap.XP_DROPS}, {InterfaceID.OrbsOsm.XP_DROPS},
+		{InterfaceID.OrbsOsmNomap.XP_DROPS}
+	};
 	private static final int[] MAP_FIRST = {0, 1, 2, 3};
 	private static final int[] NO_MAP_FIRST = {1, 0, 3, 2};
 
@@ -105,6 +110,15 @@ final class MapOrbWidgets
 			if (button != null)
 			{
 				controls.put(Orb.WORLD_MAP, new Control(button, art, visible(globe[2]), box, globe));
+				break;
+			}
+		}
+		for (int i : noMap ? NO_MAP_FIRST : MAP_FIRST)
+		{
+			Widget xp = visible(XP_BUTTONS[i][0]);
+			if (hasActions(xp))
+			{
+				controls.put(Orb.XP_ORB, new Control(xp, xp, null, null, XP_BUTTONS[i]));
 				break;
 			}
 		}
@@ -183,6 +197,12 @@ final class MapOrbWidgets
 		{
 			return net.runelite.api.gameval.SpriteID.COMPASS;
 		}
+		if (orb == Orb.XP_ORB)
+		{
+			// the game's own on/off art, from the setting itself (the widget's sprite also has hover variants)
+			return client.getVarbitValue(VarbitID.XPDROPS_ENABLED) == 1 ? SpriteID.MINIMAP_ORB_XP_ACTIVATED
+				: SpriteID.MINIMAP_ORB_XP;
+		}
 		int sprite = c.art.getSpriteId();
 		return sprite > 0 ? sprite : SpriteID.MINIMAP_ORB_WORLD_MAP_PLANET;
 	}
@@ -193,7 +213,7 @@ final class MapOrbWidgets
 		{
 			return Collections.emptyList();
 		}
-		int side = shape == OrbShape.SQUARE ? 2 * radius : (int) Math.floor(Math.sqrt(2) * radius);
+		int side = shape.sharpCorners() ? 2 * radius : (int) Math.floor(Math.sqrt(2) * radius);
 		return Collections.singletonList(new Dimension(side, side));
 	}
 
@@ -234,7 +254,7 @@ final class MapOrbWidgets
 		Rectangle target = NativeOrbs.clickBoxesAt(disc, sizes).get(0);
 		Widget w = c.button;
 		expander.allowCanvasPosition(w);
-		Placement saved = new Placement(c);
+		Placement saved = new Placement(c, orb == Orb.XP_ORB);
 		placed.put(orb, saved);
 		w.setWidthMode(WidgetSizeMode.ABSOLUTE);
 		w.setHeightMode(WidgetSizeMode.ABSOLUTE);
@@ -345,7 +365,7 @@ final class MapOrbWidgets
 		final Point canvasHome;
 		final Paint art, backing, box;
 
-		Placement(Control control)
+		Placement(Control control, boolean keepSprite)
 		{
 			this.control = control;
 			Widget w = control.button;
@@ -355,10 +375,10 @@ final class MapOrbWidgets
 			heightMode = w.getHeightMode();
 			noClickThrough = w.getNoClickThrough();
 			canvasHome = WidgetGeometry.location(w);
-			art = new Paint(control.art);
-			backing = control.backing == null ? null : new Paint(control.backing);
+			art = new Paint(control.art, keepSprite);
+			backing = control.backing == null ? null : new Paint(control.backing, false);
 			box = control.box == null || control.box == control.art || control.box.getSpriteId() <= 0
-				? null : new Paint(control.box);
+				? null : new Paint(control.box, false);
 		}
 	}
 
@@ -367,11 +387,17 @@ final class MapOrbWidgets
 		final Widget widget;
 		final boolean hidden;
 		final int opacity, content, sprite;
+		/**
+		 * The game changes this art itself (the XP button's on/off and hover sprites): it is only made see-through,
+		 * so putting it back never writes an old sprite over the game's current one.
+		 */
+		final boolean keepSprite;
 		boolean changed;
 
-		Paint(Widget widget)
+		Paint(Widget widget, boolean keepSprite)
 		{
 			this.widget = widget;
+			this.keepSprite = keepSprite;
 			hidden = widget.isSelfHidden();
 			opacity = widget.getOpacity();
 			content = widget.getContentType();
@@ -390,7 +416,7 @@ final class MapOrbWidgets
 					{
 						widget.setContentType(0);
 					}
-					if (widget.getType() == WidgetType.GRAPHIC)
+					if (widget.getType() == WidgetType.GRAPHIC && !keepSprite)
 					{
 						widget.setSpriteId(-1);
 					}
@@ -406,7 +432,10 @@ final class MapOrbWidgets
 			if (changed)
 			{
 				Failsafe.quietly(() -> widget.setContentType(content));
-				Failsafe.quietly(() -> widget.setSpriteId(sprite));
+				if (!keepSprite)
+				{
+					Failsafe.quietly(() -> widget.setSpriteId(sprite));
+				}
 				Failsafe.quietly(() -> widget.setOpacity(opacity));
 				Failsafe.quietly(() -> widget.setHidden(hidden));
 			}

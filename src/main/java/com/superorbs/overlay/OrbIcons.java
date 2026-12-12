@@ -1,5 +1,6 @@
 package com.superorbs.overlay;
 
+import com.superorbs.render.GameSprites;
 import com.superorbs.model.Orb;
 import com.superorbs.render.OrbPainter;
 import java.awt.Graphics2D;
@@ -7,11 +8,9 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Supplier;
 import net.runelite.api.Client;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
-import net.runelite.client.game.SpriteManager;
 
 /**
  * The game's own icon of each orb ("Show orb icons"), read from the game's icon widget every frame so every state
@@ -35,10 +34,11 @@ public final class OrbIcons
 	private static final int MAX_CACHED = 64;
 
 	private final Client client;
-	private final Supplier<SpriteManager> sprites;
-	private final Map<Long, BufferedImage> cache = new HashMap<>();
+	private final GameSprites sprites;
+	/** Sized icons with the art they were sized from: a resource pack swapping the art sizes it again. */
+	private final Map<Long, BufferedImage[]> cache = new HashMap<>();
 
-	public OrbIcons(Client client, Supplier<SpriteManager> sprites)
+	public OrbIcons(Client client, GameSprites sprites)
 	{
 		this.client = client;
 		this.sprites = sprites;
@@ -77,23 +77,22 @@ public final class OrbIcons
 			return null;
 		}
 		long key = ((long) sprite << 16) | (scalePercent & 0xFFFF);
-		BufferedImage done = cache.get(key);
-		if (done != null)
-		{
-			return done;
-		}
-		SpriteManager m = sprites.get();
-		BufferedImage img = m == null ? null : m.getSprite(sprite, 0);
+		BufferedImage img = sprites == null ? null : sprites.get(sprite);
 		if (img == null || img.getWidth() <= 0 || img.getHeight() <= 0)
 		{
 			return null; // not loaded yet: asked again next frame, nothing cached
+		}
+		BufferedImage[] done = cache.get(key);
+		if (done != null && done[0] == img)
+		{
+			return done[1];
 		}
 		BufferedImage sized = fit(img, OrbPainter.scaleOf(scalePercent));
 		if (cache.size() >= MAX_CACHED)
 		{
 			cache.clear();
 		}
-		cache.put(key, sized);
+		cache.put(key, new BufferedImage[] {img, sized});
 		return sized;
 	}
 

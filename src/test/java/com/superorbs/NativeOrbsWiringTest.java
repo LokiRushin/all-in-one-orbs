@@ -315,6 +315,29 @@ public class NativeOrbsWiringTest
 		assertEquals(first.x - 100, ov.getPreferredLocation().x);
 	}
 
+	/**
+	 * Review 2, item 7 (Fable A4): a scene load (region border, teleport) keeps the widgets, so the orbs' homes stay
+	 * known; clearing them made the game's orbs flash until each home was sighted twice. A hop still forgets them.
+	 */
+	@Test
+	public void aSceneLoadKeepsTheHomesAHopForgetsThem() throws Exception
+	{
+		overlay();
+		p.updateNativeWidgets();
+		p.updateNativeWidgets();
+		Field f = SuperOrbsPlugin.class.getDeclaredField("nativeOrbs");
+		f.setAccessible(true);
+		com.superorbs.nativeorbs.NativeOrbs n = (com.superorbs.nativeorbs.NativeOrbs) f.get(p);
+		assertNotNull(n.homeCentre(Orb.HP));
+		GameStateChanged change = new GameStateChanged();
+		change.setGameState(GameState.LOADING);
+		p.onGameStateChanged(change);
+		assertNotNull("kept over a scene load", n.homeCentre(Orb.HP));
+		change.setGameState(GameState.HOPPING);
+		p.onGameStateChanged(change);
+		assertNull("forgotten on a hop", n.homeCentre(Orb.HP));
+	}
+
 	@Test
 	public void n3FirstCallDoesNotConfirmAHome() throws Exception
 	{

@@ -77,6 +77,11 @@ public class FrameCostTest
 		GameToScreen g = GameToScreen.positioned(counting);
 		try
 		{
+			// the game's varbit definitions: every prayer switch is a bit of one varp (review 2, item 8)
+			net.runelite.api.VarbitComposition bit = Mockito.mock(net.runelite.api.VarbitComposition.class);
+			when(bit.getIndex()).thenReturn(net.runelite.api.gameval.VarPlayerID.PRAYER0);
+			when(g.client.getVarbit(anyInt())).thenReturn(bit);
+			g.varps.put(net.runelite.api.gameval.VarPlayerID.PRAYER0, 1 << 26);
 			g.hp(55, 99).prayer(40, 99).pray(Prayer.PIETY).energy(6000, true).wear(ItemID.DRAGON_DAGGER, -1).spec(60);
 			g.at(1_000_000).tick();
 			GameToScreen.Frame settled = null;
@@ -177,7 +182,11 @@ public class FrameCostTest
 	{
 		// before the review, this test on a81d3d0: group 1058 widget calls (39 child walks, 12 opacity writes), 289
 		// getWidget, 84 isPrayerActive, 180 config reads; separate 1130 / 337 / 84 / 294
-		pin("GROUP", steadyFrame(), 962, 225, 56, 167);
-		pin("SINGLE", steadyFrame("groupOrbs", false), 1022, 257, 56, 167);
+		// owner 2026-12-12, XP orb ring (on by default): +8 getWidget (its button looked up in the four orbs layouts)
+		// and +3/+4 config reads (its switch); widget calls unchanged
+		// review 2, item 8: the prayers are read from their varps, 30 switches only when those change (was 56); with no
+		// game part hidden, GameParts reads only the four minimap masks (getWidget 175 / 197 -> 121 / 143)
+		pin("GROUP", steadyFrame(), 962, 121, 0, 170);
+		pin("SINGLE", steadyFrame("groupOrbs", false), 1022, 143, 0, 171);
 	}
 }

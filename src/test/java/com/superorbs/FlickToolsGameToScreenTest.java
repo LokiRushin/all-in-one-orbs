@@ -385,6 +385,35 @@ public class FlickToolsGameToScreenTest
 		assertFalse("no combo after the hop", s.secondLine.startsWith("x"));
 		assertEquals("no click marks after the hop", 0, s.trainerClicks.length);
 		assertEquals("43", s.text);
+		// review 2, item 7 (Astra A4): the old world's tick clock is gone too; no hand or line until the new world ticks
+		assertTrue("no tick yet on the new world: " + s.trainerHand, Double.isNaN(s.trainerHand));
+		g.shutDown();
+	}
+
+	/** Review 2, item 7: a scene load (region border, teleport) is no hop; the clock and the combo carry on. */
+	@Test
+	public void aSceneLoadKeepsTheClockAndTheCombo()
+	{
+		GameToScreen g = trainer();
+		Scenarios.flicking(g);
+		g.gameState(net.runelite.api.GameState.LOADING);
+		g.gameState(net.runelite.api.GameState.LOGGED_IN);
+		g.after(10).frame();
+		OrbState s = g.lastState(Orb.PRAYER);
+		assertEquals("x1", s.secondLine);
+		assertFalse("the hand keeps going", Double.isNaN(s.trainerHand));
+		g.shutDown();
+	}
+
+	/** Review 2, item 7 (Astra A5): a click another plugin consumed never reached the game, so it never counts. */
+	@Test
+	public void aConsumedClickDoesNotCount()
+	{
+		GameToScreen g = trainer();
+		g.prayer(43, 99).pray(Prayer.PIETY).at(100_000).tick();
+		g.after(100).clickConsumed(InterfaceID.Orbs.PRAYERBUTTON, MenuAction.CC_OP);
+		g.frame();
+		assertEquals(0, g.lastState(Orb.PRAYER).trainerClicks.length);
 		g.shutDown();
 	}
 

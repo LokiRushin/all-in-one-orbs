@@ -267,62 +267,87 @@ public class DetachedMinimapLiveProfileTest
 	}
 
 	@Test
-	public void switchedOnLiveTheHandleIsThereWithinOneFrameAndStartsOnRuneLitesSpot()
+	public void switchedOnLiveTheHandleIsThereWithinOneFrameAndStartsWhereTheMinimapIs()
 	{
+		saved = null; // review 2: detaching works while RuneLite's own minimap has no saved spot
+		p.onConfigChanged(change("runelite", CORE + "_preferredLocation"));
 		frames();
 		assertNull(handle());
 		detached = true;
 		p.onConfigChanged(change(SuperOrbsConfig.GROUP, "detachedMinimap"));
 		assertNotNull("handle registered", handle());
 		frame();
-		assertFalse("RuneLite's own minimap overlay is out", managed.contains(core));
+		assertTrue("review 2: RuneLite's own minimap overlay stays", managed.contains(core));
 		Rectangle b = handle().getBounds();
 		assertEquals("the handle has the block's size (Alt shows its box)", new Dimension(211, 207), b.getSize());
-		assertEquals("starts where the player sees the minimap: no jump", RUNELITE_SPOT, b.getLocation());
-		assertMinimapAt(RUNELITE_SPOT);
+		assertEquals("starts where the player sees the minimap: no jump", new Point(789, 0), b.getLocation());
+		assertMinimapAt(new Point(789, 0));
 		assertTrue("nothing clicks through to the world", mask.noClickThrough);
-		frames();
-		assertMinimapAt(RUNELITE_SPOT);
 		// Alt-drag from the middle of the minimap
 		handle().setPreferredLocation(new Point(100, 300));
 		frames();
 		assertMinimapAt(new Point(100, 300));
 	}
 
+	/**
+	 * Review 2 (Plugin Hub: no changes to RuneLite's own overlays): RuneLite's movable minimap stays registered. With
+	 * a saved spot it places the container every frame and wins, so a chat note says how to reset it; once reset, the
+	 * detached block follows its own handle, and switched off again the game's own place is back.
+	 */
 	@Test
 	public void switchedOffAgainRuneLitesSpotIsBack()
 	{
+		java.util.List<String> chat = chat();
 		detached = true;
 		p.onConfigChanged(change(SuperOrbsConfig.GROUP, "detachedMinimap"));
 		frames();
+		assertTrue(managed.contains(core));
+		assertEquals(java.util.List.of(SuperOrbsPlugin.CORE_MINIMAP_NOTE), chat);
+		handle().setPreferredLocation(new Point(100, 300));
+		frames();
+		assertMinimapAt(RUNELITE_SPOT); // detaching waits while RuneLite's spot is saved, as the note says
+		saved = null; // the player resets RuneLite's minimap spot
+		p.onConfigChanged(change("runelite", CORE + "_preferredLocation"));
 		handle().setPreferredLocation(new Point(100, 300));
 		frames();
 		assertMinimapAt(new Point(100, 300));
+		assertEquals("no second note while nothing is saved", 1, chat.size());
 		detached = false;
 		p.onConfigChanged(change(SuperOrbsConfig.GROUP, "detachedMinimap"));
 		frames();
 		assertTrue(managed.contains(core));
-		assertMinimapAt(RUNELITE_SPOT);
+		assertMinimapAt(new Point(789, 0));
 	}
 
-	@Test
-	public void theClassicLayoutUsesRuneLitesClassicSpot()
+	private java.util.List<String> chat()
 	{
-		// classic layout: its own container id and RuneLite's "STONES" overlay spot (saved without an origin = top-left)
-		when(client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)).thenReturn(0);
-		when(client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER)).thenReturn(null);
-		when(client.getWidget(InterfaceID.ToplevelPreEoc.MINIMAP)).thenReturn(null);
-		when(client.getWidget(InterfaceID.ToplevelOsrsStretch.MAP_CONTAINER)).thenReturn(map.w);
-		when(client.getWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP)).thenReturn(mask.w);
+		java.util.List<String> chat = new java.util.ArrayList<>();
+		when(client.addChatMessage(eq(net.runelite.api.ChatMessageType.GAMEMESSAGE), eq(""), any(String.class),
+			org.mockito.ArgumentMatchers.isNull())).thenAnswer(call ->
+			{
+				chat.add(call.getArgument(2));
+				return null;
+			});
+		return chat;
+	}
+
+	/**
+	 * Review 3: only the current layout's RuneLite spot places this container (the modern layout here); a spot saved for
+	 * the classic layout never makes detaching wait.
+	 */
+	@Test
+	public void aSavedSpotOfTheOtherLayoutDoesNotMakeDetachingWait()
+	{
+		java.util.List<String> chat = chat();
+		saved = null;
 		when(cm.getConfiguration(eq("runelite"), eq("RESIZABLE_MINIMAP_STONES_WIDGET_preferredLocation"),
 			eq(Point.class))).thenReturn(new Point(500, 300));
 		p.onConfigChanged(change("runelite", "RESIZABLE_MINIMAP_STONES_WIDGET_preferredLocation"));
-		managed.remove(core);
 		detached = true;
 		p.onConfigChanged(change(SuperOrbsConfig.GROUP, "detachedMinimap"));
-		frame();
-		assertEquals(new Point(500, 300), handle().getBounds().getLocation());
-		assertMinimapAt(new Point(500, 300));
+		frames();
+		assertMinimapAt(new Point(789, 0));
+		assertEquals(java.util.List.of(), chat);
 	}
 
 	@Test

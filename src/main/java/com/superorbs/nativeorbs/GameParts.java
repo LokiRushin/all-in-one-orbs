@@ -38,7 +38,8 @@ public class GameParts
 			InterfaceID.ToplevelPreEoc.MAP_NOCLICK_0, InterfaceID.ToplevelPreEoc.MAP_NOCLICK_1,
 			InterfaceID.ToplevelPreEoc.MAP_NOCLICK_2, InterfaceID.ToplevelPreEoc.MAP_NOCLICK_3,
 			InterfaceID.ToplevelPreEoc.MAP_NOCLICK_4, InterfaceID.ToplevelPreEoc.MAP_NOCLICK_5),
-		XP_ORB(InterfaceID.Orbs.XP_DROPS, InterfaceID.OrbsNomap.XP_DROPS),
+		XP_ORB(InterfaceID.Orbs.XP_DROPS, InterfaceID.OrbsNomap.XP_DROPS, InterfaceID.OrbsOsm.XP_DROPS,
+			InterfaceID.OrbsOsmNomap.XP_DROPS),
 		WORLD_MAP(InterfaceID.Orbs.ORB_WORLDMAP, InterfaceID.Orbs.WORLDMAP_BACKING, InterfaceID.Orbs.WORLDMAP,
 			InterfaceID.OrbsNomap.ORB_WORLDMAP, InterfaceID.OrbsNomap.WORLDMAP_BACKING, InterfaceID.OrbsNomap.WORLDMAP,
 			InterfaceID.OrbsOsm.ORB_WORLDMAP, InterfaceID.OrbsOsm.WORLDMAP_BACKING, InterfaceID.OrbsOsm.WORLDMAP,
@@ -102,10 +103,38 @@ public class GameParts
 		return minimapsSeen;
 	}
 
-	/** Hides the given parts and shows every other part this class hid before. Safe to call every frame. */
+	private java.util.function.BooleanSupplier gameMayHideMinimap = () -> false;
+
+	/** True while the game itself may hide the minimap (its minimap state is not 0, e.g. the Barrows crypts). */
+	public void gameMayHideMinimap(java.util.function.BooleanSupplier s)
+	{
+		gameMayHideMinimap = s;
+	}
+
+	/**
+	 * Hides the given parts and gives back every other part this class hid, as the game last wanted it. The game's
+	 * later wish wins (review 2): a part it showed while we held it comes back shown, and while the game may hide the
+	 * minimap itself the minimap is given back only in {@link #restoreAll} (the pre-layout hook; the game's layout runs
+	 * right after), never from a frame pass with an old record (Jagex: no unhiding of the minimap). A record is
+	 * dropped only once its write succeeded. Safe to call every frame.
+	 */
 	public void apply(Set<Part> hidden)
 	{
 		minimapsSeen.clear();
+		if (hidden.isEmpty() && hiddenByUs.isEmpty())
+		{
+			// review 2, item 8: nothing to hide and nothing to give back; the pass still needs the minimap masks
+			for (int i = 0; i < MINIMAP_MASKS; i++)
+			{
+				Widget w = client.getWidget(Part.MINIMAP.ids[i]);
+				if (w != null)
+				{
+					minimapsSeen.add(w);
+				}
+			}
+			return;
+		}
+		boolean minimapHeld = gameMayHideMinimap.getAsBoolean();
 		for (Part p : Part.values())
 		{
 			boolean hide = hidden.contains(p);
@@ -128,15 +157,26 @@ public class GameParts
 						continue;
 					}
 					// remember what the game itself wanted (it may have hidden the part already)
-					hiddenByUs.putIfAbsent(w, w.isSelfHidden() && !hiddenByOurOrbs.test(w));
+					Boolean was = hiddenByUs.putIfAbsent(w, w.isSelfHidden() && !hiddenByOurOrbs.test(w));
+					if (p == Part.MINIMAP)
+					{
+						minimapParts.add(w);
+					}
 					if (!w.isSelfHidden())
 					{
+						if (was != null && was && !hiddenByOurOrbs.test(w))
+						{
+							// we held it hidden and found it shown: a game script showed it, that is its wish now
+							hiddenByUs.put(w, false);
+						}
 						w.setHidden(true);
 					}
 				}
-				else if (hiddenByUs.containsKey(w))
+				else if (hiddenByUs.containsKey(w) && !(p == Part.MINIMAP && minimapHeld))
 				{
-					w.setHidden(hiddenByUs.remove(w));
+					w.setHidden(hiddenByUs.get(w));
+					hiddenByUs.remove(w);
+					minimapParts.remove(w);
 				}
 			}
 		}
@@ -180,13 +220,50 @@ public class GameParts
 		return result;
 	}
 
+	/**
+	 * Gives every part back as the game last wanted it (hand-back, logout, hop, shut down). While the game may hide the
+	 * minimap it is not un-hidden here, only in {@link #restoreBeforeLayout}. A record is dropped only once its write
+	 * succeeded, so a throwing setter is tried again next time.
+	 */
 	public void restoreAll()
 	{
-		com.superorbs.Failsafe.quietly(() -> apply(EnumSet.noneOf(Part.class)));
-		for (Map.Entry<Widget, Boolean> e : hiddenByUs.entrySet())
-		{
-			com.superorbs.Failsafe.quietly(() -> e.getKey().setHidden(e.getValue()));
-		}
-		hiddenByUs.clear();
+		release(false);
 	}
+
+	/**
+	 * Review 3: the pre-layout hook's restore. The game's layout runs right after it and decides the minimap itself, so
+	 * here the minimap is given back even while the game may hide it.
+	 */
+	public void restoreBeforeLayout()
+	{
+		release(true);
+	}
+
+	private void release(boolean layoutNext)
+	{
+		// review 3: outside the layout hook (hand-back, logout, hop, shut down) the minimap is never un-hidden while the
+		// game may hide it; its record waits for the next layout hook (Jagex: no unhiding of the minimap)
+		boolean held = !layoutNext && !minimapParts.isEmpty() && gameMayHideMinimap.getAsBoolean();
+		for (java.util.Iterator<Map.Entry<Widget, Boolean>> it = hiddenByUs.entrySet().iterator(); it.hasNext();)
+		{
+			Map.Entry<Widget, Boolean> e = it.next();
+			if (held && !e.getValue() && minimapParts.contains(e.getKey()))
+			{
+				continue;
+			}
+			try
+			{
+				e.getKey().setHidden(e.getValue());
+				it.remove();
+				minimapParts.remove(e.getKey());
+			}
+			catch (RuntimeException | LinkageError ex)
+			{
+				// best effort: the record stays for the next restore, the next widget is still restored
+			}
+		}
+	}
+
+	/** The widgets of {@link Part#MINIMAP} among the records (the ones the game's minimap state governs). */
+	private final Set<Widget> minimapParts = Collections.newSetFromMap(new IdentityHashMap<>());
 }

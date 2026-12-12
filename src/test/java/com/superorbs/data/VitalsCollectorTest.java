@@ -833,4 +833,29 @@ public class VitalsCollectorTest
 		assertEquals(piety[1], zeal[1], 1e-9);
 		assertEquals(24, VitalsCollector.drainEffect(EnumSet.of(Prayer.ZEAL), EnumSet.of(Prayer.ZEAL)));
 	}
+
+	/**
+	 * Review 2, item 8: with the varbit definitions known, the prayer switches are read only when the varps behind
+	 * them change; a change of those varps is seen at once.
+	 */
+	@Test
+	public void prayersAreReadAgainOnlyWhenTheirVarpsChange()
+	{
+		net.runelite.api.VarbitComposition bit = mock(net.runelite.api.VarbitComposition.class);
+		when(bit.getIndex()).thenReturn(VarPlayerID.PRAYER0);
+		when(client.getVarbit(anyInt())).thenReturn(bit);
+		active.add(Prayer.PIETY);
+		varps.put(VarPlayerID.PRAYER0, 1);
+		assertEquals(EnumSet.of(Prayer.PIETY), c.activePrayers());
+		org.mockito.Mockito.clearInvocations(client);
+		assertEquals(EnumSet.of(Prayer.PIETY), c.activePrayers());
+		org.mockito.Mockito.verify(client, org.mockito.Mockito.never()).isPrayerActive(any(Prayer.class));
+		active.clear();
+		active.add(Prayer.RIGOUR);
+		varps.put(VarPlayerID.PRAYER0, 2);
+		assertEquals(EnumSet.of(Prayer.RIGOUR), c.activePrayers());
+		active.clear();
+		varps.put(VarPlayerID.PRAYER0, 0);
+		assertTrue(c.activePrayers().isEmpty());
+	}
 }

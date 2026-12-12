@@ -39,6 +39,11 @@ public interface OrbBounds
 	{
 	}
 
+	/** The look the plugin draws this frame (Bars in fixed mode falls back to Square); without it the setting is read. */
+	default void useLook(java.util.function.Supplier<com.superorbs.model.OrbLook> look)
+	{
+	}
+
 	/** Where the frame number comes from (the plugin); without it nothing is stamped. */
 	default void useFrames(java.util.function.LongSupplier frames)
 	{

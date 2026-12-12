@@ -154,4 +154,40 @@ public class FlickTrainerTest
 		assertEquals(0, trainer.combo());
 		assertTrue(trainer.clickPhases().isEmpty());
 	}
+
+	/**
+	 * Review 2, item 7 (Astra A5): a flick is two toggles of the SAME prayer that was on when the tick began and is on
+	 * again when it ends. Two clicks on different prayers, two clicks on a prayer that was off, or a tick that ends
+	 * with the prayers changed earn nothing.
+	 */
+	@Test
+	public void onlyTwoTogglesOfTheSamePrayerOnBeforeAndAfterCount()
+	{
+		clock.onTick(0);
+		trainer.onClick(100, 1, true, 0b11);
+		trainer.onClick(200, 1, true, 0b11);
+		clock.onTick(600);
+		trainer.onTick(0b11);
+		assertEquals("the same prayer, on before and after", 1, trainer.combo());
+		trainer.onClick(700, 1, true, 0b11);
+		trainer.onClick(800, 2, true, 0b11);
+		clock.onTick(1200);
+		trainer.onTick(0b11);
+		assertEquals("two different prayers", 0, trainer.combo());
+		trainer.onClick(1300, 1, true, 0b11);
+		trainer.onClick(1400, 1, true, 0b11);
+		clock.onTick(1800);
+		trainer.onTick(0b11);
+		assertEquals(1, trainer.combo());
+		trainer.onClick(1900, 3, false, 0b11);
+		trainer.onClick(2000, 3, false, 0b11);
+		clock.onTick(2400);
+		trainer.onTick(0b11);
+		assertEquals("a prayer that was off (on, then off again)", 0, trainer.combo());
+		trainer.onClick(2500, 1, true, 0b11);
+		trainer.onClick(2600, 1, true, 0b11);
+		clock.onTick(3000);
+		trainer.onTick(0b01);
+		assertEquals("the prayers changed over the tick", 0, trainer.combo());
+	}
 }

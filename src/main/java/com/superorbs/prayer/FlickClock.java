@@ -44,6 +44,16 @@ public final class FlickClock
 		ticked = true;
 	}
 
+	/** Forget the ticks (a hop, a logout, a lost connection: the next world keeps its own time). Not for a scene load. */
+	public void reset()
+	{
+		ticked = false;
+		lastTickMs = 0;
+		next = 0;
+		count = 0;
+		tickMs = TICK_MS;
+	}
+
 	/** The world's real tick length in ms: the average of the last ticks, 600 until there are any. */
 	public double tickMs()
 	{

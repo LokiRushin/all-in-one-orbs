@@ -41,6 +41,8 @@ public final class OrbSizes
 				return config.size_COMPASS();
 			case WORLD_MAP:
 				return config.size_WORLD_MAP();
+			case XP_ORB:
+				return config.size_XP_ORB();
 			default:
 				return 100;
 		}

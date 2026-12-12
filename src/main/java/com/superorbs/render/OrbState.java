@@ -42,6 +42,10 @@ public final class OrbState
 	public final boolean solidBorder;
 	/** The compass in the square looks: the N E S W ring face instead of the needle. */
 	public final boolean compassLetters;
+	/** The square looks show the game's (or a resource pack's) compass art instead of their own face. */
+	public final boolean compassGameImage;
+	/** The compass ring's click wedges and letters (Compass Quadrants features); null = none. */
+	public final CompassWedges compassWedges;
 	public final Breathing breathing;
 	public final boolean flickLit;
 	public final OptionalDouble costNotch;
@@ -68,6 +72,10 @@ public final class OrbState
 	public final RingThickness ringThickness;
 	public final RimStyle rim;
 	public final OrbShape shape;
+	/** A prayer is in use (the prayer bar lights up and glows at its edge; the rings ignore it). */
+	public final boolean lit;
+	/** "Show orb icons" is "Inside at the top": the icon sits at the top (a long bar: its left end), not the middle. */
+	public final boolean iconTop;
 
 	private static final double[] NO_CLICKS = new double[0];
 
@@ -91,6 +99,8 @@ public final class OrbState
 		classicRing = b.classicRing;
 		solidBorder = b.solidBorder;
 		compassLetters = b.compassLetters;
+		compassGameImage = b.compassGameImage;
+		compassWedges = b.compassWedges;
 		breathing = b.breathing;
 		flickLit = b.flickLit;
 		costNotch = b.costNotch;
@@ -111,6 +121,8 @@ public final class OrbState
 		ringThickness = b.ringThickness;
 		rim = b.rim;
 		shape = classicArt == null ? b.shape : OrbShape.CIRCLE;
+		lit = b.lit;
+		iconTop = b.iconTop;
 	}
 
 	/** Compares freshly read values for raster reuse. The painter's breathing phase is checked by the caller. */
@@ -125,6 +137,8 @@ public final class OrbState
 			&& java.util.Objects.equals(textColour, other.textColour) && textOutline == other.textOutline
 			&& lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing
 			&& solidBorder == other.solidBorder && compassLetters == other.compassLetters
+			&& compassGameImage == other.compassGameImage
+			&& java.util.Objects.equals(compassWedges, other.compassWedges)
 			&& breathing == other.breathing && flickLit == other.flickLit
 			&& costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo
 			&& ghostLevel.equals(other.ghostLevel) && same(flickLineProgress, other.flickLineProgress)
@@ -134,7 +148,8 @@ public final class OrbState
 			&& icon == other.icon && iconRotation == other.iconRotation && compassDiameter == other.compassDiameter
 			&& mapBackground == other.mapBackground
 			&& classicArt == other.classicArt && ringThickness == other.ringThickness && shape == other.shape
-			&& (classicArt != null && !customRing || rim == other.rim);
+			&& (classicArt != null && !customRing || rim == other.rim)
+			&& lit == other.lit && iconTop == other.iconTop;
 	}
 
 	private static boolean same(double left, double right)
@@ -164,6 +179,8 @@ public final class OrbState
 		b.classicRing = classicRing;
 		b.solidBorder = solidBorder;
 		b.compassLetters = compassLetters;
+		b.compassGameImage = compassGameImage;
+		b.compassWedges = compassWedges;
 		b.breathing = breathing;
 		b.flickLit = flickLit;
 		b.costNotch = costNotch;
@@ -184,6 +201,8 @@ public final class OrbState
 		b.ringThickness = ringThickness;
 		b.rim = rim;
 		b.shape = shape;
+		b.lit = lit;
+		b.iconTop = iconTop;
 		return b;
 	}
 
@@ -211,6 +230,8 @@ public final class OrbState
 		private boolean classicRing;
 		private boolean solidBorder;
 		private boolean compassLetters;
+		private boolean compassGameImage;
+		private CompassWedges compassWedges;
 		private Breathing breathing = Breathing.NONE;
 		private boolean flickLit;
 		private OptionalDouble costNotch = OptionalDouble.empty();
@@ -231,6 +252,20 @@ public final class OrbState
 		private RingThickness ringThickness = RingThickness.NORMAL;
 		private RimStyle rim = RimStyle.DARK;
 		private OrbShape shape = OrbShape.CIRCLE;
+		private boolean lit;
+		private boolean iconTop;
+
+		public Builder lit(boolean v)
+		{
+			lit = v;
+			return this;
+		}
+
+		public Builder iconTop(boolean v)
+		{
+			iconTop = v;
+			return this;
+		}
 
 		public Builder look(OrbLook value)
 		{
@@ -379,6 +414,18 @@ public final class OrbState
 		public Builder classicRing(boolean show)
 		{
 			classicRing = show;
+			return this;
+		}
+
+		public Builder compassWedges(CompassWedges wedges)
+		{
+			compassWedges = wedges;
+			return this;
+		}
+
+		public Builder compassGameImage(boolean game)
+		{
+			compassGameImage = game;
 			return this;
 		}
 

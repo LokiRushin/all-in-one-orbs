@@ -88,6 +88,43 @@ public class OwnerShot2Test
 		return (Overlay) constructor.newInstance(null, null, null);
 	}
 
+	/**
+	 * Compass Quadrants with our compass ring: both would set the compass's left click. Ours wins (it runs after the
+	 * menu is sorted, last), and the note asks to switch Compass Quadrants off since it also draws over our ring.
+	 */
+	@Test
+	public void compassQuadrantsGetsAPlainNote() throws Exception
+	{
+		GameToScreen game = ownerFrame();
+		PluginManager manager = mock(PluginManager.class);
+		Plugin plugin = mock(Plugin.class);
+		when(plugin.getName()).thenReturn("Compass Quadrants");
+		when(manager.isPluginActive(plugin)).thenReturn(true);
+		when(manager.getPlugins()).thenReturn(List.of(plugin));
+		java.lang.reflect.Field field = SuperOrbsPlugin.class.getDeclaredField("pluginManager");
+		field.setAccessible(true);
+		field.set(game.plugin, manager);
+		List<String> chat = new java.util.ArrayList<>();
+		when(game.client.addChatMessage(org.mockito.ArgumentMatchers.eq(ChatMessageType.GAMEMESSAGE),
+			org.mockito.ArgumentMatchers.eq(""), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.isNull()))
+			.thenAnswer(call ->
+			{
+				chat.add(call.getArgument(2));
+				return null;
+			});
+		try
+		{
+			game.plugin.onGameTick(new GameTick());
+			game.plugin.onGameTick(new GameTick());
+			assertEquals(List.of("All-in-One Orbs: Compass Quadrants also handles compass clicks and draws over the compass"
+				+ " ring. Switch it off: All-in-One Orbs has the same wedges in its Compass settings."), chat);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
 	@Test
 	public void competingMetersStayRegisteredAndWarnOncePerEnable() throws Exception
 	{
@@ -96,7 +133,7 @@ public class OwnerShot2Test
 		Overlay core = overlay("RegenMeterOverlay");
 		GameToScreen game = ownerFrame(drain, lite, core);
 		PluginManager manager = mock(PluginManager.class);
-		List<String> names = List.of("Prayer Drain Timer", "LITE Regen Meter", "Regeneration Meter");
+		List<String> names = List.of("Prayer Drain Timer", "LITE Regen Meter", "Regeneration Meter", "Overheal Save");
 		List<Plugin> plugins = new java.util.ArrayList<>();
 		for (String name : names)
 		{
@@ -121,23 +158,23 @@ public class OwnerShot2Test
 		{
 			game.plugin.onGameTick(new GameTick());
 			game.plugin.onGameTick(new GameTick());
-			assertEquals(3, chat.size());
+			assertEquals(4, chat.size());
 			for (int i = 0; i < names.size(); i++)
 			{
-				assertEquals("All-in-One Orbs: " + names.get(i)
-					+ " may draw timers beside the moved orbs. You can switch off its orb timers.", chat.get(i));
+				assertEquals("All-in-One Orbs: " + names.get(i) + " draws its ring where the game's orb used to be."
+					+ " Switch it off: All-in-One Orbs shows the same timer.", chat.get(i));
 			}
 			Plugin litePlugin = plugins.get(1);
 			when(manager.isPluginActive(litePlugin)).thenReturn(false);
 			game.plugin.onPluginChanged(new PluginChanged(litePlugin, false));
 			game.plugin.onGameTick(new GameTick());
-			assertEquals(3, chat.size());
+			assertEquals(4, chat.size());
 			when(manager.isPluginActive(litePlugin)).thenReturn(true);
 			game.plugin.onPluginChanged(new PluginChanged(litePlugin, true));
 			game.plugin.onGameTick(new GameTick());
 			game.plugin.onGameTick(new GameTick());
-			assertEquals(4, chat.size());
-			assertTrue(chat.get(3).contains("LITE Regen Meter"));
+			assertEquals(5, chat.size());
+			assertTrue(chat.get(4).contains("LITE Regen Meter"));
 			assertTrue(game.overlays().containsAll(List.of(drain, lite, core)));
 		}
 		finally
@@ -146,90 +183,102 @@ public class OwnerShot2Test
 		}
 	}
 
+	/** Quick Prayer Preview is built in (owner 2026-12-12): the chat note says so, once per enable. */
 	@Test
-	public void nativeOrbFlickOverlayIsSuppressedAndThePrayerBarIsKept() throws Exception
+	public void quickPrayerPreviewPluginGetsTheBuiltInNote() throws Exception
+	{
+		GameToScreen game = ownerFrame();
+		PluginManager manager = mock(PluginManager.class);
+		Plugin plugin = mock(Plugin.class);
+		when(plugin.getName()).thenReturn("Quick Prayer Preview");
+		when(manager.isPluginActive(plugin)).thenReturn(true);
+		when(manager.getPlugins()).thenReturn(List.of(plugin));
+		java.lang.reflect.Field field = SuperOrbsPlugin.class.getDeclaredField("pluginManager");
+		field.setAccessible(true);
+		field.set(game.plugin, manager);
+		List<String> chat = new java.util.ArrayList<>();
+		when(game.client.addChatMessage(org.mockito.ArgumentMatchers.eq(ChatMessageType.GAMEMESSAGE),
+			org.mockito.ArgumentMatchers.eq(""), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.isNull()))
+			.thenAnswer(call ->
+			{
+				chat.add(call.getArgument(2));
+				return null;
+			});
+		try
+		{
+			game.plugin.onGameTick(new GameTick());
+			game.plugin.onGameTick(new GameTick());
+			assertEquals(List.of("All-in-One Orbs: Quick Prayer Preview is built in here as Quick prayer preview (same"
+				+ " choices). You can switch that plugin off."), chat);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Review 2 (Plugin Hub: no changes to RuneLite's own overlays): the core Prayer plugin's flick overlay stays
+	 * registered; when its "Pray flick location" puts the marker on the (moved) prayer orb, a chat note names the
+	 * setting, once, and again after that setting changes.
+	 */
+	@Test
+	public void coreFlickOverlayStaysAndAChatNoteNamesItsSetting() throws Exception
 	{
 		Overlay flick = coreFlick();
 		Overlay bar = overlay("PrayerBarOverlay");
-		Overlay unrelated = overlay("PrayerFlickOverlay");
-		GameToScreen game = ownerFrame(flick, bar, unrelated);
-		try
-		{
-			assertFalse("the core flick line follows the native widget", game.overlays().contains(flick));
-			assertTrue("the core prayer bar still runs", game.overlays().contains(bar));
-			assertTrue(game.overlays().contains(unrelated));
-			game.failState(Orb.PRAYER);
-			game.frame();
-			game.frame();
-			assertTrue("core flick returns with the native prayer orb", game.overlays().contains(flick));
-		}
-		finally
-		{
-			game.shutDown();
-		}
-		assertTrue("the core flick overlay returns on shutdown", game.overlays().contains(flick));
-	}
-
-	@Test
-	public void handBackDuringCorePrayerShutdownDoesNotReRegisterItsOverlay() throws Exception
-	{
-		GameToScreen game = ownerFrame();
+		GameToScreen game = ownerFrame(flick, bar);
 		net.runelite.client.plugins.prayer.PrayerPlugin prayer = mock(net.runelite.client.plugins.prayer.PrayerPlugin.class);
 		when(prayer.getName()).thenReturn("Prayer");
 		PluginManager manager = mock(PluginManager.class);
 		when(manager.getPlugins()).thenReturn(List.of(prayer));
 		when(manager.isPluginActive(prayer)).thenReturn(true);
 		game.plugin.pluginManager = manager;
-		Overlay flick = coreFlick();
+		when(game.configManager.getConfiguration("prayer", "prayerFlickLocation")).thenReturn("PRAYER_ORB");
+		List<String> chat = new java.util.ArrayList<>();
+		when(game.client.addChatMessage(org.mockito.ArgumentMatchers.eq(ChatMessageType.GAMEMESSAGE),
+			org.mockito.ArgumentMatchers.eq(""), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.isNull()))
+			.thenAnswer(call ->
+			{
+				chat.add(call.getArgument(2));
+				return null;
+			});
 		try
 		{
-			game.overlays().add(flick);
 			game.plugin.onPluginChanged(new PluginChanged(prayer, true));
 			game.frame();
-			assertFalse(game.overlays().contains(flick));
-			when(manager.isPluginActive(prayer)).thenReturn(false);
-			game.overlays().remove(flick); // Core shutdown runs before the unload event.
+			game.frame();
+			assertTrue("the core flick overlay is never taken out", game.overlays().contains(flick));
+			assertTrue(game.overlays().contains(bar));
+			assertEquals(List.of(SuperOrbsPlugin.CORE_FLICK_NOTE), chat);
+			assertTrue(SuperOrbsPlugin.CORE_FLICK_NOTE.contains("Pray flick location"));
+			// set to the prayer bar: no new note
+			when(game.configManager.getConfiguration("prayer", "prayerFlickLocation")).thenReturn("PRAYER_BAR");
+			game.plugin.onConfigChanged(change("prayer", "prayerFlickLocation"));
+			game.frame();
+			assertEquals(1, chat.size());
+			// back on the orb: noted again
+			when(game.configManager.getConfiguration("prayer", "prayerFlickLocation")).thenReturn("BOTH");
+			game.plugin.onConfigChanged(change("prayer", "prayerFlickLocation"));
+			game.frame();
+			assertEquals(2, chat.size());
 			game.failState(Orb.PRAYER);
-			game.frame();
-			game.frame();
-			assertFalse("hand-back must respect core Prayer's active status", game.overlays().contains(flick));
-			game.plugin.onPluginChanged(new PluginChanged(prayer, false));
-		}
-		finally
-		{
-			game.shutDown();
-		}
-		assertFalse(game.overlays().contains(flick));
-	}
-
-	@Test
-	public void corePrayerUnloadRemovesARestoreRacingWithShutdown() throws Exception
-	{
-		GameToScreen game = ownerFrame();
-		net.runelite.client.plugins.prayer.PrayerPlugin prayer = mock(net.runelite.client.plugins.prayer.PrayerPlugin.class);
-		when(prayer.getName()).thenReturn("Prayer");
-		PluginManager manager = mock(PluginManager.class);
-		when(manager.getPlugins()).thenReturn(List.of(prayer));
-		when(manager.isPluginActive(prayer)).thenReturn(true);
-		game.plugin.pluginManager = manager;
-		Overlay flick = coreFlick();
-		try
-		{
-			game.overlays().add(flick);
-			game.plugin.onPluginChanged(new PluginChanged(prayer, true));
-			game.frame();
-			game.failState(Orb.PRAYER);
-			game.frame();
 			game.frame();
 			assertTrue(game.overlays().contains(flick));
-			when(manager.isPluginActive(prayer)).thenReturn(false);
-			game.plugin.onPluginChanged(new PluginChanged(prayer, false));
-			assertFalse(game.overlays().contains(flick));
 		}
 		finally
 		{
 			game.shutDown();
 		}
+		assertTrue("left alone at shutdown too", game.overlays().contains(flick));
+	}
+
+	private static net.runelite.client.events.ConfigChanged change(String group, String key)
+	{
+		net.runelite.client.events.ConfigChanged c = new net.runelite.client.events.ConfigChanged();
+		c.setGroup(group);
+		c.setKey(key);
+		return c;
 	}
 
 	@Test
@@ -244,13 +293,15 @@ public class OwnerShot2Test
 			game.overlays().add(flick);
 			game.plugin.onPluginChanged(new PluginChanged(prayer, true));
 			game.frame();
-			assertFalse("a freshly registered overlay is suppressed", game.overlays().contains(flick));
+			assertTrue("review 2: RuneLite's own overlay is left alone", game.overlays().contains(flick));
+			game.overlays().remove(flick); // the core plugin stops and takes it out itself
 			game.plugin.onPluginChanged(new PluginChanged(prayer, false));
+			game.frame();
 		}
 		finally
 		{
 			game.shutDown();
 		}
-		assertFalse("a stopped plugin's overlay is never registered again", game.overlays().contains(flick));
+		assertFalse("a stopped plugin's overlay is never registered by us", game.overlays().contains(flick));
 	}
 }

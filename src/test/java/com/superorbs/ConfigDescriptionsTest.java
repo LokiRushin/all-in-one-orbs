@@ -61,7 +61,6 @@ public class ConfigDescriptionsTest
 		{
 			NEEDS.put(c, new String[]{"Needs 'Quick-prayers-off reminder'"});
 		}
-		NEEDS.put("Quick prayers in the tooltip", new String[]{"Needs 'Prayer hover tooltip'"});
 		for (String c : new String[]{"Flick trainer zone start", "Flick trainer zone end", "Flick trainer click latency"})
 		{
 			NEEDS.put(c, new String[]{"Needs 'Flick trainer'"});
@@ -337,14 +336,14 @@ public class ConfigDescriptionsTest
 		{
 			assertTrue("no item for feature " + f.key(), keys.contains(f.key()));
 		}
-		assertEquals(128, itemMethods().size());
+		assertEquals(153, itemMethods().size());
 	}
 
 	@Test
 	public void everySectionHasADescription() throws Exception
 	{
 		List<ConfigSection> sections = sections();
-		assertEquals(10, sections.size());
+		assertEquals(11, sections.size());
 		List<String> bad = new ArrayList<>();
 		for (ConfigSection cs : sections)
 		{

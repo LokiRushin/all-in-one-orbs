@@ -150,6 +150,23 @@ public final class VitalsCollector
 		boolean deadeye = client.getVarbitValue(VarbitID.PRAYER_DEADEYE_UNLOCKED) != 0 && !inLms;
 		boolean vigour = client.getVarbitValue(VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED) != 0 && !inLms;
 		boolean zeal = client.getVarbitValue(VarbitID.PRAYER_ZEAL_UNLOCKED) != 0 || inLms;
+		// review 2, item 8: the prayers' switches live in a few varps; while those and the unlocks are unchanged the
+		// set is too, so a steady frame reads those varps instead of 30 prayer switches
+		int[] varps = prayerVarps();
+		long[] key = null;
+		if (varps.length > 0)
+		{
+			key = new long[varps.length + 1];
+			for (int i = 0; i < varps.length; i++)
+			{
+				key[i] = client.getVarpValue(varps[i]);
+			}
+			key[varps.length] = (inLms ? 1 : 0) | (deadeye ? 2 : 0) | (vigour ? 4 : 0) | (zeal ? 8 : 0);
+			if (activeMemo != null && java.util.Arrays.equals(key, activeKey))
+			{
+				return activeMemo;
+			}
+		}
 		Set<Prayer> s = EnumSet.noneOf(Prayer.class);
 		for (Prayer p : PRAYERS)
 		{
@@ -165,8 +182,45 @@ public final class VitalsCollector
 			}
 			s.add(p);
 		}
-		return s;
+		Set<Prayer> out = java.util.Collections.unmodifiableSet(s);
+		activeKey = key;
+		activeMemo = key == null ? null : out;
+		return out;
 	}
+
+	/** Any prayer on now (the same cheap read as {@link #activePrayers()}). */
+	public boolean anyPrayerActive()
+	{
+		return !activePrayers().isEmpty();
+	}
+
+	/** The varps behind every prayer's switch (from the game's varbit definitions, read once); empty if unknown. */
+	private int[] prayerVarps()
+	{
+		int[] v = prayerVarps;
+		if (v != null)
+		{
+			return v;
+		}
+		java.util.TreeSet<Integer> found = new java.util.TreeSet<>();
+		for (Prayer p : PRAYERS)
+		{
+			net.runelite.api.VarbitComposition c = client.getVarbit(p.getVarbit());
+			if (c == null)
+			{
+				// definitions not loaded (or not offered): read every switch, and ask again later
+				return new int[0];
+			}
+			found.add(c.getIndex());
+		}
+		v = found.stream().mapToInt(Integer::intValue).toArray();
+		prayerVarps = v;
+		return v;
+	}
+
+	private volatile int[] prayerVarps;
+	private long[] activeKey;
+	private Set<Prayer> activeMemo;
 
 	public void onGameTick()
 	{

@@ -264,8 +264,26 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 			CanvasPlacement.clamp(topLeft.y, canvasHeight, l.size.height));
 	}
 
+	private volatile java.util.function.Supplier<com.superorbs.model.OrbLook> look;
+
+	@Override
+	public void useLook(java.util.function.Supplier<com.superorbs.model.OrbLook> frameLook)
+	{
+		look = frameLook;
+	}
+
+	private boolean bars()
+	{
+		java.util.function.Supplier<com.superorbs.model.OrbLook> l = look;
+		return (l == null ? config.look() : l.get()) == com.superorbs.model.OrbLook.BARS;
+	}
+
 	private Layout layout()
 	{
+		if (bars())
+		{
+			return barLayout();
+		}
 		double scale = OrbPainter.scaleOf(config.scalePercent());
 		int enabled = enabledBits();
 		String order = config.order();
@@ -277,7 +295,7 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 			strip |= (enabled & (1 << orb.ordinal())) != 0 && StateBuilder.maySecondLine(config, orb);
 		}
 		Layout previous = cachedLayout;
-		if (previous != null && previous.scale == scale && previous.enabled == enabled
+		if (previous != null && previous.faces == null && previous.scale == scale && previous.enabled == enabled
 			&& previous.arrangement == arrangement && previous.spacing == spacing && previous.strip == strip
 			&& Objects.equals(previous.order, order))
 		{
@@ -316,9 +334,114 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		return cachedLayout;
 	}
 
+	/**
+	 * The Bars look's group (owner spec 2026-12-12): the upright bars (hitpoints, prayer) side by side, then the compass
+	 * and world map, in a row; the flat bars (run, special attack) stacked under it; each part centred. "Order" sets
+	 * who comes first within each part; "Arrangement" does not apply. Faces keep their painted margins apart plus
+	 * "Gap".
+	 */
+	private Layout barLayout()
+	{
+		double scale = OrbPainter.scaleOf(config.scalePercent());
+		int enabled = enabledBits();
+		String order = config.order();
+		int gap = (int) Math.round(Math.max(0, Math.min(100, config.gap())) * scale);
+		int[] sizes = new int[8];
+		Set<Orb> active = EnumSet.noneOf(Orb.class);
+		for (Orb orb : ORBS)
+		{
+			if ((enabled & (1 << orb.ordinal())) != 0)
+			{
+				active.add(orb);
+				if (!orb.isMapControl())
+				{
+					sizes[2 * orb.ordinal()] = com.superorbs.BarSizes.length(config, orb);
+					sizes[2 * orb.ordinal() + 1] = com.superorbs.BarSizes.width(config, orb);
+				}
+			}
+		}
+		Layout previous = cachedLayout;
+		if (previous != null && previous.faces != null && previous.scale == scale && previous.enabled == enabled
+			&& previous.spacing == gap && java.util.Arrays.equals(previous.barSizes, sizes)
+			&& Objects.equals(previous.order, order))
+		{
+			return previous;
+		}
+		List<Orb> orbs = LayoutMath.order(order, active);
+		List<Orb> row = new java.util.ArrayList<>();
+		List<Orb> stack = new java.util.ArrayList<>();
+		for (Orb o : orbs)
+		{
+			(o.isMapControl() || com.superorbs.render.BarGeometry.vertical(o) ? row : stack).add(o);
+		}
+		List<Orb> placedOrder = new java.util.ArrayList<>(row);
+		placedOrder.addAll(stack);
+		Map<Orb, Footprint> feet = new EnumMap<>(Orb.class);
+		int margin = 0;
+		for (Orb o : placedOrder)
+		{
+			Footprint f = o.isMapControl() ? Footprint.orb(scale)
+				: Footprint.bar(com.superorbs.render.BarGeometry.face(o, sizes[2 * o.ordinal()], sizes[2 * o.ordinal() + 1], scale), scale);
+			feet.put(o, f);
+			margin = Math.max(margin, o.isMapControl() ? OrbPainter.outerMargin(new Rectangle(f.faceWidth, f.faceWidth))
+				: OrbPainter.outerMargin(new Rectangle(f.faceWidth, f.faceHeight)));
+		}
+		int sep = 2 * margin + gap;
+		int rowWidth = 0;
+		int rowHeight = 0;
+		for (Orb o : row)
+		{
+			rowWidth += (rowWidth == 0 ? 0 : sep) + feet.get(o).faceWidth;
+			rowHeight = Math.max(rowHeight, feet.get(o).faceHeight);
+		}
+		int width = rowWidth;
+		for (Orb o : stack)
+		{
+			width = Math.max(width, feet.get(o).faceWidth);
+		}
+		Map<Orb, Rectangle> faces = new EnumMap<>(Orb.class);
+		int x = (width - rowWidth) / 2;
+		for (Orb o : row)
+		{
+			Footprint f = feet.get(o);
+			faces.put(o, new Rectangle(x, 0, f.faceWidth, f.faceHeight));
+			x += f.faceWidth + sep;
+		}
+		int y = row.isEmpty() ? 0 : rowHeight + sep;
+		for (Orb o : stack)
+		{
+			Footprint f = feet.get(o);
+			faces.put(o, new Rectangle((width - f.faceWidth) / 2, y, f.faceWidth, f.faceHeight));
+			y += f.faceHeight + sep;
+		}
+		// the box: every face with its own painted margin (and room for its number)
+		Rectangle all = null;
+		for (Orb o : placedOrder)
+		{
+			Footprint f = feet.get(o);
+			Rectangle face = faces.get(o);
+			Rectangle box = new Rectangle(face.x + face.width / 2 - f.centreX, face.y + face.height / 2 - f.centreY,
+				f.boxWidth, f.boxHeight);
+			all = all == null ? box : all.union(box);
+		}
+		List<Point> centres = new java.util.ArrayList<>();
+		for (Orb o : placedOrder)
+		{
+			faces.get(o).translate(-all.x, -all.y);
+			Rectangle face = faces.get(o);
+			centres.add(new Point(face.x + face.width / 2, face.y + face.height / 2));
+		}
+		Dimension size = placedOrder.isEmpty() ? new Dimension() : all.getSize();
+		cachedLayout = new Layout(placedOrder, centres, size, scale, enabled, order, Arrangement.ROW, gap, false, faces, sizes);
+		return cachedLayout;
+	}
+
 	private static final class Layout
 	{
 		private final List<Orb> orbs;
+		/** The Bars look: each face (relative to the overlay's top-left), and the bar settings it was built from. */
+		private final Map<Orb, Rectangle> faces;
+		private final int[] barSizes;
 		private final List<Point> centres;
 		private final Dimension size;
 		private final int radius;
@@ -332,6 +455,14 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		private Layout(List<Orb> orbs, List<Point> centres, Dimension size, double scale, int enabled, String order,
 			Arrangement arrangement, int spacing, boolean strip)
 		{
+			this(orbs, centres, size, scale, enabled, order, arrangement, spacing, strip, null, null);
+		}
+
+		private Layout(List<Orb> orbs, List<Point> centres, Dimension size, double scale, int enabled, String order,
+			Arrangement arrangement, int spacing, boolean strip, Map<Orb, Rectangle> faces, int[] barSizes)
+		{
+			this.faces = faces;
+			this.barSizes = barSizes;
 			this.orbs = orbs;
 			this.centres = centres;
 			this.size = size;
@@ -347,6 +478,16 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		private Map<Orb, Rectangle> at(int x, int y)
 		{
 			Map<Orb, Rectangle> result = new EnumMap<>(Orb.class);
+			if (faces != null)
+			{
+				for (Map.Entry<Orb, Rectangle> e : faces.entrySet())
+				{
+					Rectangle r = new Rectangle(e.getValue());
+					r.translate(x, y);
+					result.put(e.getKey(), r);
+				}
+				return result;
+			}
 			for (int i = 0; i < orbs.size(); i++)
 			{
 				Point p = centres.get(i);

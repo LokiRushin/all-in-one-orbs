@@ -48,7 +48,7 @@ public class HoverGlowTest
 			assertEquals(Palette.PRAYER.getRed(), new Color(near, true).getRed(), 2.0);
 			assertEquals(Palette.PRAYER.getBlue(), new Color(near, true).getBlue(), 2.0);
 			int corner = live.getRGB(CENTRE + radius, CENTRE + radius) >>> 24;
-			assertEquals(look == OrbLook.SQUARE, corner >= (near >>> 24) - 4);
+			assertEquals(look == OrbLook.SQUARE || look == OrbLook.BARS, corner >= (near >>> 24) - 4);
 			assertEquals("no animation or change in reduced motion", live.getRGB(CENTRE + radius, CENTRE),
 				paint(state, 1, 2, false).getRGB(CENTRE + radius, CENTRE));
 		}

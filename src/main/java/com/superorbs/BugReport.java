@@ -58,6 +58,7 @@ final class BugReport
 		add(settings, "size_SPEC", config::size_SPEC);
 		add(settings, "size_COMPASS", config::size_COMPASS);
 		add(settings, "size_WORLD_MAP", config::size_WORLD_MAP);
+		add(settings, "size_XP_ORB", config::size_XP_ORB);
 		add(settings, "prayerTextMode", config::prayerTextMode);
 		add(settings, "lowHpPercent", config::lowHpPercent);
 		add(settings, "lowPrayerAt", config::lowPrayerAt);
@@ -76,6 +77,7 @@ final class BugReport
 		add(settings, "orbEnabled_SPEC", config::orbEnabled_SPEC);
 		add(settings, "orbEnabled_COMPASS", config::orbEnabled_COMPASS);
 		add(settings, "orbEnabled_WORLD_MAP", config::orbEnabled_WORLD_MAP);
+		add(settings, "orbEnabled_XP_ORB", config::orbEnabled_XP_ORB);
 		add(settings, "noClickThrough", config::noClickThrough);
 		add(settings, "minimapToggleKey", config::minimapToggleKey);
 		add(settings, "minimapToggleMenu", config::minimapToggleMenu);
@@ -101,7 +103,12 @@ final class BugReport
 		add(settings, "ringThickness", config::ringThickness);
 		add(settings, "rim", config::rim);
 		add(settings, "compassFace", config::compassFace);
-		add(settings, "showIcons", config::showIcons);
+		add(settings, "compassWedges", config::compassWedges);
+		add(settings, "compassWedgesFollow", config::compassWedgesFollow);
+		add(settings, "compassWedgeGuides", config::compassWedgeGuides);
+		add(settings, "compassWedgeShade", config::compassWedgeShade);
+		add(settings, "compassAllLetters", config::compassAllLetters);
+		add(settings, "iconPlace", config::iconPlace);
 		add(settings, "numberLevelColours", config::numberLevelColours);
 		add(settings, "numberColourFull", config::numberColourFull);
 		add(settings, "numberColourLow", config::numberColourLow);

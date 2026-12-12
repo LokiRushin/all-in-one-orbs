@@ -521,6 +521,7 @@ per-orb scale are not in this release and come back with their own plans).
 | Layout | Show special attack orb `orbEnabled_SPEC` | x | x | x |
 | Layout | Show compass orb `orbEnabled_COMPASS` | x | x | x |
 | Layout | Show world map orb `orbEnabled_WORLD_MAP` | x | x | x |
+| Layout | Show XP orb `orbEnabled_XP_ORB` | x | x | x |
 | Layout | Stop clicks passing through `noClickThrough` | x | x | x |
 | Layout | Right-click Toggle minimap `minimapToggleMenu` (+ hotkey `minimapToggleKey`) | x | x | x |
 | Layout | Minimap eye button `minimapToggleButton` | - | - | - |
@@ -532,7 +533,6 @@ per-orb scale are not in this release and come back with their own plans).
 | Look | Number in special attack orb `showNumber_SPEC` | x | x | x |
 | Look | Show percent instead of number `showPercent` | | | |
 | Look | Dim when switched off `dimWhenOff` | x | x | x |
-| Look | Show orb icons `showIcons` | | | |
 | Look | Reduced motion `reducedMotion` | | | |
 | Hitpoints | Hitpoint regen ring `hpRegenLine` | x | x | x |
 | Hitpoints | Low hitpoints flash `lowHpFlash` (+ `lowHpPercent`, default 20 %) | x | x | x |

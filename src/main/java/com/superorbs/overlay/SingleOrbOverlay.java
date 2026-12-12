@@ -66,17 +66,75 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	public Map<Orb, Rectangle> nextBounds()
 	{
 		layoutFrame = frames.getAsLong();
-		frameScale = OrbPainter.scaleOf(com.superorbs.OrbSizes.percent(config, orb));
-		frameHasLabel = StateBuilder.maySecondLine(config, orb);
+		frameBars = bars();
+		frameScale = scaleNow(frameBars);
+		frameHasLabel = !frameBars && StateBuilder.maySecondLine(config, orb);
+		frameFoot = footprint(frameBars, frameScale);
+		setResizable(frameBars && isMovable() && !fixed);
+		setMinimumSize(8); // RuneLite's 32 px would stop a thin bar from being resized
 		Rectangle last = planned.get(orb);
 		if (last == null)
 		{
 			return Collections.emptyMap();
 		}
-		int pad = OrbPainter.pad(frameScale);
-		int radius = OrbPainter.radius(frameScale);
-		return Collections.singletonMap(orb, new Rectangle(requestedX + pad - radius,
-			requestedY + pad - radius, 2 * radius, 2 * radius));
+		return Collections.singletonMap(orb, frameFoot.faceAtBox(requestedX, requestedY));
+	}
+
+	private volatile java.util.function.Supplier<com.superorbs.model.OrbLook> look;
+
+	@Override
+	public void useLook(java.util.function.Supplier<com.superorbs.model.OrbLook> frameLook)
+	{
+		look = frameLook;
+	}
+
+	/** True while this status orb is drawn as a bar (the Bars look). */
+	public boolean bars()
+	{
+		java.util.function.Supplier<com.superorbs.model.OrbLook> l = look;
+		return !orb.isMapControl() && (l == null ? config.look() : l.get()) == com.superorbs.model.OrbLook.BARS;
+	}
+
+	private double scaleNow(boolean asBar)
+	{
+		return asBar ? com.superorbs.BarSizes.scale(config) : OrbPainter.scaleOf(com.superorbs.OrbSizes.percent(config, orb));
+	}
+
+	/**
+	 * The bar's length and width (settings, pixels at normal scale) that RuneLite's own resize (Alt-drag an edge) asks
+	 * for now, or null when the bar has no such size (no resize, or not a bar). The plugin saves them as the settings.
+	 */
+	public int[] resizedSettings()
+	{
+		java.awt.Dimension asked = getPreferredSize();
+		if (asked == null || !bars())
+		{
+			return null;
+		}
+		return com.superorbs.render.BarGeometry.settingsFor(orb, asked, com.superorbs.BarSizes.scale(config),
+			com.superorbs.BarSizes.MIN_LENGTH, com.superorbs.BarSizes.MAX_LENGTH, com.superorbs.BarSizes.MIN_WIDTH,
+			com.superorbs.BarSizes.MAX_WIDTH, com.superorbs.BarSizes.length(config, orb),
+			com.superorbs.BarSizes.width(config, orb));
+	}
+
+	/** What this orb takes up now: an orb at its own size, or the bar (its resize while one is under way). */
+	private Footprint footprint(boolean asBar, double scale)
+	{
+		if (!asBar)
+		{
+			return Footprint.orb(scale);
+		}
+		int[] resized = resizedSettings();
+		java.awt.Dimension face = resized == null ? com.superorbs.BarSizes.face(config, orb, scale)
+			: com.superorbs.render.BarGeometry.face(orb, resized[0], resized[1], scale);
+		return Footprint.bar(face, scale);
+	}
+
+	/** The footprint this overlay uses now (tests and the plugin's settle pass). */
+	public Footprint footprintNow()
+	{
+		boolean asBar = bars();
+		return footprint(asBar, scaleNow(asBar));
 	}
 
 	private int requestedX;
@@ -84,6 +142,8 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	private long layoutFrame = Long.MIN_VALUE;
 	private double frameScale;
 	private boolean frameHasLabel;
+	private boolean frameBars;
+	private Footprint frameFoot = Footprint.orb(1.0);
 	private CanvasPlacement canvasPlacement;
 	private Point displayLocation;
 	private boolean fixed;
@@ -114,12 +174,12 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 			}
 			saved = new Point(requestedX, requestedY);
 		}
-		int pad = OrbPainter.pad(frameScale);
-		int heightWithLabel = 2 * pad + (frameHasLabel ? OrbPainter.labelStrip(frameScale) : 0);
-		int x = CanvasPlacement.clamp(saved.x, width, 2 * pad);
+		Footprint f = frameFoot;
+		int heightWithLabel = f.boxHeight + (frameHasLabel ? OrbPainter.labelStrip(frameScale) : 0);
+		int x = CanvasPlacement.clamp(saved.x, width, f.boxWidth);
 		int y = CanvasPlacement.clamp(saved.y, height, heightWithLabel);
 		displayLocation = new Point(x, y);
-		return Collections.singletonMap(orb, SingleSpots.ring(new Point(x + pad, y + pad), OrbPainter.radius(frameScale)));
+		return Collections.singletonMap(orb, f.faceAtBox(x, y));
 	}
 
 	private volatile HoverSource hover = o -> 0;
@@ -182,8 +242,8 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	@Override
 	public java.awt.Point defaultLocation(java.awt.Point canvasCentre)
 	{
-		int pad = OrbPainter.pad(OrbPainter.scaleOf(com.superorbs.OrbSizes.percent(config, orb)));
-		return OrbBounds.at(new java.awt.Point(pad, pad), canvasCentre);
+		Footprint f = footprintNow();
+		return OrbBounds.at(new java.awt.Point(f.centreX, f.centreY), canvasCentre);
 	}
 
 	@Override
@@ -225,8 +285,9 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		}
 		long frame = frames.getAsLong();
 		boolean useLayout = layoutFrame == frame;
-		double scale = useLayout ? frameScale : OrbPainter.scaleOf(com.superorbs.OrbSizes.percent(config, orb));
-		boolean label = useLayout ? frameHasLabel : StateBuilder.maySecondLine(config, orb);
+		boolean asBar = useLayout ? frameBars : bars();
+		double scale = useLayout ? frameScale : scaleNow(asBar);
+		boolean label = useLayout ? frameHasLabel : !asBar && StateBuilder.maySecondLine(config, orb);
 		return pixels.prepare(frame, source, clock.getAsLong(), scale, label, config.reducedMotion(), hover, plan);
 	}
 
@@ -235,9 +296,10 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	{
 		long frame = frames.getAsLong();
 		boolean useLayout = layoutFrame == frame;
-		double scale = useLayout ? frameScale : OrbPainter.scaleOf(com.superorbs.OrbSizes.percent(config, orb));
-		boolean label = useLayout ? frameHasLabel : StateBuilder.maySecondLine(config, orb);
-		int pad = OrbPainter.pad(scale);
+		boolean asBar = useLayout ? frameBars : bars();
+		double scale = useLayout ? frameScale : scaleNow(asBar);
+		boolean label = useLayout ? frameHasLabel : !asBar && StateBuilder.maySecondLine(config, orb);
+		Footprint foot = useLayout ? frameFoot : footprint(asBar, scale);
 		Rectangle bounds = getBounds();
 		java.awt.Point pref = getPreferredLocation();
 		java.awt.Point[] was = rendered;
@@ -249,15 +311,15 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		{
 			rendered = new java.awt.Point[] {new java.awt.Point(pref), bounds.getLocation()};
 		}
-		int radius = OrbPainter.radius(scale);
 		Rectangle previous = planned.get(orb);
-		if (previous == null || requestedX != bounds.x || requestedY != bounds.y || plannedScale != scale)
+		if (previous == null || requestedX != bounds.x || requestedY != bounds.y || plannedScale != scale
+			|| !foot.equals(plannedFoot))
 		{
 			requestedX = bounds.x;
 			requestedY = bounds.y;
 			plannedScale = scale;
-			planned = Collections.singletonMap(orb, new Rectangle(requestedX + pad - radius, requestedY + pad - radius,
-				2 * radius, 2 * radius));
+			plannedFoot = foot;
+			planned = Collections.singletonMap(orb, foot.faceAtBox(requestedX, requestedY));
 		}
 		Rectangle target;
 		if (placement == null)
@@ -277,9 +339,9 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		if (useLayout && displayLocation != null)
 		{
 			bounds.setLocation(target == null ? displayLocation
-				: new Point((int) target.getCenterX() - pad, (int) target.getCenterY() - pad));
+				: new Point(target.x + target.width / 2 - foot.centreX, target.y + target.height / 2 - foot.centreY));
 		}
-		return new Dimension(2 * pad, 2 * pad + (label ? OrbPainter.labelStrip(scale) : 0));
+		return new Dimension(foot.boxWidth, foot.boxHeight + (label ? OrbPainter.labelStrip(scale) : 0));
 	}
 
 	public void dragPreview(boolean preview)
@@ -291,9 +353,9 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	{
 		if (canvasPlacement != null)
 		{
-			int pad = OrbPainter.pad(frameScale);
-			Dimension size = new Dimension(2 * pad, 2 * pad + (frameHasLabel ? OrbPainter.labelStrip(frameScale) : 0));
-			canvasPlacement.saveDrag(new Point(centre.x - pad, centre.y - pad), size, width, height);
+			Footprint f = frameFoot;
+			Dimension size = new Dimension(f.boxWidth, f.boxHeight + (frameHasLabel ? OrbPainter.labelStrip(frameScale) : 0));
+			canvasPlacement.saveDrag(new Point(centre.x - f.centreX, centre.y - f.centreY), size, width, height);
 		}
 	}
 
@@ -306,6 +368,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	}
 
 	private double plannedScale;
+	private Footprint plannedFoot;
 
 	@Override
 	public void presentMissed(Graphics2D graphics)

@@ -80,15 +80,15 @@ public class LayoutMathTest
 	public void orderRespected()
 	{
 		List<Orb> o = LayoutMath.order("RUN,HP,PRAYER,SPEC", EnumSet.allOf(Orb.class));
-		assertEquals(List.of(Orb.RUN, Orb.HP, Orb.PRAYER, Orb.SPEC, Orb.COMPASS, Orb.WORLD_MAP), o);
+		assertEquals(List.of(Orb.RUN, Orb.HP, Orb.PRAYER, Orb.SPEC, Orb.COMPASS, Orb.WORLD_MAP, Orb.XP_ORB), o);
 	}
 
 	@Test
 	public void orderMalformed()
 	{
 		List<Orb> o = LayoutMath.order(" spec , bogus,SPEC,,run ", EnumSet.allOf(Orb.class));
-		assertEquals(List.of(Orb.SPEC, Orb.RUN, Orb.HP, Orb.PRAYER, Orb.COMPASS, Orb.WORLD_MAP), o);
-		assertEquals(List.of(Orb.HP, Orb.PRAYER, Orb.RUN, Orb.SPEC, Orb.COMPASS, Orb.WORLD_MAP), LayoutMath.order(null, EnumSet.allOf(Orb.class)));
+		assertEquals(List.of(Orb.SPEC, Orb.RUN, Orb.HP, Orb.PRAYER, Orb.COMPASS, Orb.WORLD_MAP, Orb.XP_ORB), o);
+		assertEquals(List.of(Orb.HP, Orb.PRAYER, Orb.RUN, Orb.SPEC, Orb.COMPASS, Orb.WORLD_MAP, Orb.XP_ORB), LayoutMath.order(null, EnumSet.allOf(Orb.class)));
 	}
 
 	@Test

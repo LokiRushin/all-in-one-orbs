@@ -520,6 +520,10 @@ public class GameToScreenTest
 	{
 		for (OrbLook look : OrbLook.values())
 		{
+			if (look == OrbLook.BARS)
+			{
+				continue; // ring geometry; the bars have their own: BarsGameToScreenTest
+			}
 			for (RunRingMode mode : RunRingMode.values())
 			{
 				for (boolean staminaLine : new boolean[] {false, true})
@@ -1073,5 +1077,44 @@ public class GameToScreenTest
 		long a = OrbPainter.monotonicMillis();
 		assertTrue(OrbPainter.monotonicMillis() >= a);
 		assertTrue("not the wall clock", Math.abs(a - System.currentTimeMillis()) > 1_000_000L);
+	}
+
+	/**
+	 * Review 2, item 5: RuneLite writes a setting and posts the change later (on the writer's thread). A frame between
+	 * the two sees "Move orbs as a group" off while the group overlay is still the one built: the pass must follow the
+	 * overlays it has, not the live setting (it cast the group to a single and handed the orbs back).
+	 */
+	@Test
+	public void aFrameBetweenTheGroupSettingAndItsEventKeepsTheBuiltGroup()
+	{
+		GameToScreen g = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "groupOrbs", true));
+		g.writesStick = true;
+		try
+		{
+			Frame f = null;
+			for (int i = 0; i < 4; i++)
+			{
+				f = g.frame();
+			}
+			assertTrue(f.drawn(Orb.HP));
+			Failsafe.resetLog();
+			g.written.put("groupOrbs", false); // written, the event not posted yet
+			for (int i = 0; i < 3; i++)
+			{
+				f = g.frame();
+			}
+			assertTrue("still drawn: " + Failsafe.recentWarnings(), f.drawn(Orb.HP));
+			assertTrue("no fault: " + Failsafe.recentWarnings(), Failsafe.recentWarnings().isEmpty());
+			g.configChanged("groupOrbs", "false"); // now the event: singles are built
+			for (int i = 0; i < 6; i++)
+			{
+				f = g.frame();
+			}
+			assertTrue(f.drawn(Orb.HP));
+		}
+		finally
+		{
+			g.shutDown();
+		}
 	}
 }

@@ -111,11 +111,6 @@ public final class Scenarios
 		m.put(Feature.SHOW_NUMBER_RUN, s("run 60 %", g -> g.energy(6000, true).frame()));
 		m.put(Feature.SHOW_NUMBER_SPEC, s("dagger, 40 %", g -> g.wear(ItemID.DRAGON_DAGGER, -1).spec(40).frame()));
 		m.put(Feature.SHOW_PERCENT, s("HP 42/99", g -> g.hp(42, 99).frame()));
-		m.put(Feature.SHOW_ICONS, s("HP 42/99, the game's heart icon is sprite 1234", g ->
-		{
-			gameIcon(g, net.runelite.api.gameval.InterfaceID.Orbs.ORB_HEALTH_HEART_ICON, 1234);
-			g.hp(42, 99).frame();
-		}));
 		m.put(Feature.NUMBER_LEVEL_COLOURS, s("HP 30/99", g -> g.hp(30, 99).frame()));
 		m.put(Feature.REDUCED_MOTION, s("HP 15/99 flash, 200 ms in", g ->
 		{

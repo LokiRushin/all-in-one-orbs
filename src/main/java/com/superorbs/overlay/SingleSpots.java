@@ -67,6 +67,31 @@ public final class SingleSpots
 		Map<Orb, Integer> radii, Map<Orb, Integer> pads, Map<Orb, Integer> below, int cw, int ch, OrbShape shape,
 		double gap, List<Rectangle> compass, List<Rectangle> controls)
 	{
+		Map<Orb, Footprint> feet = new EnumMap<>(Orb.class);
+		for (Orb o : order)
+		{
+			if (radii.containsKey(o))
+			{
+				feet.put(o, Footprint.orb(radii.get(o), pads.get(o)));
+			}
+		}
+		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls);
+	}
+
+	/** Each orb with its own footprint: a round or square orb, or a bar of its own length and thickness. */
+	public static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
+		Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
+		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls)
+	{
+		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls,
+			Collections.emptyList());
+	}
+
+	/** As above; bars also keep their painted reach and clear gap off {@code barsAvoid} (the visible minimap). */
+	public static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
+		Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
+		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid)
+	{
 		Map<Orb, Point> out = new EnumMap<>(Orb.class);
 		List<Rectangle> rings = new ArrayList<>();
 		List<Rectangle> clicks = new ArrayList<>();
@@ -79,10 +104,9 @@ public final class SingleSpots
 			}
 			List<Dimension> sizes = buttons.getOrDefault(o, Collections.emptyList());
 			int extra = below.getOrDefault(o, 0);
-			int radius = radii.get(o);
-			int pad = pads.get(o);
-			w = clamp(w, pad, extra, cw, ch);
-			Point at = free(w, sizes, radius, pad, extra, cw, ch, rings, clicks, shape, gap, compass, controls)
+			Footprint f = feet.get(o);
+			w = clamp(w, f, extra, cw, ch);
+			Point at = free(w, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, controls, barsAvoid)
 				? w : null;
 			if (at == null)
 			{
@@ -90,7 +114,7 @@ public final class SingleSpots
 				for (int i = 0; i < offs.length && at == null; i += 2)
 				{
 					Point c = new Point(w.x + offs[i], w.y + offs[i + 1]);
-					if (free(c, sizes, radius, pad, extra, cw, ch, rings, clicks, shape, gap, compass, controls))
+					if (free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, controls, barsAvoid))
 					{
 						at = c;
 					}
@@ -101,7 +125,7 @@ public final class SingleSpots
 				at = w; // nowhere free nearby: it keeps its spot, the check after placing gives the game's orb back
 			}
 			out.put(o, at);
-			Rectangle ring = ring(at, radius);
+			Rectangle ring = f.face(at);
 			rings.add(ring);
 			clicks.addAll(NativeOrbs.clickBoxesAt(ring, sizes));
 		}
@@ -110,8 +134,15 @@ public final class SingleSpots
 
 	static Point clamp(Point centre, int pad, int below, int width, int height)
 	{
-		return new Point(width <= 0 ? centre.x : pad + com.superorbs.layout.CanvasPlacement.clamp(centre.x - pad, width, 2 * pad),
-			height <= 0 ? centre.y : pad + com.superorbs.layout.CanvasPlacement.clamp(centre.y - pad, height, 2 * pad + below));
+		return clamp(centre, Footprint.orb(0, pad), below, width, height);
+	}
+
+	static Point clamp(Point centre, Footprint f, int below, int width, int height)
+	{
+		return new Point(width <= 0 ? centre.x
+				: f.centreX + com.superorbs.layout.CanvasPlacement.clamp(centre.x - f.centreX, width, f.boxWidth),
+			height <= 0 ? centre.y
+				: f.centreY + com.superorbs.layout.CanvasPlacement.clamp(centre.y - f.centreY, height, f.boxHeight + below));
 	}
 
 	static Rectangle ring(Point c, int radius)
@@ -123,26 +154,80 @@ public final class SingleSpots
 	 * Free: the overlay box (label strip included) inside the canvas, the discs apart, and the click boxes clear (the
 	 * check after placing).
 	 */
-	private static boolean free(Point c, List<Dimension> sizes, int radius, int pad, int below, int cw, int ch,
+	private static boolean free(Point c, List<Dimension> sizes, Footprint f, int below, int cw, int ch,
 		List<Rectangle> rings, List<Rectangle> clicks, OrbShape shape,
-		double gap, List<Rectangle> compass, List<Rectangle> controls)
+		double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid)
 	{
-		if (cw > 0 && ch > 0 && (c.x - pad < 0 || c.y - pad < 0 || c.x + pad > cw || c.y + pad + below > ch))
+		int left = c.x - f.centreX;
+		int top = c.y - f.centreY;
+		if (cw > 0 && ch > 0 && (left < 0 || top < 0 || left + f.boxWidth > cw || top + f.boxHeight + below > ch))
 		{
 			return false;
+		}
+		Rectangle ring = f.face(c);
+		int radius = f.faceWidth / 2;
+		boolean bar = f.clear > 0;
+		if (bar)
+		{
+			// a bar's whole painted reach (rail, rim, hover halo) plus its clear gap stays off the game's parts
+			Rectangle reach = new Rectangle(ring);
+			reach.grow(OrbPainter.outerMargin(ring) + f.clear, OrbPainter.outerMargin(ring) + f.clear);
+			for (Rectangle part : compass)
+			{
+				if (reach.intersects(part))
+				{
+					return false;
+				}
+			}
+			for (Rectangle part : controls)
+			{
+				if (reach.intersects(part))
+				{
+					return false;
+				}
+			}
+			for (Rectangle part : clicks)
+			{
+				if (reach.intersects(part))
+				{
+					return false;
+				}
+			}
+			for (Rectangle part : barsAvoid)
+			{
+				if (reach.intersects(part))
+				{
+					return false;
+				}
+			}
 		}
 		for (int i = 0; i < rings.size(); i++)
 		{
 			Rectangle other = rings.get(i);
-			double dx = c.x - other.getCenterX();
-			double dy = c.y - other.getCenterY();
-			int otherRadius = other.width / 2;
-			if (shape.overlaps(dx, dy, radius, radius, shape, otherRadius, otherRadius, gap))
+			if (bar || other.width != other.height)
+			{
+				// bars: the two painted margins and a clear gap (at least 2 pixels, or "Gap") apart
+				if (tooClose(ring, other, OrbPainter.outerMargin(ring) + OrbPainter.outerMargin(other)
+					+ Math.max(gap, bar ? f.clear : 2)))
+				{
+					return false;
+				}
+			}
+			else if (f.round() && other.width == other.height)
+			{
+				double dx = c.x - other.getCenterX();
+				double dy = c.y - other.getCenterY();
+				int otherRadius = other.width / 2;
+				if (shape.overlaps(dx, dy, radius, radius, shape, otherRadius, otherRadius, gap))
+				{
+					return false;
+				}
+			}
+			else if (tooClose(ring, other, gap))
 			{
 				return false;
 			}
 		}
-		Rectangle ring = ring(c, radius);
 		List<Rectangle> buttons = NativeOrbs.clickBoxesAt(ring, sizes);
 		for (Rectangle control : compass)
 		{
@@ -159,6 +244,19 @@ public final class SingleSpots
 			}
 		}
 		return clearOf(shape, ring, buttons, controls) && NativeOrbs.fitsBeside(shape, ring, buttons, rings, clicks);
+	}
+
+	/** Two upright rectangles (bars) closer than the gap, edge to edge (touching is allowed at gap 0); a bar's pair is
+	 * asked with its margins and clear gap included. */
+	static boolean tooClose(Rectangle a, Rectangle b, double gap)
+	{
+		double x = Math.max(0, Math.max(a.x - (double) (b.x + b.width), b.x - (double) (a.x + a.width)));
+		double y = Math.max(0, Math.max(a.y - (double) (b.y + b.height), b.y - (double) (a.y + a.height)));
+		if (gap <= 0)
+		{
+			return a.intersects(b);
+		}
+		return x * x + y * y < gap * gap;
 	}
 
 	/**

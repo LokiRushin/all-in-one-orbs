@@ -162,6 +162,21 @@ public class DetachedMinimap
 		this.modernSpot = modern;
 	}
 
+	/**
+	 * RuneLite's own movable minimap has a saved spot: it then places the same container every frame, so the detached
+	 * block stands down (review 2: RuneLite's overlays are no longer taken out) until that spot is reset.
+	 */
+	public boolean runeLiteSpotSaved()
+	{
+		// review 3: only the spot of the layout shown now places this container (as apply() picks it)
+		Widget c = container();
+		if (c == null)
+		{
+			return false;
+		}
+		return (c == client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER) ? modernSpot : classicSpot) != null;
+	}
+
 	/** A location RuneLite saved for one of its overlays (config group runelite: _preferredLocation, _origin*). */
 	public static final class SavedSpot
 	{

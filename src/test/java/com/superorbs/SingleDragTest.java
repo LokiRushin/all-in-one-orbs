@@ -56,12 +56,23 @@ public class SingleDragTest
 					for (Point corner : new Point[] {new Point(0, 0), new Point(WIDTH - 1, 0),
 						new Point(0, HEIGHT - 1), new Point(WIDTH - 1, HEIGHT - 1)})
 					{
-						Point expected = new Point(corner.x == 0 ? PAD : WIDTH - PAD, corner.y == 0 ? PAD : HEIGHT - PAD);
+						// an orb's box is 2 PAD square; a bar's box is its own (the drop keeps the box on the canvas)
+						com.superorbs.overlay.Footprint f = look == OrbLook.BARS
+							? BarsGameToScreenTest.single(game, Orb.RUN).footprintNow() : com.superorbs.overlay.Footprint.orb(1);
+						Point expected = new Point(corner.x == 0 ? f.centreX : WIDTH - (f.boxWidth - f.centreX),
+							corner.y == 0 ? f.centreY : HEIGHT - (f.boxHeight - f.centreY));
 						press(drag, centre(frame, Orb.RUN));
 						assertTrue(drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, corner)).isConsumed());
 						assertEquals(expected, centre(game.frame(), Orb.RUN));
 						assertTrue(drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, corner)).isConsumed());
 						frame = game.frame();
+						if (look == OrbLook.BARS)
+						{
+							// a 100-pixel bar dropped in a corner the other bars use moves to the nearest clear spot
+							expected = centre(frame, Orb.RUN);
+							Rectangle face = frame.canvas.get(Orb.RUN);
+							assertTrue(face + " on the canvas", new Rectangle(0, 0, WIDTH, HEIGHT).contains(face));
+						}
 						assertEquals(expected, centre(frame, Orb.RUN));
 						assertEquals(expected, game.buttonCentre(Orb.RUN));
 						assertFalse(frame.gameOrbVisible(Orb.RUN));
@@ -104,7 +115,19 @@ public class SingleDragTest
 					GameToScreen.Frame frame = game.frame();
 					assertEquals(target, centre(frame, Orb.HP));
 					Point settled = centre(frame, Orb.SPEC);
-					assertEquals(2 * RADIUS + gap, target.distance(settled), 0);
+					if (look == OrbLook.BARS)
+					{
+						// bars keep their painted margins apart plus the gap
+						Rectangle a = frame.canvas.get(Orb.HP);
+						Rectangle b = frame.canvas.get(Orb.SPEC);
+						int apart = com.superorbs.overlay.OrbTooltips.gap(a, b);
+						assertTrue(look + " gap " + gap + ": " + a + " " + b, apart >= gap
+							&& apart <= OrbPainter.outerMargin(a) + OrbPainter.outerMargin(b) + gap + 2);
+					}
+					else
+					{
+						assertEquals(2 * RADIUS + gap, target.distance(settled), 0);
+					}
 					assertEquals(settled, game.buttonCentre(Orb.SPEC));
 					assertFalse(frame.gameOrbVisible(Orb.SPEC));
 				}
@@ -121,6 +144,10 @@ public class SingleDragTest
 	{
 		for (OrbLook look : OrbLook.values())
 		{
+			if (look == OrbLook.BARS)
+			{
+				continue; // ring geometry; the bars have their own: BarsGameToScreenTest
+			}
 			GameToScreen game = game(look, 0);
 			try
 			{
@@ -182,6 +209,10 @@ public class SingleDragTest
 	{
 		for (OrbLook look : OrbLook.values())
 		{
+			if (look == OrbLook.BARS)
+			{
+				continue; // ring geometry; the bars have their own: BarsGameToScreenTest
+			}
 			GameToScreen game = game(look, 0);
 			try
 			{

@@ -1,14 +1,13 @@
 package com.superorbs.overlay;
 
+import com.superorbs.render.GameSprites;
 import com.superorbs.SuperOrbsConfig;
 import com.superorbs.data.Vitals;
 import com.superorbs.model.HpCondition;
 import com.superorbs.model.Orb;
 import com.superorbs.render.ClassicOrbArt;
 import java.awt.image.BufferedImage;
-import java.util.function.Supplier;
 import net.runelite.api.SpriteID;
-import net.runelite.client.game.SpriteManager;
 
 /** The live icon and stock gauge sprites, with a circular frame made from the game frame's right edge. */
 public final class ClassicOrbSprites
@@ -17,16 +16,16 @@ public final class ClassicOrbSprites
 		SpriteID.MINIMAP_ORB_WALK_ICON, SpriteID.MINIMAP_ORB_SPECIAL_ICON};
 	private final OrbIcons icons;
 	private final SuperOrbsConfig config;
-	private final Supplier<SpriteManager> sprites;
+	private final GameSprites sprites;
 	private static final int VARIANTS_PER_ORB = 8;
 	private final ClassicOrbArt[][] artByOrb = new ClassicOrbArt[Orb.values().length][VARIANTS_PER_ORB];
 	private final int[][] fillByOrb = new int[artByOrb.length][VARIANTS_PER_ORB];
 	private final int[][] iconByOrb = new int[artByOrb.length][VARIANTS_PER_ORB];
 	private final int[] nextVariant = new int[artByOrb.length];
 	private BufferedImage frame;
-	private BufferedImage empty;
+	private BufferedImage frameSource;
 
-	public ClassicOrbSprites(OrbIcons icons, Supplier<SpriteManager> sprites, SuperOrbsConfig config)
+	public ClassicOrbSprites(OrbIcons icons, GameSprites sprites, SuperOrbsConfig config)
 	{
 		this.icons = icons;
 		this.sprites = sprites;
@@ -42,36 +41,33 @@ public final class ClassicOrbSprites
 		{
 			iconId = DEFAULT_ICONS[index];
 		}
+		if (sprites == null)
+		{
+			return null;
+		}
+		// the art as the game shows it now (a resource pack may replace any of it): kept art is reused only while
+		// every source image is still the same one
+		BufferedImage nativeFrame = sprites.get(SpriteID.MINIMAP_ORB_FRAME);
+		if (nativeFrame != null && nativeFrame != frameSource)
+		{
+			frame = circularFrame(nativeFrame);
+			frameSource = nativeFrame;
+		}
+		BufferedImage empty = sprites.get(SpriteID.MINIMAP_ORB_EMPTY);
+		BufferedImage fill = sprites.get(fillId);
+		BufferedImage icon = sprites.get(iconId);
+		if (nativeFrame == null || frame == null || empty == null || fill == null || icon == null)
+		{
+			return null;
+		}
 		for (int slot = 0; slot < VARIANTS_PER_ORB; slot++)
 		{
 			ClassicOrbArt cached = artByOrb[index][slot];
-			if (cached != null && fillByOrb[index][slot] == fillId && iconByOrb[index][slot] == iconId)
+			if (cached != null && fillByOrb[index][slot] == fillId && iconByOrb[index][slot] == iconId
+				&& cached.madeFrom(frame, empty, fill, icon))
 			{
 				return cached;
 			}
-		}
-		SpriteManager manager = sprites.get();
-		if (manager == null)
-		{
-			return null;
-		}
-		if (frame == null)
-		{
-			BufferedImage nativeFrame = manager.getSprite(SpriteID.MINIMAP_ORB_FRAME, 0);
-			if (nativeFrame != null)
-			{
-				frame = circularFrame(nativeFrame);
-			}
-		}
-		if (empty == null)
-		{
-			empty = manager.getSprite(SpriteID.MINIMAP_ORB_EMPTY, 0);
-		}
-		BufferedImage fill = manager.getSprite(fillId, 0);
-		BufferedImage icon = manager.getSprite(iconId, 0);
-		if (frame == null || empty == null || fill == null || icon == null)
-		{
-			return null;
 		}
 		ClassicOrbArt art = new ClassicOrbArt(frame, empty, fill, icon);
 		int slot = nextVariant[index];

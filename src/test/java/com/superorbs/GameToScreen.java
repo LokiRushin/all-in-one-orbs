@@ -165,15 +165,17 @@ public final class GameToScreen
 	private static net.runelite.client.game.SpriteManager spriteManager()
 	{
 		net.runelite.client.game.SpriteManager sm = mock(net.runelite.client.game.SpriteManager.class);
-		when(sm.getSprite(anyInt(), anyInt())).thenAnswer(i ->
+		// like RuneLite's SpriteManager: a loaded sprite is kept, so each id answers the same image
+		Map<Integer, BufferedImage> loaded = new HashMap<>();
+		when(sm.getSprite(anyInt(), anyInt())).thenAnswer(i -> loaded.computeIfAbsent(i.<Integer>getArgument(0), id ->
 		{
 			BufferedImage img = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
 			java.awt.Graphics2D g = img.createGraphics();
-			g.setColor(new java.awt.Color(0xFF000000 | i.<Integer>getArgument(0), true));
+			g.setColor(new java.awt.Color(0xFF000000 | id, true));
 			g.fillRect(0, 0, 20, 20);
 			g.dispose();
 			return img;
-		});
+		}));
 		return sm;
 	}
 
@@ -290,7 +292,17 @@ public final class GameToScreen
 				reads.add(m.getName());
 				if (writesStick && written.containsKey(m.getName()))
 				{
-					return written.get(m.getName());
+					Object v = written.get(m.getName());
+					// the plugin writes text (as RuneLite stores it); the config answers in the setting's own type
+					if (v instanceof String && m.getReturnType() == int.class)
+					{
+						return Integer.parseInt((String) v);
+					}
+					if (v instanceof String && m.getReturnType().isEnum())
+					{
+						return Enum.valueOf(m.getReturnType().asSubclass(Enum.class), (String) v);
+					}
+					return v;
 				}
 				try
 				{
@@ -696,11 +708,32 @@ public final class GameToScreen
 	/** The player left-clicks a widget button (the game's click event; the plugin may only read it). */
 	public net.runelite.api.events.MenuOptionClicked click(int widgetId, net.runelite.api.MenuAction action)
 	{
+		return click(widgetId, action, false);
+	}
+
+	/** A click another plugin consumed before ours saw it (it never reaches the game). */
+	public net.runelite.api.events.MenuOptionClicked clickConsumed(int widgetId, net.runelite.api.MenuAction action)
+	{
+		return click(widgetId, action, true);
+	}
+
+	private net.runelite.api.events.MenuOptionClicked click(int widgetId, net.runelite.api.MenuAction action, boolean consumed)
+	{
 		net.runelite.api.MenuEntry me = mock(net.runelite.api.MenuEntry.class);
 		when(me.getParam1()).thenReturn(widgetId);
 		when(me.getType()).thenReturn(action);
-		when(me.getOption()).thenReturn("Activate");
+		// the game labels a prayer toggle by what it does: Deactivate while the prayer is on
+		boolean on = false;
+		for (net.runelite.api.Prayer p : net.runelite.api.Prayer.values())
+		{
+			on |= client.isPrayerActive(p);
+		}
+		when(me.getOption()).thenReturn(on ? "Deactivate" : "Activate");
 		net.runelite.api.events.MenuOptionClicked e = new net.runelite.api.events.MenuOptionClicked(me);
+		if (consumed)
+		{
+			e.consume(); // another plugin, earlier in the event's order
+		}
 		plugin.onMenuOptionClicked(e);
 		return e;
 	}
@@ -785,6 +818,9 @@ public final class GameToScreen
 		public final List<String> tooltips = new ArrayList<>();
 		/** Where the box was drawn (canvas), or null. */
 		public Rectangle tooltipBox;
+		/** The quick prayer preview's icons ("[icon id]..."), "" when none; where it was drawn, or null. */
+		public String preview = "";
+		public Rectangle previewBox;
 		/** The orbs whose ring really painted (the ledger stamp) in this frame or the one before. */
 		public final java.util.Set<Orb> painted = java.util.EnumSet.noneOf(Orb.class);
 
@@ -1046,6 +1082,16 @@ public final class GameToScreen
 		Frame f = new Frame(img, rects, vis, w.toString(), now);
 		f.tooltips.addAll(tips);
 		f.tooltipBox = tipBox;
+		if (tipOverlay != null)
+		{
+			StringBuilder pv = new StringBuilder();
+			for (int id : tipOverlay.shownPreview())
+			{
+				pv.append("[icon ").append(id).append(']');
+			}
+			f.preview = pv.toString();
+			f.previewBox = tipOverlay.shownPreviewBox();
+		}
 		long frameNow = ((Number) get("frameNo")).longValue();
 		for (Overlay ov : overlays)
 		{

@@ -46,9 +46,26 @@ public final class FlickTrainer
 	private final IntSupplier zoneEndMs;
 	private final IntSupplier latencyMs;
 
-	/** Offsets (ms into the tick) of this tick's clicks, and the clicks a latency pushed into the next tick. */
-	private final List<Integer> current = new ArrayList<>();
-	private final List<Integer> next = new ArrayList<>();
+	/** One prayer click: ms into its tick, which prayer button, whether it was on, and the prayers on at the time. */
+	private static final class Click
+	{
+		final int offset;
+		final int target;
+		final boolean targetWasOn;
+		final long activeBefore;
+
+		Click(int offset, int target, boolean targetWasOn, long activeBefore)
+		{
+			this.offset = offset;
+			this.target = target;
+			this.targetWasOn = targetWasOn;
+			this.activeBefore = activeBefore;
+		}
+	}
+
+	/** This tick's clicks, and the clicks a latency pushed into the next tick. */
+	private final List<Click> current = new ArrayList<>();
+	private final List<Click> next = new ArrayList<>();
 	private volatile int combo;
 	/** this tick's clicks as tick fractions; replaced, never changed, so the painter can keep the reference */
 	private volatile double[] marks = NONE;
@@ -61,8 +78,18 @@ public final class FlickTrainer
 		this.latencyMs = latencyMs;
 	}
 
-	/** A prayer click (the quick-prayer orb or a prayer in the book) at this time; ignored before the first tick. */
+	/** A prayer click with nothing known about its target (tests of the timing alone). */
 	public synchronized void onClick(long nowMs)
+	{
+		onClick(nowMs, 0, true, 1L);
+	}
+
+	/**
+	 * A prayer click (the quick-prayer orb or a prayer in the book) at this time; ignored before the first tick.
+	 * {@code target} names the button, {@code targetWasOn} whether its prayer was on (the game's own label said
+	 * Deactivate), {@code activeBefore} the prayers on at the time, as bits.
+	 */
+	public synchronized void onClick(long nowMs, int target, boolean targetWasOn, long activeBefore)
 	{
 		long since = clock.sinceTick(nowMs);
 		if (since < 0)
@@ -76,28 +103,29 @@ public final class FlickTrainer
 			// the click reaches the game in the next tick: it counts there (One Tick Flick does the same)
 			if (offset < 2 * tick)
 			{
-				next.add((int) Math.round(offset - tick));
+				next.add(new Click((int) Math.round(offset - tick), target, targetWasOn, activeBefore));
 			}
 			return;
 		}
-		current.add((int) offset);
+		current.add(new Click((int) offset, target, targetWasOn, activeBefore));
 		publish();
 	}
 
 	/** A game tick: the tick that ended scores the combo, then the rolled-over clicks start the new one. */
 	public synchronized void onTick()
 	{
-		onTick(true);
+		onTick(1L);
 	}
 
 	/**
-	 * A game tick. {@code prayerOnNow}: a prayer is on in the game state this tick brought. A 1-tick flick is "off,
-	 * then on again before the tick is over" (OSRS Wiki, Prayer), so it always ends with the prayer on; two clicks that
-	 * leave it off (on, then off) protected nothing and break the combo.
+	 * A game tick. {@code activeNow}: the prayers on in the game state this tick brought, as bits. A 1-tick flick is
+	 * "off, then on again before the tick is over" (OSRS Wiki, Prayer): two toggles of the same prayer, which was on
+	 * when the first click landed and is on again now (the prayers are the same as then). Two clicks on different
+	 * prayers, on a prayer that was off, or a tick that ends with the prayers changed protected nothing (review 2).
 	 */
-	public synchronized void onTick(boolean prayerOnNow)
+	public synchronized void onTick(long activeNow)
 	{
-		if (prayerOnNow && current.size() == 2 && inZone(current.get(0)) && inZone(current.get(1)))
+		if (current.size() == 2 && isFlick(current.get(0), current.get(1), activeNow))
 		{
 			combo++;
 		}
@@ -129,9 +157,9 @@ public final class FlickTrainer
 	public synchronized List<Double> clickPhases()
 	{
 		List<Double> out = new ArrayList<>(current.size());
-		for (int ms : current)
+		for (Click c : current)
 		{
-			out.add(ms / tickMs());
+			out.add(c.offset / tickMs());
 		}
 		return Collections.unmodifiableList(out);
 	}
@@ -158,6 +186,12 @@ public final class FlickTrainer
 		return s > e ? Double.NaN : clampFrac(e);
 	}
 
+	private boolean isFlick(Click a, Click b, long activeNow)
+	{
+		return inZone(a.offset) && inZone(b.offset) && a.target == b.target && a.targetWasOn
+			&& activeNow != 0 && activeNow == a.activeBefore;
+	}
+
 	/** True when a click this many ms into the tick is inside the target zone (start and end included). */
 	public boolean inZone(int ms)
 	{
@@ -182,7 +216,7 @@ public final class FlickTrainer
 		double[] m = new double[current.size()];
 		for (int i = 0; i < m.length; i++)
 		{
-			m[i] = current.get(i) / tickMs();
+			m[i] = current.get(i).offset / tickMs();
 		}
 		marks = m;
 	}

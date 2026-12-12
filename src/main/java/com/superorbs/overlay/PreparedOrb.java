@@ -35,6 +35,10 @@ final class PreparedOrb
 		lastState = null;
 	}
 	private int pad;
+	/** A bar (the Bars look): its face size and where the face's top-left lies in the picture; null for an orb. */
+	private java.awt.Dimension barFace;
+	private java.awt.Point barInset;
+	private java.awt.Dimension lastBarFace;
 	private int x;
 	private int y;
 	private Rectangle label;
@@ -65,7 +69,7 @@ final class PreparedOrb
 
 	Rectangle labelBounds(Rectangle disc, long frame)
 	{
-		if (drawnFrame != frame || disc == null || label == null)
+		if (drawnFrame != frame || disc == null || label == null || barFace != null)
 		{
 			return null;
 		}
@@ -108,12 +112,14 @@ final class PreparedOrb
 			{
 				Failsafe.report(LOG, "the hover cue", failure);
 			}
-			Map<Orb, Rectangle> labelPlan = st.secondLine.isEmpty() ? null : plan;
+			java.awt.Dimension bar = st.shape == OrbShape.BAR && !orb.isMapControl() ? disc.getSize() : null;
+			Map<Orb, Rectangle> labelPlan = st.secondLine.isEmpty() || bar != null ? null : plan;
 			// Fable review O6: with reduced motion the rim does not breathe (its alpha is fixed), so the picture is still
 			boolean still = st.breathing == OrbState.Breathing.NONE || reducedMotion;
 			if (still && lastScale == scale && lastHover == hoverLevel && lastReducedMotion == reducedMotion
 				&& lastLabelStrip == labelStrip && st.sameVisuals(lastState)
-				&& java.util.Objects.equals(labelPlan, lastLabelPlan) && !Failsafe.forcing())
+				&& java.util.Objects.equals(labelPlan, lastLabelPlan) && java.util.Objects.equals(bar, lastBarFace)
+				&& !Failsafe.forcing())
 			{
 				readyFrame = frame;
 				return true;
@@ -124,6 +130,14 @@ final class PreparedOrb
 			pad = OrbPainter.pad(scale);
 			int width = 2 * pad;
 			int height = width + (labelStrip ? OrbPainter.labelStrip(scale) : 0);
+			barFace = bar;
+			if (bar != null)
+			{
+				java.awt.Dimension box = com.superorbs.render.BarGeometry.box(bar, scale);
+				barInset = com.superorbs.render.BarGeometry.inset(bar, scale);
+				width = box.width;
+				height = box.height;
+			}
 			if (image == null || image.getWidth() != width || image.getHeight() != height)
 			{
 				if (pixels != null)
@@ -141,11 +155,24 @@ final class PreparedOrb
 			y = disc.y + disc.height / 2 - pad;
 			this.plan = plan;
 			shape = st.shape;
-			// Fable review m2: a status orb's veil is painted under its number; a map control's (no number) after
-			OrbPainter.paintInto(pixels, st, pad, pad, scale, now, reducedMotion, labelRoom, hoverLevel == 3);
+			if (bar != null)
+			{
+				// the whole bar clicks (the game's button follows the pointer on it): no spot to mark, the halo says live
+				Rectangle face = new Rectangle(barInset.x, barInset.y, bar.width, bar.height);
+				com.superorbs.render.BarPainter.paint(pixels, st, face, scale, now, reducedMotion, hoverLevel == 3);
+			}
+			else
+			{
+				// Fable review m2: a status orb's veil is painted under its number; a map control's (no number) after
+				OrbPainter.paintInto(pixels, st, pad, pad, scale, now, reducedMotion, labelRoom, hoverLevel == 3);
+			}
 			try
 			{
-				if (hoverLevel == 3)
+				if (bar != null)
+				{
+					// drawn with the bar above
+				}
+				else if (hoverLevel == 3)
 				{
 					if (orb.isMapControl())
 					{
@@ -168,6 +195,7 @@ final class PreparedOrb
 			lastLabelStrip = labelStrip;
 			lastHover = hoverLevel;
 			lastLabelPlan = labelPlan;
+			lastBarFace = bar;
 			readyFrame = frame;
 			return true;
 		}
@@ -219,6 +247,24 @@ final class PreparedOrb
 		}
 		try
 		{
+			if (barFace != null)
+			{
+				Rectangle face = new Rectangle(target.x - originX, target.y - originY, target.width, target.height);
+				try
+				{
+					com.superorbs.render.BarPainter.paintHoverGlow(graphics, preparedState, face, lastScale, lastHover);
+				}
+				catch (RuntimeException | LinkageError failure)
+				{
+					Failsafe.report(LOG, "the hover cue", failure);
+				}
+				if (graphics.drawImage(image, face.x - barInset.x, face.y - barInset.y, null))
+				{
+					drawnFrame = frame;
+					return true;
+				}
+				return false;
+			}
 			int cx = target.x + target.width / 2 - originX;
 			int cy = target.y + target.height / 2 - originY;
 			try

@@ -15,6 +15,12 @@ public final class ClassicOrbArt
 	private Color lastTint;
 	private BufferedImage tintedFill, tintedEmpty;
 
+	/** Built from exactly these images (a resource pack swapping any of them needs new art). */
+	public boolean madeFrom(BufferedImage frame, BufferedImage empty, BufferedImage fill, BufferedImage icon)
+	{
+		return this.frame == frame && this.empty == empty && this.fill == fill && this.icon == icon;
+	}
+
 	public ClassicOrbArt(BufferedImage frame, BufferedImage empty, BufferedImage fill, BufferedImage icon)
 	{
 		this.frame = frame;

@@ -523,8 +523,15 @@ public class OwnerRound1Test
 
 	static GameToScreen icons(boolean on)
 	{
-		GameToScreen g = new GameToScreen(Cfg.preset(Preset.MINIMAL, "showIcons", on, "scalePercent", 100,
-			"numberLevelColours", false));
+		return icons(on ? com.superorbs.model.IconPlace.INSIDE : com.superorbs.model.IconPlace.OFF);
+	}
+
+	static GameToScreen icons(com.superorbs.model.IconPlace place, Object... more)
+	{
+		Object[] kv = new Object[6 + more.length];
+		System.arraycopy(new Object[] {"iconPlace", place, "scalePercent", 100, "numberLevelColours", false}, 0, kv, 0, 6);
+		System.arraycopy(more, 0, kv, 6, more.length);
+		GameToScreen g = new GameToScreen(Cfg.preset(Preset.MINIMAL, kv));
 		g.checkR1 = true;
 		return g;
 	}
@@ -563,9 +570,54 @@ public class OwnerRound1Test
 		Frame f = g.hp(42, 99).frame();
 		assertEquals(null, g.lastState(Orb.HP).icon);
 		assertEquals(0, countColour(f.img, f.rects.get(Orb.HP), 0x00A0B0));
-		assertFalse(new SuperOrbsConfig()
+		assertEquals(com.superorbs.model.IconPlace.OFF, new SuperOrbsConfig()
 		{
-		}.showIcons());
+		}.iconPlace());
+	}
+
+	/** Owner 2026-12-12: "Inside at the top" puts the game's icon in the upper part of the orb, the number below it. */
+	@Test
+	public void a3IconAtTheTopSitsAboveTheNumber()
+	{
+		for (com.superorbs.model.OrbLook look : new com.superorbs.model.OrbLook[] {com.superorbs.model.OrbLook.RINGS,
+			com.superorbs.model.OrbLook.SQUARE})
+		{
+			GameToScreen middle = icons(com.superorbs.model.IconPlace.INSIDE, "look", look);
+			GameToScreen top = icons(com.superorbs.model.IconPlace.INSIDE_TOP, "look", look);
+			int[] mid = iconRows(middle);
+			int[] up = iconRows(top);
+			assertTrue(look + " the icon is drawn: " + mid[2] + " " + up[2], mid[2] > 5 && up[2] > 5);
+			Rectangle disc = top.frames.get(top.frames.size() - 1).rects.get(Orb.HP);
+			int cy = disc.y + disc.height / 2;
+			assertTrue(look + " at the top: the icon's lowest row " + up[1] + " is above the middle " + cy, up[1] < cy);
+			assertTrue(look + " the middle icon crosses the middle", mid[0] < cy && mid[1] > cy);
+			assertTrue(top.lastState(Orb.HP).iconTop);
+			assertFalse(middle.lastState(Orb.HP).iconTop);
+		}
+	}
+
+	/** {first row, last row, count} of the icon's colour in the hitpoints orb. */
+	static int[] iconRows(GameToScreen g)
+	{
+		Scenarios.gameIcon(g, net.runelite.api.gameval.InterfaceID.Orbs.ORB_HEALTH_HEART_ICON, 0x00A0B0);
+		Frame f = g.hp(42, 99).frame();
+		Rectangle disc = f.rects.get(Orb.HP);
+		int first = Integer.MAX_VALUE;
+		int last = -1;
+		int n = 0;
+		for (int y = disc.y; y < disc.y + disc.height; y++)
+		{
+			for (int x = disc.x; x < disc.x + disc.width; x++)
+			{
+				if ((f.img.getRGB(x, y) & 0xFFFFFF) == 0x00A0B0 && (f.img.getRGB(x, y) >>> 24) == 255)
+				{
+					first = Math.min(first, y);
+					last = Math.max(last, y);
+					n++;
+				}
+			}
+		}
+		return new int[] {first, last, n};
 	}
 
 	/** A3: the minimised-minimap layout's icon is used when the normal one is not loaded; failures mean no icon. */
@@ -577,7 +629,7 @@ public class OwnerRound1Test
 		org.mockito.Mockito.when(w.getSpriteId()).thenReturn(77);
 		org.mockito.Mockito.when(w.getOpacity()).thenReturn(255);
 		org.mockito.Mockito.when(c.getWidget(net.runelite.api.gameval.InterfaceID.OrbsNomap.PRAYER_ICON)).thenReturn(w);
-		com.superorbs.overlay.OrbIcons icons = new com.superorbs.overlay.OrbIcons(c, () -> null);
+		com.superorbs.overlay.OrbIcons icons = new com.superorbs.overlay.OrbIcons(c, new com.superorbs.render.GameSprites(c, () -> null));
 		assertEquals(77, icons.spriteNow(Orb.PRAYER));
 		assertEquals(-1, icons.spriteNow(Orb.RUN));
 		assertEquals("no sprite manager: no icon", null, icons.icon(Orb.PRAYER, 100));

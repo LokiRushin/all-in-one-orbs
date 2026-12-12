@@ -453,38 +453,23 @@ public class DetachedMinimapWiringTest
 		assertDetached();
 	}
 
+	/** Review 2 (Plugin Hub: no changes to RuneLite's own overlays): detached or not, they stay registered. */
 	@Test
-	public void runeLitesOwnMinimapOverlaysAreTakenOutWhileDetachedAndPutBack()
+	public void runeLitesOwnMinimapOverlaysAreNeverTakenOut()
 	{
 		p.updateNativeWidgets();
-		assertFalse(managed.contains(coreModern));
-		assertFalse(managed.contains(coreClassic));
-		assertEquals(1, managed.stream().filter(o -> "SOMETHING_ELSE".equals(o.getName())).count());
-		p.updateNativeWidgets();
-		verify(om, times(1)).removeIf(any());
-		// fixed mode: back
+		assertTrue(managed.contains(coreModern));
+		assertTrue(managed.contains(coreClassic));
+		verify(om, never()).removeIf(any());
 		when(client.isResized()).thenReturn(false);
 		p.updateNativeWidgets();
-		assertTrue(managed.contains(coreModern));
-		assertTrue(managed.contains(coreClassic));
 		when(client.isResized()).thenReturn(true);
-		p.updateNativeWidgets();
-		assertFalse(managed.contains(coreModern));
-		// plugin stops: back
-		p.shutDown();
-		assertTrue(managed.contains(coreModern));
-		assertTrue(managed.contains(coreClassic));
-	}
-
-	@Test
-	public void runeLitesOwnMinimapOverlaysComeBackWhenTheOptionIsTurnedOff()
-	{
-		p.updateNativeWidgets();
-		assertFalse(managed.contains(coreModern));
 		detached = false;
 		p.onConfigChanged(change("detachedMinimap"));
 		p.updateNativeWidgets();
+		p.shutDown();
 		assertTrue(managed.contains(coreModern));
 		assertTrue(managed.contains(coreClassic));
+		verify(om, never()).removeIf(any());
 	}
 }

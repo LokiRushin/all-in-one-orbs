@@ -21,7 +21,9 @@ public enum OrbColours
 	COMPASS("customCompassRingColour", SuperOrbsConfig::customCompassRingColour, "ringColourCompass", SuperOrbsConfig::ringColourCompass,
 		"customCompassInnerColour", SuperOrbsConfig::customCompassInnerColour, "innerColourCompass", SuperOrbsConfig::innerColourCompass),
 	WORLD_MAP("customWorldMapRingColour", SuperOrbsConfig::customWorldMapRingColour, "ringColourWorldMap", SuperOrbsConfig::ringColourWorldMap,
-		"customWorldMapInnerColour", SuperOrbsConfig::customWorldMapInnerColour, "innerColourWorldMap", SuperOrbsConfig::innerColourWorldMap);
+		"customWorldMapInnerColour", SuperOrbsConfig::customWorldMapInnerColour, "innerColourWorldMap", SuperOrbsConfig::innerColourWorldMap),
+	XP_ORB("customXpOrbRingColour", SuperOrbsConfig::customXpOrbRingColour, "ringColourXpOrb", SuperOrbsConfig::ringColourXpOrb,
+		"customXpOrbInnerColour", SuperOrbsConfig::customXpOrbInnerColour, "innerColourXpOrb", SuperOrbsConfig::innerColourXpOrb);
 
 	public final String ringToggleKey, ringColourKey, innerToggleKey, innerColourKey;
 	public final Predicate<SuperOrbsConfig> ringEnabled, innerEnabled;

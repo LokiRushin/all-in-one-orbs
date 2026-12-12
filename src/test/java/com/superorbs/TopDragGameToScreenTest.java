@@ -37,6 +37,10 @@ public class TopDragGameToScreenTest
 	{
 		for (OrbLook look : OrbLook.values())
 		{
+			if (look == OrbLook.BARS)
+			{
+				continue; // ring geometry; the bars have their own: BarsGameToScreenTest
+			}
 			for (int displayScale : new int[] {1, 2})
 			{
 				for (boolean fixed : new boolean[] {false, true})

@@ -74,7 +74,7 @@ public class TooltipsGameToScreenTest
 	@Test
 	public void prayerBoxWithQuickPrayerIconsFromTheGameSprites()
 	{
-		GameToScreen g = pvm();
+		GameToScreen g = pvm("quickPrayerPreviewPlace", com.superorbs.model.QuickPreviewPlace.IN_HOVER_BOX);
 		g.varbit(VarbitID.QUICKPRAYER_SELECTED, (1 << 14) | (1 << 26)).varbit(VarbitID.PRAYER_ZEAL_UNLOCKED, 1);
 		Scenarios.praying(g);
 		Frame f = g.hoverOn(Orb.PRAYER).frame();
@@ -87,7 +87,8 @@ public class TooltipsGameToScreenTest
 		g.varbit(VarbitID.PRAYERBOOK, 1);
 		assertEquals(1, g.hoverOn(Orb.PRAYER).frame().tooltips.size());
 		// icons off: only the words
-		GameToScreen off = pvm("quickPrayerPreview", false);
+		GameToScreen off = pvm("quickPrayerPreview", false, "quickPrayerPreviewPlace",
+			com.superorbs.model.QuickPreviewPlace.IN_HOVER_BOX);
 		off.varbit(VarbitID.QUICKPRAYER_SELECTED, 1 << 14);
 		Scenarios.praying(off);
 		assertEquals(1, off.hoverOn(Orb.PRAYER).frame().tooltips.size());
@@ -344,6 +345,7 @@ public class TooltipsGameToScreenTest
 						set(g, "runTooltip", true);
 						g.energy(4700, false).frame();
 						g.frame();
+						g.frame(); // a look of another size: RuneLite places the group by its last size, one frame late
 						assertEquals(when, hidden, map.w.isHidden());
 						Frame f = g.hoverOn(Orb.RUN).frame();
 						assertEquals(when, 1, f.tooltips.size());
@@ -679,7 +681,7 @@ public class TooltipsGameToScreenTest
 	@Test
 	public void aSpriteThatLoadsLateGrowsTheBoxAndItStaysOffEveryOrb()
 	{
-		GameToScreen g = pvm();
+		GameToScreen g = pvm("quickPrayerPreviewPlace", com.superorbs.model.QuickPreviewPlace.IN_HOVER_BOX);
 		g.varbit(VarbitID.QUICKPRAYER_SELECTED, (1 << 14) | (1 << 26));
 		Scenarios.praying(g);
 		java.util.concurrent.atomic.AtomicBoolean loaded = new java.util.concurrent.atomic.AtomicBoolean();

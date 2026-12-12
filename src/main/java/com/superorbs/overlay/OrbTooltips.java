@@ -92,6 +92,12 @@ public final class OrbTooltips extends Overlay
 	private volatile String shownText;
 	private volatile int[] shownIcons = new int[0];
 	private volatile Rectangle shownBox;
+	/** The quick prayer preview the last frame showed (its sprite ids; where, or null when handed to RuneLite). */
+	private volatile int[] shownPreview = new int[0];
+	private volatile Rectangle shownPreviewBox;
+	private volatile BooleanSupplier runeLiteUnderCursor = () -> true;
+	private volatile Supplier<java.awt.Color> previewBackground = () -> ComponentConstants.STANDARD_BACKGROUND_COLOR;
+	private volatile java.util.function.Predicate<PanelComponent> withOtherTooltips = p -> false;
 
 	/** Watches presses only (never consumes one): a click on a ring hides its box until the mouse leaves it. */
 	private final MouseAdapter presses = new MouseAdapter()
@@ -152,12 +158,36 @@ public final class OrbTooltips extends Overlay
 		return shownBox;
 	}
 
+	public int[] shownPreview()
+	{
+		return shownPreview;
+	}
+
+	public Rectangle shownPreviewBox()
+	{
+		return shownPreviewBox;
+	}
+
+	/**
+	 * RuneLite's side of the quick prayer preview: whether its tooltips go under the mouse, its overlay colour, and
+	 * a way to add a box to its tooltips (false when there is none; the preview is then drawn as Opposite).
+	 */
+	public void usePreview(BooleanSupplier underCursor, Supplier<java.awt.Color> background,
+		java.util.function.Predicate<PanelComponent> withOthers)
+	{
+		runeLiteUnderCursor = underCursor;
+		previewBackground = background;
+		withOtherTooltips = withOthers;
+	}
+
 	@Override
 	public Dimension render(Graphics2D g)
 	{
 		shownText = null;
 		shownIcons = new int[0];
 		shownBox = null;
+		shownPreview = new int[0];
+		shownPreviewBox = null;
 		try
 		{
 			step.run(); // the plugin's fail switch for this box
@@ -199,6 +229,20 @@ public final class OrbTooltips extends Overlay
 			return;
 		}
 		clicked |= press != null && shape.get().containsPixel(ring, press.x, press.y, ring.width / 2.0);
+		if (orb == Orb.PRAYER && config.quickPrayerPreview()
+			&& config.quickPrayerPreviewPlace() != com.superorbs.model.QuickPreviewPlace.IN_HOVER_BOX)
+		{
+			try
+			{
+				drawPreview(g);
+			}
+			catch (RuntimeException | LinkageError e)
+			{
+				Failsafe.reportAlone(log, "the quick prayer preview", e);
+				shownPreview = new int[0];
+				shownPreviewBox = null;
+			}
+		}
 		if (client.isMenuOpen() || danger.getAsBoolean())
 		{
 			dwellStart = clock.getAsLong(); // second review m12: the box waits its dwell again once this lifts
@@ -230,16 +274,20 @@ public final class OrbTooltips extends Overlay
 					{
 						text = "Prayer points: " + v.prayer + "/" + v.prayerMax + BR + text;
 					}
-					if (config.prayerTooltip() && config.quickPrayerPreview())
+				}
+				if (config.quickPrayerPreview()
+					&& config.quickPrayerPreviewPlace() == com.superorbs.model.QuickPreviewPlace.IN_HOVER_BOX)
+				{
+					// the quick prayer preview joins this box (one box, never a second one beside it)
+					String words = text == null ? "Quick prayers" : text;
+					if (QuickPrayerIcons.ruinous(client))
 					{
-						if (QuickPrayerIcons.ruinous(client))
-						{
-							text += BR + "Quick-prayer icons are unavailable for Ruinous Powers";
-						}
-						else
-						{
-							quick = QuickPrayerIcons.chosen(client);
-						}
+						text = words + BR + "Quick-prayer icons are unavailable for Ruinous Powers";
+					}
+					else
+					{
+						quick = QuickPrayerIcons.chosen(client);
+						text = quick.length == 0 && text == null ? words + BR + "None chosen" : words;
 					}
 				}
 				break;
@@ -306,6 +354,48 @@ public final class OrbTooltips extends Overlay
 		shownBox = at;
 	}
 
+	/**
+	 * The quick prayer preview (Quick Prayer Preview by Enriath / Hydrox6): the chosen quick prayers at once, no wait,
+	 * placed opposite RuneLite's tooltips or added to them. Nothing on the Ruinous Powers book or with none chosen.
+	 */
+	private void drawPreview(Graphics2D g)
+	{
+		Vitals v = vitals.get();
+		if (v == null || !v.loggedIn || QuickPrayerIcons.ruinous(client))
+		{
+			return;
+		}
+		List<Integer> drawn = new ArrayList<>();
+		PanelComponent panel = QuickPrayerPreview.panel(QuickPrayerIcons.chosen(client), icons, previewBackground.get(), drawn);
+		if (drawn.isEmpty())
+		{
+			return;
+		}
+		int[] ids = new int[drawn.size()];
+		for (int i = 0; i < ids.length; i++)
+		{
+			ids[i] = drawn.get(i);
+		}
+		if (config.quickPrayerPreviewPlace() == com.superorbs.model.QuickPreviewPlace.WITH_OTHERS
+			&& withOtherTooltips.test(panel))
+		{
+			shownPreview = ids;
+			return;
+		}
+		net.runelite.api.Point m = client.getMouseCanvasPosition();
+		if (m == null)
+		{
+			return;
+		}
+		Dimension size = measure(panel, g);
+		java.awt.Point at = QuickPrayerPreview.opposite(size, m.getX(), m.getY(), client.getCanvasWidth(),
+			client.getCanvasHeight(), runeLiteUnderCursor.getAsBoolean());
+		panel.setPreferredLocation(at);
+		panel.render(g);
+		shownPreview = ids;
+		shownPreviewBox = new Rectangle(at, size);
+	}
+
 	/** The box's size, laid out on a scratch picture with the same font (nothing reaches the screen). */
 	private static Dimension measure(PanelComponent panel, Graphics2D like)
 	{
@@ -350,7 +440,7 @@ public final class OrbTooltips extends Overlay
 	/** A drawn ring's disc square grown to its outermost painted band, plus a pixel. */
 	public static Rectangle ringReach(Rectangle disc)
 	{
-		int half = disc.width / 2;
+		int half = Math.min(disc.width, disc.height) / 2; // a bar's bands follow its thickness
 		// the outermost band, or the number's own box where it reaches further (small sizes)
 		int reach = Math.max(OrbPainter.outerReach(half), OrbPainter.pad(half / 16.0));
 		int grow = Math.max(0, reach - half) + 1;

@@ -59,7 +59,7 @@ public class SteadyFlickHighlightTest
 						OrbState unsteady = state(game);
 						assertTrue(unsteady.dimmed);
 						assertTrue("only the on/off appearance changes",
-							unsteady.toBuilder().dimmed(false).classicArt(off.classicArt).build().sameVisuals(off));
+							unsteady.toBuilder().dimmed(false).lit(off.lit).classicArt(off.classicArt).build().sameVisuals(off));
 						game.written.remove("steadyFlickHighlight");
 					}
 					switchQuickPrayers(game, true);

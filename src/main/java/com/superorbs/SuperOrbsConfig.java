@@ -4,6 +4,7 @@ import com.superorbs.layout.Arrangement;
 import com.superorbs.model.PrayerTextMode;
 import com.superorbs.model.RunRingMode;
 import java.awt.Color;
+import net.runelite.client.config.Alpha;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
@@ -27,6 +28,9 @@ public interface SuperOrbsConfig extends Config
 
 	@ConfigSection(name = "Look", description = "Orb shape, outlines, icons, number colours, dimming, extra text and motion.", position = 20, closedByDefault = true)
 	String lookSection = "look";
+
+	@ConfigSection(name = "Compass", description = "Click a wedge of the compass to face that way, the wedge lines and shade, and all four letters.", position = 25, closedByDefault = true)
+	String compassSection = "compass";
 
 	@ConfigSection(name = "Hitpoints", description = "Features of the hitpoints orb: colours, status lines, warnings and hover box.", position = 30, closedByDefault = true)
 	String hitpointsSection = "hitpoints";
@@ -72,7 +76,7 @@ public interface SuperOrbsConfig extends Config
 	@ConfigItem(
 		keyName = "order",
 		name = "Order",
-		description = "Comma-separated order (default HP,PRAYER,RUN,SPEC) with COMPASS and WORLD_MAP.<br>Needs 'Move orbs as a group' in resizable mode.",
+		description = "Comma-separated order (default HP,PRAYER,RUN,SPEC) with COMPASS, WORLD_MAP and XP_ORB.<br>Needs 'Move orbs as a group' in resizable mode.",
 		position = 1,
 		section = layoutSection
 	)
@@ -85,7 +89,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "gap",
 		name = "Gap",
 		description = "Space between single or grouped orbs, 0 to 100 pixels at normal scale (default 8). Set 0 for touching single orbs.",
-		position = 8,
+		position = 9,
 		section = layoutSection
 	)
 	@Units(Units.PIXELS)
@@ -275,7 +279,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "orbEnabled_HP",
 		name = "Show hitpoints orb",
 		description = "Replaces the game's hitpoints orb (default on). Switch off to use the game's orb.",
-		position = 9,
+		position = 10,
 		section = layoutSection
 	)
 	default boolean orbEnabled_HP()
@@ -287,7 +291,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "orbEnabled_PRAYER",
 		name = "Show prayer orb",
 		description = "Replaces the game's prayer orb (default on). Switch off to use the game's orb.",
-		position = 10,
+		position = 11,
 		section = layoutSection
 	)
 	default boolean orbEnabled_PRAYER()
@@ -299,7 +303,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "orbEnabled_RUN",
 		name = "Show run orb",
 		description = "Replaces the game's run orb (default on). Switch off to use the game's orb.",
-		position = 11,
+		position = 12,
 		section = layoutSection
 	)
 	default boolean orbEnabled_RUN()
@@ -311,7 +315,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "orbEnabled_SPEC",
 		name = "Show special attack orb",
 		description = "Replaces the game's special attack orb (default on). Switch off to use the game's orb.",
-		position = 12,
+		position = 13,
 		section = layoutSection
 	)
 	default boolean orbEnabled_SPEC()
@@ -379,9 +383,19 @@ public interface SuperOrbsConfig extends Config
 		return 100;
 	}
 
+	@ConfigItem(keyName = "size_XP_ORB", name = "XP orb size",
+		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
+		position = 8, section = layoutSection)
+	@Units(Units.PERCENT)
+	@Range(min = 50, max = 200)
+	default int size_XP_ORB()
+	{
+		return 100;
+	}
+
 	@ConfigItem(keyName = "orbEnabled_COMPASS", name = "Show compass orb",
 		description = "Moves and styles the compass with the other orbs (default on). Switch off for the game's compass.",
-		position = 19, section = layoutSection)
+		position = 20, section = layoutSection)
 	default boolean orbEnabled_COMPASS()
 	{
 		return true;
@@ -389,8 +403,16 @@ public interface SuperOrbsConfig extends Config
 
 	@ConfigItem(keyName = "orbEnabled_WORLD_MAP", name = "Show world map orb",
 		description = "Moves and styles the world map button with the other orbs (default on). Switch off for the game's button.",
-		position = 20, section = layoutSection)
+		position = 21, section = layoutSection)
 	default boolean orbEnabled_WORLD_MAP()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "orbEnabled_XP_ORB", name = "Show XP orb",
+		description = "Moves and styles the XP drops button with the other orbs (default on). Switch off for the game's button.",
+		position = 22, section = layoutSection)
+	default boolean orbEnabled_XP_ORB()
 	{
 		return true;
 	}
@@ -399,7 +421,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "noClickThrough",
 		name = "Stop clicks passing through",
 		description = "Blocks clicks in the empty corners of Rings and Classic (default on). All looks always block missed clicks inside the orb.",
-		position = 13,
+		position = 14,
 		section = layoutSection
 	)
 	default boolean noClickThrough()
@@ -411,7 +433,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "minimapToggleKey",
 		name = "Minimap toggle key",
 		description = "Shows or hides the minimap (default unset). Use a function key or a shortcut with Ctrl or Alt so it works alongside chat.",
-		position = 15,
+		position = 16,
 		section = layoutSection
 	)
 	default Keybind minimapToggleKey()
@@ -423,7 +445,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "minimapToggleMenu",
 		name = "Right-click Toggle minimap",
 		description = "Adds Toggle minimap to the right-click menu on each replacement orb (default on).",
-		position = 14,
+		position = 15,
 		section = layoutSection
 	)
 	default boolean minimapToggleMenu()
@@ -433,7 +455,7 @@ public interface SuperOrbsConfig extends Config
 
 	@ConfigItem(keyName = "minimapToggleButton", name = "Minimap eye button",
 		description = "Adds a clickable eye beside the minimap if there is room (default off). Click it to show or hide the map.",
-		position = 18, section = layoutSection)
+		position = 19, section = layoutSection)
 	default boolean minimapToggleButton()
 	{
 		return false;
@@ -443,7 +465,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "hideWithSidePanel",
 		name = "Hide orbs with the side panel",
 		description = "Hides orbs with the side panel in resizable modern (default off). Orbs stay visible at low hitpoints or for 10 ticks after a hit.",
-		position = 16,
+		position = 17,
 		section = layoutSection
 	)
 	default boolean hideWithSidePanel()
@@ -455,7 +477,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "detachedMinimap",
 		name = "Detached minimap",
 		description = "Alt-drag the visible minimap and its buttons as one block in resizable mode (default off).",
-		position = 17,
+		position = 18,
 		section = layoutSection
 	)
 	default boolean detachedMinimap()
@@ -536,7 +558,7 @@ public interface SuperOrbsConfig extends Config
 	}
 
 	@ConfigItem(keyName = "look", name = "Look",
-		description = "Choose Rings (default), Classic with the game's orb artwork, Square or Rounded Square.",
+		description = "Choose Rings (default), Classic with the game's orb artwork, Square, Rounded Square or Bars.",
 		position = 12, section = lookSection)
 	default com.superorbs.model.OrbLook look()
 	{
@@ -560,23 +582,103 @@ public interface SuperOrbsConfig extends Config
 	}
 
 	@ConfigItem(keyName = "compassFace", name = "Compass face",
-		description = "Needle (default) or Letters ring for the compass orb in Square and Rounded Square.",
+		description = "Needle (default), Letters ring or Game image (the game's or a resource pack's compass) in Square and Rounded Square.",
 		position = 15, section = lookSection)
 	default com.superorbs.model.CompassFace compassFace()
 	{
 		return com.superorbs.model.CompassFace.NEEDLE;
 	}
 
+	@ConfigItem(keyName = "barLength_HP", name = "Hitpoints bar length",
+		description = "Length of the hitpoints bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.",
+		position = 16, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 30, max = 400)
+	default int barLength_HP()
+	{
+		return 100;
+	}
+
+	@ConfigItem(keyName = "barWidth_HP", name = "Hitpoints bar width",
+		description = "Thickness of the hitpoints bar in Bars, 6 to 80 pixels at normal scale (default 20).",
+		position = 17, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 6, max = 80)
+	default int barWidth_HP()
+	{
+		return 20;
+	}
+
+	@ConfigItem(keyName = "barLength_PRAYER", name = "Prayer bar length",
+		description = "Length of the prayer bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.",
+		position = 18, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 30, max = 400)
+	default int barLength_PRAYER()
+	{
+		return 100;
+	}
+
+	@ConfigItem(keyName = "barWidth_PRAYER", name = "Prayer bar width",
+		description = "Thickness of the prayer bar in Bars, 6 to 80 pixels at normal scale (default 20).",
+		position = 19, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 6, max = 80)
+	default int barWidth_PRAYER()
+	{
+		return 20;
+	}
+
+	@ConfigItem(keyName = "barLength_RUN", name = "Run bar length",
+		description = "Length of the run bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.",
+		position = 20, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 30, max = 400)
+	default int barLength_RUN()
+	{
+		return 100;
+	}
+
+	@ConfigItem(keyName = "barWidth_RUN", name = "Run bar width",
+		description = "Thickness of the run bar in Bars, 6 to 80 pixels at normal scale (default 16).",
+		position = 21, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 6, max = 80)
+	default int barWidth_RUN()
+	{
+		return 16;
+	}
+
+	@ConfigItem(keyName = "barLength_SPEC", name = "Special attack bar length",
+		description = "Length of the special attack bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.",
+		position = 22, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 30, max = 400)
+	default int barLength_SPEC()
+	{
+		return 100;
+	}
+
+	@ConfigItem(keyName = "barWidth_SPEC", name = "Special attack bar width",
+		description = "Thickness of the special attack bar in Bars, 6 to 80 pixels at normal scale (default 16).",
+		position = 23, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 6, max = 80)
+	default int barWidth_SPEC()
+	{
+		return 16;
+	}
+
 	@ConfigItem(
-		keyName = "showIcons",
+		keyName = "iconPlace", // was the tick box "showIcons" (moved once, see SuperOrbsPlugin.migrateShowIcons)
 		name = "Show orb icons",
-		description = "Draws the game's icons in Rings, Square and Rounded Square (default off). Classic always includes icons.",
+		description = "Draws the game's icons inside the orbs and bars, in the middle or at the top (default off). Classic always includes icons.",
 		position = 11,
 		section = lookSection
 	)
-	default boolean showIcons()
+	default com.superorbs.model.IconPlace iconPlace()
 	{
-		return false;
+		return com.superorbs.model.IconPlace.OFF;
 	}
 
 	@ConfigItem(
@@ -655,7 +757,7 @@ public interface SuperOrbsConfig extends Config
 		keyName = "resetColours",
 		name = "Reset colours",
 		description = "Switch on to use game colours on all orbs (default off). Your chosen colours are saved for next time.",
-		position = 25,
+		position = 29,
 		section = coloursSection
 	)
 	default boolean resetColours()
@@ -947,6 +1049,54 @@ public interface SuperOrbsConfig extends Config
 		section = coloursSection
 	)
 	default Color innerColourWorldMap()
+	{
+		return new Color(0x686256);
+	}
+
+	@ConfigItem(
+		keyName = "customXpOrbRingColour",
+		name = "Custom XP orb ring colour",
+		description = "Use your chosen colour for the XP orb frame (default off, game colour).",
+		position = 25,
+		section = coloursSection
+	)
+	default boolean customXpOrbRingColour()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "ringColourXpOrb",
+		name = "XP orb ring colour",
+		description = "Choose the colour of the XP orb frame (default #686256). Needs 'Custom XP orb ring colour' on.",
+		position = 26,
+		section = coloursSection
+	)
+	default Color ringColourXpOrb()
+	{
+		return new Color(0x686256);
+	}
+
+	@ConfigItem(
+		keyName = "customXpOrbInnerColour",
+		name = "Custom XP orb inner colour",
+		description = "Use your chosen colour for the XP orb background behind the game art (default off, game colour).",
+		position = 27,
+		section = coloursSection
+	)
+	default boolean customXpOrbInnerColour()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "innerColourXpOrb",
+		name = "XP orb inner colour",
+		description = "Choose the colour of the XP orb background behind the game art (default #686256). Needs 'Custom XP orb inner colour' on.",
+		position = 28,
+		section = coloursSection
+	)
+	default Color innerColourXpOrb()
 	{
 		return new Color(0x686256);
 	}
@@ -1253,14 +1403,26 @@ public interface SuperOrbsConfig extends Config
 
 	@ConfigItem(
 		keyName = "quickPrayerPreview",
-		name = "Quick prayers in the tooltip",
-		description = "Adds icons for your chosen standard quick prayers (default off).<br>Needs 'Prayer hover tooltip' on.",
+		name = "Quick prayer preview",
+		description = "Hover the prayer orb or bar to see your chosen standard quick prayers (default off).",
 		position = 12,
 		section = prayerSection
 	)
 	default boolean quickPrayerPreview()
 	{
 		return false;
+	}
+
+	@ConfigItem(
+		keyName = "quickPrayerPreviewPlace",
+		name = "Quick prayer preview position",
+		description = "Opposite (default) puts it on the other side of the mouse from RuneLite's tooltips. In the hover box joins the prayer box.",
+		position = 16,
+		section = prayerSection
+	)
+	default com.superorbs.model.QuickPreviewPlace quickPrayerPreviewPlace()
+	{
+		return com.superorbs.model.QuickPreviewPlace.OPPOSITE;
 	}
 
 	@ConfigItem(
@@ -1563,4 +1725,90 @@ public interface SuperOrbsConfig extends Config
 		return false;
 	}
 
+	// ---- Compass (after Compass Quadrants by Puzzle-Drops; same defaults) ----
+
+	@ConfigItem(keyName = "compassWedges", name = "Click a wedge to face it",
+		description = "Left-click a quarter of the compass ring to face that way; right-click keeps all four (default off).",
+		position = 0, section = compassSection)
+	default boolean compassWedges()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "compassWedgesFollow", name = "Wedges follow the compass",
+		description = "The quarters turn with the compass face (default on). Off keeps north at the top with a rim mark for true north.",
+		position = 1, section = compassSection)
+	default boolean compassWedgesFollow()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "compassWedgeGuides", name = "Wedge lines",
+		description = "When to draw the lines between the quarters: Always, On hover or Never (default).",
+		position = 2, section = compassSection)
+	default com.superorbs.model.WedgeGuides compassWedgeGuides()
+	{
+		return com.superorbs.model.WedgeGuides.NEVER;
+	}
+
+	@ConfigItem(keyName = "compassWedgeShade", name = "Shade the hovered wedge",
+		description = "Shades the quarter a left click would face (default on).",
+		position = 3, section = compassSection)
+	default boolean compassWedgeShade()
+	{
+		return true;
+	}
+
+	@Alpha
+	@ConfigItem(keyName = "compassWedgeLineColour", name = "Wedge line colour",
+		description = "Colour of the lines between the quarters (default white, partly see-through).",
+		position = 4, section = compassSection)
+	default Color compassWedgeLineColour()
+	{
+		return new Color(0xC8FFFFFF, true);
+	}
+
+	@Alpha
+	@ConfigItem(keyName = "compassWedgeShadeColour", name = "Wedge shade colour",
+		description = "Colour that shades the hovered quarter (default white, partly see-through).",
+		position = 5, section = compassSection)
+	default Color compassWedgeShadeColour()
+	{
+		return new Color(0xC8FFFFFF, true);
+	}
+
+	@ConfigItem(keyName = "compassAllLetters", name = "All four letters",
+		description = "Draws N, E, S and W on the compass instead of the lone N (default on).",
+		position = 6, section = compassSection)
+	default boolean compassAllLetters()
+	{
+		return true;
+	}
+
+	@Alpha
+	@ConfigItem(keyName = "compassNorthLetterColour", name = "North letter colour",
+		description = "Colour of the N (default #640000). The dark square faces keep their light letters until you change it.",
+		position = 7, section = compassSection)
+	default Color compassNorthLetterColour()
+	{
+		return new Color(0xFF640000, true);
+	}
+
+	@Alpha
+	@ConfigItem(keyName = "compassLetterColour", name = "Other letter colour",
+		description = "Colour of the E, S and W (default #000000). The dark square faces keep their light letters until you change it.",
+		position = 8, section = compassSection)
+	default Color compassLetterColour()
+	{
+		return new Color(0xFF000000, true);
+	}
+
+	@Alpha
+	@ConfigItem(keyName = "compassNorthMarkColour", name = "North mark colour",
+		description = "Colour of the rim mark for true north while the wedges stay still (default red).",
+		position = 9, section = compassSection)
+	default Color compassNorthMarkColour()
+	{
+		return new Color(0xFFFF0000, true);
+	}
 }

@@ -196,10 +196,12 @@ public final class StateBuilder implements OrbStateSource
 				com.superorbs.Failsafe.reportAlone(org.slf4j.LoggerFactory.getLogger(StateBuilder.class), "the classic orb sprites", e);
 			}
 		}
-		if (ic != null && config.showIcons())
+		com.superorbs.model.IconPlace iconPlace = ic == null ? null : config.iconPlace();
+		if (iconPlace != null && iconPlace != com.superorbs.model.IconPlace.OFF)
 		{
 			try
 			{
+				b.iconTop(iconPlace == com.superorbs.model.IconPlace.INSIDE_TOP);
 				b.icon(ic.apply(o, com.superorbs.OrbSizes.percent(config, o)));
 			}
 			catch (RuntimeException | LinkageError e)
@@ -354,7 +356,7 @@ public final class StateBuilder implements OrbStateSource
 		// the ring is the drain timer while a prayer is on, a full ring while none is (dimmed with the orb)
 		double ring = config.drainLine() ? (on ? clamp01(v.drainProgress) : 1.0) : f;
 		OrbState.Builder b = OrbState.builder().fraction(ring).level(f).ringColour(Palette.PRAYER)
-			.discColour(Palette.PRAYER).dimmed(config.dimWhenOff() && !lit).lane(lane);
+			.discColour(Palette.PRAYER).lit(lit).dimmed(config.dimWhenOff() && !lit).lane(lane);
 		if (lane == Lane.REGEN_POTION)
 		{
 			b.laneProgress(v.regenPotionProgress);

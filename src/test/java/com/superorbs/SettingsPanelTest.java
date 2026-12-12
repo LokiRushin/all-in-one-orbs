@@ -33,7 +33,7 @@ public class SettingsPanelTest
 	static final List<String> TOP = Arrays.asList("preset", "scalePercent", "arrangement", "numberLevelColours");
 
 	/** Section ids in panel order; Fine tuning is last. */
-	static final List<String> SECTIONS = Arrays.asList("layout", "look", "hitpoints", "prayer", "run", "special", "colours", "alerts",
+	static final List<String> SECTIONS = Arrays.asList("layout", "look", "compass", "hitpoints", "prayer", "run", "special", "colours", "alerts",
 		"hide", "finetuning");
 
 	/** Features of the spec that are not in this release (scrapped or a later plan): they must have no item. */

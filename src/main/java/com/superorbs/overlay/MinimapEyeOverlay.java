@@ -55,8 +55,7 @@ public final class MinimapEyeOverlay extends Overlay
 	private final Supplier<OrbShape> shape;
 	private final Runnable toggle;
 	/** The game's own eye (the ground-items visibility toggle, as Compact Orbs uses): open = minimap shown, crossed = hidden. */
-	private final Supplier<net.runelite.client.game.SpriteManager> sprites;
-	private final java.awt.image.BufferedImage[] eyes = new java.awt.image.BufferedImage[2];
+	private final com.superorbs.render.GameSprites sprites;
 	private volatile Rectangle hit;
 	private volatile long hitGeneration;
 	/** Where the minimap sat the last time it was shown: the eye keeps that place while the map is hidden, so it never jumps. */
@@ -112,19 +111,19 @@ public final class MinimapEyeOverlay extends Overlay
 
 	public MinimapEyeOverlay(Client client, SuperOrbsConfig config, Supplier<Collection<Rectangle>> rings, Runnable toggle)
 	{
-		this(client, config, rings, toggle, () -> null);
+		this(client, config, rings, toggle, null);
 	}
 
 	public MinimapEyeOverlay(Client client, SuperOrbsConfig config, Supplier<Collection<Rectangle>> rings, Runnable toggle,
-		Supplier<net.runelite.client.game.SpriteManager> sprites)
+		com.superorbs.render.GameSprites sprites)
 	{
 		this(client, config, rings, toggle, sprites, () -> OrbShape.forLook(config.look()));
 	}
 
 	public MinimapEyeOverlay(Client client, SuperOrbsConfig config, Supplier<Collection<Rectangle>> rings, Runnable toggle,
-		Supplier<net.runelite.client.game.SpriteManager> sprites, Supplier<OrbShape> shape)
+		com.superorbs.render.GameSprites sprites, Supplier<OrbShape> shape)
 	{
-		this.sprites = sprites == null ? () -> null : sprites;
+		this.sprites = sprites;
 		this.client = client;
 		this.config = config;
 		this.rings = rings;
@@ -249,20 +248,11 @@ public final class MinimapEyeOverlay extends Overlay
 		return null;
 	}
 
-	/** The game's eye sprite, cached once loaded; null until the cache has it (the drawn eye stands in). */
+	/** The game's eye sprite (a resource pack's when one replaces it); null until loaded (the drawn eye stands in). */
 	private java.awt.image.BufferedImage gameEye(boolean hidden)
 	{
-		int i = hidden ? 1 : 0;
-		if (eyes[i] == null)
-		{
-			net.runelite.client.game.SpriteManager manager = sprites.get();
-			if (manager != null)
-			{
-				eyes[i] = manager.getSprite(hidden ? net.runelite.api.gameval.SpriteID.GroundItemsVisibility._1
-					: net.runelite.api.gameval.SpriteID.GroundItemsVisibility._0, 0);
-			}
-		}
-		return eyes[i];
+		return sprites == null ? null : sprites.get(hidden ? net.runelite.api.gameval.SpriteID.GroundItemsVisibility._1
+			: net.runelite.api.gameval.SpriteID.GroundItemsVisibility._0);
 	}
 
 	private boolean free(Rectangle box, Collection<Rectangle> occupied, List<Rectangle> compass,

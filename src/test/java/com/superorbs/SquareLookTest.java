@@ -46,6 +46,10 @@ public class SquareLookTest
 			Point outside = new Point(centre.x, bounds.y - 1);
 			for (OrbLook look : OrbLook.values())
 			{
+				if (look == OrbLook.BARS)
+				{
+					continue; // bars change the orb's size and place: BarsGameToScreenTest
+				}
 				game.written.put("look", look);
 				GameToScreen.Frame frame = game.frame();
 				assertEquals(look.name(), bounds, frame.canvas.get(Orb.HP));

@@ -43,8 +43,10 @@ public class MapControlsGameToScreenTest
 
 	static final class Controls
 	{
-		final Fake compass, compassButton, globe, backing, minimap;
-		final int compassButtonId, globeId;
+		final Fake compass, compassButton, globe, backing, minimap, xp;
+		final int compassButtonId, globeId, xpId;
+		final Object[] xpOp = {2241, 0};
+		final String[] xpActions = {"Show", "Setup"};
 		final Object[] compassOp = {1050, 0};
 		final Object[] globeOp = {1282, 0};
 		final String[] compassActions = {"Look North", "Look East", "Look South", "Look West"};
@@ -71,9 +73,17 @@ public class MapControlsGameToScreenTest
 			globe = widget(game, modernContainer, globeId, 938, 202, 24, 24);
 			backing = widget(game, modernContainer, backingId, 934, 198, 32, 32);
 			minimap = widget(game, modernContainer, minimapId, 835, 30, 152, 152);
+			// the XP drops button, left of the compass (owner: the XP orb ring)
+			xpId = modern ? InterfaceID.OrbsNomap.XP_DROPS : InterfaceID.Orbs.XP_DROPS;
+			xp = widget(game, modernContainer, xpId, 756, 52, 26, 26);
+			when(xp.w.getId()).thenReturn(xpId);
+			when(xp.w.getActions()).thenReturn(xpActions);
+			when(xp.w.getOnOpListener()).thenReturn(xpOp);
+			when(xp.w.getType()).thenReturn(net.runelite.api.widgets.WidgetType.GRAPHIC);
+			when(xp.w.getSpriteId()).thenReturn(SpriteID.MINIMAP_ORB_XP);
 			if (modern)
 			{
-				modernContainer.children = new Widget[]{compass.w, compassButton.w, globe.w, backing.w, minimap.w};
+				modernContainer.children = new Widget[]{compass.w, compassButton.w, globe.w, backing.w, minimap.w, xp.w};
 			}
 			when(compass.w.getContentType()).thenReturn(1339);
 			when(compassButton.w.getActions()).thenReturn(compassActions);
@@ -134,7 +144,7 @@ public class MapControlsGameToScreenTest
 						assertEquals(255, c.globe.opacity);
 						assertEquals(compassCentre, centre(c.compassButton.w.getBounds()));
 						assertEquals(globeCentre, centre(c.globe.w.getBounds()));
-						assertTrue(look + " compass face", look == OrbLook.SQUARE || look == OrbLook.ROUNDED_SQUARE
+						assertTrue(look + " compass face", look == OrbLook.SQUARE || look == OrbLook.ROUNDED_SQUARE || look == OrbLook.BARS
 							? hasRedNorth(frame, compassCentre.x, compassCentre.y)
 							: hasNeedle(frame, compassCentre.x, compassCentre.y - 5));
 						Rectangle face = frame.canvas.get(Orb.COMPASS);
@@ -174,6 +184,7 @@ public class MapControlsGameToScreenTest
 		try
 		{
 			new Controls(game, false);
+			game.written.put("compassAllLetters", false); // the game's art as it is (its N kept)
 			when(game.client.getCameraYaw()).thenReturn(8192);
 			Point at = centre(ready(game), Orb.COMPASS);
 			assertTrue(hasNeedle(game.frame(), at.x, at.y - 5));
@@ -192,6 +203,495 @@ public class MapControlsGameToScreenTest
 		}
 	}
 
+	/**
+	 * Owner: Compass Quadrants' features on our compass ring. A left click on a wedge runs the game's own "Look X"
+	 * option for that wedge: the entry is promoted to the left click after the menu is sorted, on the game's compass
+	 * button under our ring (no new actions; the right-click menu keeps all four). Wedges follow the turning face, or
+	 * stay put with north at the top.
+	 */
+	@Test
+	public void aLeftClickOnAWedgeFacesThatWay()
+	{
+		GameToScreen game = game(false, false);
+		game.written.put("compassWedges", true); // off by default (review 2)
+		try
+		{
+			Controls c = new Controls(game, false);
+			Point at = centre(ready(game), Orb.COMPASS);
+			int k = game.frame().canvas.get(Orb.COMPASS).width / 5;
+			int[][] offsets = {{0, -k}, {k, 0}, {0, k}, {-k, 0}};
+			for (int q = 0; q < 4; q++)
+			{
+				assertEquals("wedge " + q, CompassWedgesNames.LOOK[q], leftClickAt(game, c, at.x + offsets[q][0], at.y + offsets[q][1]));
+			}
+			// the camera turned a quarter: north is drawn at the right, and the wedges follow the face
+			when(game.client.getCameraYawTarget()).thenReturn(4096);
+			game.frame();
+			assertEquals("Look North", leftClickAt(game, c, at.x + k, at.y));
+			assertEquals("Look West", leftClickAt(game, c, at.x, at.y - k));
+			// wedges held still: north is the top wedge whatever the camera
+			game.written.put("compassWedgesFollow", false);
+			game.configChanged("compassWedgesFollow", "false");
+			game.frame();
+			assertEquals("Look North", leftClickAt(game, c, at.x, at.y - k));
+			assertEquals("Look East", leftClickAt(game, c, at.x + k, at.y));
+			// the promoted entry is a real left click (the game files the other three as low priority)
+			MenuEntry top = lastMenu.entries.get(lastMenu.entries.size() - 1);
+			assertEquals(net.runelite.api.MenuAction.CC_OP, top.getType());
+			// and it is what runs: the guard lets the press through and nothing consumes the click
+			assertFalse(game.plugin.clickGuard().mousePressed(mouse(MouseEvent.MOUSE_PRESSED, new Point(at.x + k, at.y),
+				MouseEvent.BUTTON1)).isConsumed());
+			MenuOptionClicked click = new MenuOptionClicked(top);
+			game.plugin.onMenuOptionClicked(click);
+			assertFalse(click.isConsumed());
+			// all four stay in the menu, nothing new is added
+			assertEquals(5, lastMenu.entries.size());
+			// another plugin (Compass Quadrants) sorted first: our wedge still decides
+			FakeMenu other = new FakeMenu(game.client);
+			other.hover(game.client, at.x, at.y - k, "Look West", "Look East", "Look North", "Look South");
+			for (MenuEntry entry : other.entries.subList(1, other.entries.size()))
+			{
+				when(entry.getParam1()).thenReturn(c.compassButtonId);
+				when(entry.getWidget()).thenReturn(c.compassButton.w);
+			}
+			game.plugin.onClientTick(new net.runelite.api.events.ClientTick());
+			game.plugin.onPostMenuSort(new PostMenuSort());
+			assertEquals("Look North", other.entries.get(other.entries.size() - 1).getOption());
+			// away from the compass, or with the wedges switched off, the game's order stays
+			assertEquals("Look North", leftClickAt(game, c, 5, 395));
+			game.written.put("compassWedges", false);
+			game.configChanged("compassWedges", "false");
+			game.frame();
+			assertEquals("Look North", leftClickAt(game, c, at.x + k, at.y));
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Review 2: the wedge click is opt-in (a fresh install keeps "left-click faces north"), and only the game's own
+	 * entries (CC_OP / CC_OP_LOW_PRIORITY) are promoted, never another plugin's entry with the same text.
+	 */
+	@Test
+	public void wedgeClickIsOffByDefaultAndPromotesOnlyTheGamesEntries()
+	{
+		GameToScreen game = game(false, false);
+		try
+		{
+			Controls c = new Controls(game, false);
+			Point at = centre(ready(game), Orb.COMPASS);
+			int k = game.frame().canvas.get(Orb.COMPASS).width / 5;
+			assertEquals("off by default", "Look North", leftClickAt(game, c, at.x + k, at.y));
+			game.written.put("compassWedges", true);
+			game.frame();
+			assertEquals("Look East", leftClickAt(game, c, at.x + k, at.y));
+			// another plugin's "Look East" on the same widget (RUNELITE type) is never made the left click
+			FakeMenu menu = new FakeMenu(game.client);
+			menu.hover(game.client, at.x + k, at.y, "Look West", "Look South", "Look North");
+			MenuEntry foreign = menu.entry("Look East", net.runelite.api.MenuAction.RUNELITE);
+			menu.entries.add(1, foreign);
+			for (MenuEntry entry : menu.entries.subList(1, menu.entries.size()))
+			{
+				when(entry.getParam1()).thenReturn(c.compassButtonId);
+				when(entry.getWidget()).thenReturn(c.compassButton.w);
+			}
+			game.plugin.onClientTick(new net.runelite.api.events.ClientTick());
+			game.plugin.onPostMenuSort(new PostMenuSort());
+			assertEquals("Look North", menu.entries.get(menu.entries.size() - 1).getOption());
+			assertEquals(net.runelite.api.MenuAction.RUNELITE, foreign.getType());
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/** The menu the last leftClickAt built. */
+	private static FakeMenu lastMenu;
+
+	/** The game's compass menu at this point (Look North is the game's left click), sorted; returns the left click. */
+	static String leftClickAt(GameToScreen game, Controls c, int x, int y)
+	{
+		FakeMenu menu = new FakeMenu(game.client);
+		menu.hover(game.client, x, y, "Look West", "Look South", "Look East", "Look North");
+		for (MenuEntry entry : menu.entries.subList(1, menu.entries.size() - 1))
+		{
+			entry.setType(net.runelite.api.MenuAction.CC_OP_LOW_PRIORITY);
+		}
+		for (MenuEntry entry : menu.entries.subList(1, menu.entries.size()))
+		{
+			when(entry.getParam1()).thenReturn(c.compassButtonId);
+			when(entry.getWidget()).thenReturn(c.compassButton.w);
+		}
+		when(c.compassButton.w.getId()).thenReturn(c.compassButtonId);
+		game.plugin.onClientTick(new net.runelite.api.events.ClientTick());
+		game.plugin.onPostMenuSort(new PostMenuSort());
+		lastMenu = menu;
+		return menu.entries.get(menu.entries.size() - 1).getOption();
+	}
+
+	private static final class CompassWedgesNames
+	{
+		static final String[] LOOK = {"Look North", "Look East", "Look South", "Look West"};
+	}
+
+	/**
+	 * The wedge under the pointer is shaded, the guide lines and the true-north rim mark draw when asked, and all four
+	 * letters take the chosen colours, in every look.
+	 */
+	@Test
+	public void wedgeShadeGuidesMarkAndLettersDraw()
+	{
+		GameToScreen game = game(false, false);
+		game.written.put("compassWedges", true); // off by default (review 2)
+		try
+		{
+			Controls c = new Controls(game, false);
+			for (OrbLook look : OrbLook.values())
+			for (com.superorbs.model.CompassFace face : com.superorbs.model.CompassFace.values())
+			{
+				game.written.put("look", look);
+				game.written.put("compassFace", face);
+				when(game.client.getCameraYawTarget()).thenReturn(0);
+				game.written.remove("compassWedgeGuides");
+				game.written.remove("compassWedgesFollow");
+				game.written.remove("compassNorthLetterColour");
+				GameToScreen.Frame plain = ready(game);
+				Point at = centre(plain, Orb.COMPASS);
+				Rectangle ring = plain.canvas.get(Orb.COMPASS);
+				int k = ring.width / 5;
+				// hovering the east wedge (the compass option is the left click there) shades it
+				leftClickAt(game, c, at.x + k, at.y);
+				GameToScreen.Frame hovered = game.frame();
+				assertNotEquals(look + ": east wedge shaded", plain.img.getRGB(at.x + k, at.y + 1), hovered.img.getRGB(at.x + k, at.y + 1));
+				assertEquals(look + ": west wedge not shaded", plain.img.getRGB(at.x - k, at.y + 1), hovered.img.getRGB(at.x - k, at.y + 1));
+				when(game.client.getMouseCanvasPosition()).thenReturn(new net.runelite.api.Point(5, 395));
+				game.plugin.onPostMenuSort(new PostMenuSort());
+				assertEquals(look + ": shade gone with the pointer", ringPixels(plain, Orb.COMPASS), ringPixels(game.frame(), Orb.COMPASS));
+				// guide lines always
+				game.written.put("compassWedgeGuides", com.superorbs.model.WedgeGuides.ALWAYS);
+				assertNotEquals(look + ": guides", ringPixels(plain, Orb.COMPASS), ringPixels(game.frame(), Orb.COMPASS));
+				game.written.remove("compassWedgeGuides");
+				// held still: the north mark on the rim, in its colour
+				game.written.put("compassWedgesFollow", false);
+				game.written.put("compassNorthMarkColour", new Color(0x00FF00));
+				assertTrue(look + ": north mark", count(game.frame(), Orb.COMPASS, 0xFF00FF00) > 0);
+				game.written.put("compassWedgesFollow", true);
+				assertEquals(look + ": no mark while the wedges follow", 0, count(game.frame(), Orb.COMPASS, 0xFF00FF00));
+				// the N in the chosen colour
+				game.written.put("compassNorthLetterColour", new Color(0x0000FF));
+				assertTrue(look + ": N in its colour", count(game.frame(), Orb.COMPASS, 0xFF0000FF) > 0);
+				// held still, the letters stay with the wedges (N at the top) while the camera turns a quarter
+				when(game.client.getCameraYawTarget()).thenReturn(4096);
+				GameToScreen.Frame turned = game.frame();
+				assertTrue(look + " " + face + ": N turns with the face", region(turned, Orb.COMPASS, 0xFF0000FF, true) > region(turned, Orb.COMPASS, 0xFF0000FF, false));
+				game.written.put("compassWedgesFollow", false);
+				turned = game.frame();
+				assertTrue(look + " " + face + ": N held at the top", region(turned, Orb.COMPASS, 0xFF0000FF, false) > region(turned, Orb.COMPASS, 0xFF0000FF, true));
+				game.written.put("compassWedgesFollow", true);
+				when(game.client.getCameraYawTarget()).thenReturn(0);
+				if (face == com.superorbs.model.CompassFace.NEEDLE || look == OrbLook.RINGS || look == OrbLook.CLASSIC)
+				{
+					game.written.put("compassAllLetters", false);
+					assertEquals(look + ": letters off", 0, count(game.frame(), Orb.COMPASS, 0xFF0000FF));
+					game.written.remove("compassAllLetters");
+				}
+			}
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/** Pixels of this colour in the right quarter (east) or the top quarter (north) of the orb. */
+	private static int region(GameToScreen.Frame frame, Orb orb, int argb, boolean east)
+	{
+		Rectangle r = frame.canvas.get(orb);
+		int n = 0;
+		for (int y = r.y; y < r.y + r.height; y++)
+		{
+			for (int x = r.x; x < r.x + r.width; x++)
+			{
+				boolean inEast = x >= r.x + r.width * 2 / 3 && Math.abs(y - r.getCenterY()) < r.height / 4.0;
+				boolean inNorth = y < r.y + r.height / 3 && Math.abs(x - r.getCenterX()) < r.width / 4.0;
+				if ((east ? inEast : inNorth) && frame.img.getRGB(x, y) == argb)
+				{
+					n++;
+				}
+			}
+		}
+		return n;
+	}
+
+	private static int count(GameToScreen.Frame frame, Orb orb, int argb)
+	{
+		int n = 0;
+		for (int px : ringPixels(frame, orb))
+		{
+			n += px == argb ? 1 : 0;
+		}
+		return n;
+	}
+
+	/**
+	 * Owner: "I need an HD XP orb button". The game's XP drops button becomes a ring like the world map orb, in every
+	 * look, alone or in the group: the game's button under it (its click and right-click options unchanged), the art
+	 * following XP drops on/off, and the game's button back as it was when the ring is switched off or hidden.
+	 */
+	@Test
+	public void xpOrbIsARingWithTheGameButtonUnderIt()
+	{
+		for (boolean group : new boolean[]{false, true})
+		{
+			GameToScreen game = game(false, group);
+			try
+			{
+				Controls c = new Controls(game, false);
+				Fake xp = c.xp;
+				String[] actions = c.xpActions;
+				Object[] op = c.xpOp;
+				for (OrbLook look : OrbLook.values())
+				{
+					game.written.put("look", look);
+					GameToScreen.Frame frame = ready(game);
+					Point at = centre(frame, Orb.XP_ORB);
+					assertEquals(group + " " + look + ": the game's button under the ring", at, centre(xp.w.getBounds()));
+					assertEquals("the game's art is not drawn", 255, xp.opacity);
+					assertFalse(xp.hidden);
+					assertTrue(xp.noClickThrough);
+					game.varbit(net.runelite.api.gameval.VarbitID.XPDROPS_ENABLED, 1);
+					GameToScreen.Frame on = game.frame();
+					assertNotEquals(group + " " + look + ": the art follows XP drops on/off", ringPixels(frame, Orb.XP_ORB),
+						ringPixels(on, Orb.XP_ORB));
+					assertTrue(group + " " + look + ": off art", hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
+					assertFalse(hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
+					assertTrue(group + " " + look + ": on art", hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
+					assertFalse(hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
+					game.varbit(net.runelite.api.gameval.VarbitID.XPDROPS_ENABLED, 0);
+					assertNativeMenu(game, xp, InterfaceID.Orbs.XP_DROPS, actions, op);
+					when(game.client.getMouseCanvasPosition()).thenReturn(new net.runelite.api.Point(0, 399));
+				}
+				game.written.put("orbEnabled_XP_ORB", false);
+				game.configChanged("orbEnabled_XP_ORB", "false");
+				GameToScreen.Frame off = ready(game);
+				assertFalse(off.drawn(Orb.XP_ORB));
+				assertEquals(new Rectangle(756, 52, 26, 26), xp.w.getBounds());
+				assertEquals(0, xp.opacity);
+				assertFalse(xp.noClickThrough);
+				game.written.put("orbEnabled_XP_ORB", true);
+				game.configChanged("orbEnabled_XP_ORB", "true");
+				assertTrue(ready(game).drawn(Orb.XP_ORB));
+				game.written.put("hideXpOrb", true);
+				game.configChanged("hideXpOrb", "true");
+				GameToScreen.Frame hidden = ready(game);
+				assertFalse("Hide XP orb hides ours too", hidden.drawn(Orb.XP_ORB));
+				assertTrue(xp.hidden);
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	/**
+	 * Owner live play: a resource pack (client sprite override) replaces the compass art. The ring draws the pack's
+	 * compass, not the cache sprite, and switches back when the pack is removed.
+	 */
+	@Test
+	public void compassDrawsAResourcePackOverride()
+	{
+		GameToScreen game = game(false, false);
+		try
+		{
+			new Controls(game, false);
+			Color packNeedle = new Color(0x10F820);
+			BufferedImage packArt = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+			java.awt.Graphics2D g = packArt.createGraphics();
+			g.setColor(packNeedle);
+			g.fillRect(14, 4, 4, 11);
+			g.dispose();
+			net.runelite.api.SpritePixels pack = org.mockito.Mockito.mock(net.runelite.api.SpritePixels.class);
+			when(pack.toBufferedImage()).thenReturn(packArt);
+			java.util.Map<Integer, net.runelite.api.SpritePixels> overrides = new java.util.HashMap<>();
+			when(game.client.getSpriteOverrides()).thenReturn(overrides);
+			Point at = centre(ready(game), Orb.COMPASS);
+			assertTrue("the cache compass without a pack", hasNeedle(game.frame(), at.x, at.y - 5));
+			overrides.put(SpriteID.COMPASS_TEXTURE, pack);
+			GameToScreen.Frame packed = game.frame();
+			assertTrue("the pack's compass", hasColour(packed, at.x, at.y - 5, packNeedle));
+			assertFalse(hasNeedle(packed, at.x, at.y - 5));
+			game.frame();
+			game.frame();
+			org.mockito.Mockito.verify(pack, org.mockito.Mockito.times(1)).toBufferedImage();
+			overrides.clear();
+			assertTrue("back to the cache compass", hasNeedle(game.frame(), at.x, at.y - 5));
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Owner uses Square: the "Game image" face draws the (pack or game) compass sprite 169 in the square looks, turned
+	 * with the camera and kept inside the face; the Needle face (default) never shows it. The four letters still go on
+	 * top.
+	 */
+	@Test
+	public void squareGameImageFaceShowsThePackCompass()
+	{
+		GameToScreen game = game(false, false);
+		try
+		{
+			new Controls(game, false);
+			Color packNeedle = new Color(0x10F820);
+			BufferedImage packArt = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+			java.awt.Graphics2D g = packArt.createGraphics();
+			g.setColor(packNeedle);
+			g.fillRect(14, 4, 4, 11);
+			g.dispose();
+			net.runelite.api.SpritePixels pack = org.mockito.Mockito.mock(net.runelite.api.SpritePixels.class);
+			when(pack.toBufferedImage()).thenReturn(packArt);
+			java.util.Map<Integer, net.runelite.api.SpritePixels> overrides = new java.util.HashMap<>();
+			overrides.put(169, pack);
+			when(game.client.getSpriteOverrides()).thenReturn(overrides);
+			for (OrbLook look : new OrbLook[] {OrbLook.SQUARE, OrbLook.ROUNDED_SQUARE})
+			{
+				game.written.put("look", look);
+				game.written.remove("compassFace");
+				when(game.client.getCameraYawTarget()).thenReturn(0);
+				GameToScreen.Frame needle = ready(game);
+				Point at = centre(needle, Orb.COMPASS);
+				assertFalse(look + ": the Needle face draws its own art", hasColour(needle, at.x, at.y - 5, packNeedle));
+				game.written.put("compassFace", com.superorbs.model.CompassFace.GAME);
+				// the art as the pack drew it (with all four letters, its N would be wiped like the game's)
+				game.written.put("compassAllLetters", false);
+				assertTrue(look + ": the pack's compass", hasColour(game.frame(), at.x, at.y - 5, packNeedle));
+				when(game.client.getCameraYawTarget()).thenReturn(4096);
+				GameToScreen.Frame turned = game.frame();
+				assertTrue(look + ": turned with the camera", hasColour(turned, at.x + 5, at.y, packNeedle));
+				assertFalse(hasColour(turned, at.x, at.y - 5, packNeedle));
+				// a pack's compass has its own letters: with "All four letters" on it stays untouched, no letters of ours
+				game.written.remove("compassAllLetters");
+				game.written.put("compassNorthLetterColour", new Color(0x0000FF));
+				when(game.client.getCameraYawTarget()).thenReturn(0);
+				GameToScreen.Frame packed = game.frame();
+				assertTrue(look + ": pack art untouched", hasColour(packed, at.x, at.y - 5, packNeedle));
+				assertEquals(look + ": no letters on a pack", 0, count(packed, Orb.COMPASS, 0xFF0000FF));
+				// the game's own art takes the letters, as on Rings
+				overrides.clear();
+				assertTrue(look + ": N on the game image", count(game.frame(), Orb.COMPASS, 0xFF0000FF) > 0);
+				overrides.put(169, pack);
+				game.written.remove("compassNorthLetterColour");
+			}
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Live (pack-lite-ui): a pack's compass already has its letters, so ours doubled them. With sprite 169 overridden
+	 * the art is drawn untouched (no N wipe, no letters of ours); the wedges, shade and north mark still work.
+	 */
+	@Test
+	public void aPackCompassKeepsItsOwnLetters()
+	{
+		GameToScreen game = game(false, false);
+		game.written.put("compassWedges", true); // off by default (review 2)
+		try
+		{
+			Controls c = new Controls(game, false);
+			Color packNeedle = new Color(0x10F820);
+			BufferedImage packArt = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+			java.awt.Graphics2D g = packArt.createGraphics();
+			g.setColor(packNeedle);
+			g.fillRect(14, 2, 4, 13);
+			g.dispose();
+			net.runelite.api.SpritePixels pack = org.mockito.Mockito.mock(net.runelite.api.SpritePixels.class);
+			when(pack.toBufferedImage()).thenReturn(packArt);
+			java.util.Map<Integer, net.runelite.api.SpritePixels> overrides = new java.util.HashMap<>();
+			when(game.client.getSpriteOverrides()).thenReturn(overrides);
+			for (OrbLook look : new OrbLook[] {OrbLook.RINGS, OrbLook.CLASSIC})
+			{
+				game.written.put("look", look);
+				game.written.put("compassNorthLetterColour", new Color(0x0000FF));
+				overrides.clear();
+				GameToScreen.Frame plain = ready(game);
+				Point at = centre(plain, Orb.COMPASS);
+				assertTrue(look + ": our letters on the game's art", count(plain, Orb.COMPASS, 0xFF0000FF) > 0);
+				overrides.put(169, pack);
+				GameToScreen.Frame packed = game.frame();
+				assertEquals(look + ": no letters on a pack", 0, count(packed, Orb.COMPASS, 0xFF0000FF));
+				game.written.put("compassAllLetters", false);
+				assertEquals(look + ": the pack art exactly as with letters off", ringPixels(game.frame(), Orb.COMPASS),
+					ringPixels(packed, Orb.COMPASS));
+				game.written.remove("compassAllLetters");
+				int k = packed.canvas.get(Orb.COMPASS).width / 5;
+				assertEquals(look + ": the wedges still click", "Look East", leftClickAt(game, c, at.x + k, at.y));
+				assertNotEquals(look + ": and shade", ringPixels(packed, Orb.COMPASS), ringPixels(game.frame(), Orb.COMPASS));
+				when(game.client.getMouseCanvasPosition()).thenReturn(new net.runelite.api.Point(5, 395));
+				game.plugin.onPostMenuSort(new PostMenuSort());
+			}
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	private static List<Integer> ringPixels(GameToScreen.Frame frame, Orb orb)
+	{
+		Rectangle r = frame.canvas.get(orb);
+		List<Integer> out = new java.util.ArrayList<>();
+		for (int y = r.y; y < r.y + r.height; y++)
+		{
+			for (int x = r.x; x < r.x + r.width; x++)
+			{
+				out.add(frame.img.getRGB(x, y));
+			}
+		}
+		return out;
+	}
+
+	/** The harness paints each sprite in one colour (0xFF000000 | id): is that sprite drawn in this orb's ring? */
+	private static boolean hasArt(GameToScreen.Frame frame, Orb orb, int sprite)
+	{
+		Rectangle r = frame.canvas.get(orb);
+		int want = 0xFF000000 | sprite;
+		for (int y = r.y; y < r.y + r.height; y++)
+		{
+			for (int x = r.x; x < r.x + r.width; x++)
+			{
+				if (x >= 0 && y >= 0 && x < frame.img.getWidth() && y < frame.img.getHeight() && frame.img.getRGB(x, y) == want)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasColour(GameToScreen.Frame frame, int x, int y, Color c)
+	{
+		for (int dx = -1; dx <= 1; dx++)
+		{
+			for (int dy = -1; dy <= 1; dy++)
+			{
+				if (frame.img.getRGB(x + dx, y + dy) == c.getRGB())
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	@Test
 	public void nativeCompassTextureUsesItsCentreAndPreservesItsPixelsAtEveryScale() throws java.io.IOException
 	{
@@ -205,6 +705,7 @@ public class MapControlsGameToScreenTest
 			assertEquals(51, sprite.getWidth());
 			when(game.spriteManager.getSprite(net.runelite.api.gameval.SpriteID.COMPASS, 0)).thenReturn(sprite);
 			game.written.put("rim", RimStyle.DARK);
+			game.written.put("compassAllLetters", false); // the game's art pixel for pixel (its N kept)
 			// the square looks draw their own needle face (CompassNeedleFaceTest); the round looks keep this texture
 			for (OrbLook look : new OrbLook[] {OrbLook.RINGS, OrbLook.CLASSIC})
 			{
@@ -330,7 +831,7 @@ public class MapControlsGameToScreenTest
 				new Controls(game, fixed);
 				SingleOrbDrag drag = game.plugin.singleDrag();
 				drag.hotkey().hotkeyPressed();
-				for (Orb orb : Orb.MAP_CONTROLS)
+				for (Orb orb : List.of(Orb.COMPASS, Orb.WORLD_MAP))
 				{
 					Orb other = orb == Orb.COMPASS ? Orb.WORLD_MAP : Orb.COMPASS;
 					GameToScreen.Frame start = ready(game);

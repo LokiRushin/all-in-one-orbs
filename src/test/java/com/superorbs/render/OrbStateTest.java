@@ -62,6 +62,11 @@ public class OrbStateTest
 			java.awt.image.BufferedImage sprite = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB);
 			return new ClassicOrbArt(sprite, sprite, sprite, sprite);
 		}
+		if (t == CompassWedges.class)
+		{
+			return new CompassWedges(i % 4, true, true, false, 0.1 * i, true, Color.WHITE, Color.WHITE, Color.RED,
+				Color.BLACK, Color.RED, true);
+		}
 		if (t == double[].class)
 		{
 			return new double[] {0.2 + i / 1000.0};

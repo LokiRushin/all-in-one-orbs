@@ -112,21 +112,34 @@ public final class SingleSettle
 		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
 		SingleOrbDrag.Motion drag)
 	{
+		return settleFootprints(singles, buttons, below,
+			o -> Footprint.orb(OrbPainter.scaleOf(scalePercent.applyAsInt(o))), cw, ch, shape, gap, compass, controls, drag);
+	}
+
+	/** @param footprint per orb, what it takes up: a round orb at its own size, or a bar (the Bars look) */
+	private List<Rectangle> barsAvoid = java.util.Collections.emptyList();
+
+	/** What bars (not orbs) also keep clear of in the next settles: the visible minimap. */
+	public void barsAvoid(List<Rectangle> parts)
+	{
+		barsAvoid = parts;
+	}
+
+	public boolean settleFootprints(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
+		java.util.function.ToIntFunction<Orb> below, Function<Orb, Footprint> footprint, int cw, int ch,
+		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
+		SingleOrbDrag.Motion drag)
+	{
 		moves.clear();
-		Map<Orb, Integer> pads = new EnumMap<>(Orb.class);
-		Map<Orb, Integer> radii = new EnumMap<>(Orb.class);
-		Map<Orb, Integer> percents = new EnumMap<>(Orb.class);
+		Map<Orb, Footprint> feet = new EnumMap<>(Orb.class);
 		for (SingleOrbOverlay s : singles)
 		{
 			Orb o = s.anchorOrb();
-			int pct = scalePercent.applyAsInt(o);
-			percents.put(o, pct);
-			pads.put(o, OrbPainter.pad(OrbPainter.scaleOf(pct)));
-			radii.put(o, OrbPainter.radius(OrbPainter.scaleOf(pct)));
+			feet.put(o, footprint.apply(o));
 		}
 		Orb dragged = drag == null ? null : drag.overlay.anchorOrb();
-		Point pointer = drag == null ? null : SingleSpots.clamp(drag.centre, pads.getOrDefault(dragged,
-			OrbPainter.pad(OrbPainter.scaleOf(scalePercent.applyAsInt(dragged)))), below.applyAsInt(dragged), cw, ch);
+		Point pointer = drag == null ? null : SingleSpots.clamp(drag.centre,
+			feet.containsKey(dragged) ? feet.get(dragged) : footprint.apply(dragged), below.applyAsInt(dragged), cw, ch);
 		if (drag != null && drag.dropped)
 		{
 			forget(dragged);
@@ -147,7 +160,7 @@ public final class SingleSettle
 		for (SingleOrbOverlay s : singles)
 		{
 			Orb o = s.anchorOrb();
-			int pad = pads.get(o);
+			Footprint f = feet.get(o);
 			if (o == dragged && drag.dropped)
 			{
 				anchored.add(o);
@@ -182,10 +195,10 @@ public final class SingleSettle
 			Point saved = s.savedLocation(cw, ch);
 			if (saved != null)
 			{
-				int x = CanvasPlacement.clamp(saved.x, cw, 2 * pad);
-				int y = CanvasPlacement.clamp(saved.y, ch, 2 * pad + below.applyAsInt(o));
+				int x = CanvasPlacement.clamp(saved.x, cw, f.boxWidth);
+				int y = CanvasPlacement.clamp(saved.y, ch, f.boxHeight + below.applyAsInt(o));
 				anchored.add(o);
-				wantCentre.put(o, new Point(x + pad, y + pad));
+				wantCentre.put(o, new Point(x + f.centreX, y + f.centreY));
 				continue;
 			}
 			Point[] r = s.rendered();
@@ -218,13 +231,13 @@ public final class SingleSettle
 				mine.remove(o);
 				expect.remove(o);
 				s.setPreferredLocation(new Point(w));
-				moves.put(o, new Point(r[1].x + w.x - pref.x + pad, r[1].y + w.y - pref.y + pad));
+				moves.put(o, new Point(r[1].x + w.x - pref.x + f.centreX, r[1].y + w.y - pref.y + f.centreY));
 				ready = false;
 				continue;
 			}
 			prefs.put(o, pref);
-			nowCentre.put(o, new Point(r[1].x + pad, r[1].y + pad));
-			wantCentre.put(o, new Point(r[1].x + (w.x - pref.x) + pad, r[1].y + (w.y - pref.y) + pad));
+			nowCentre.put(o, new Point(r[1].x + f.centreX, r[1].y + f.centreY));
+			wantCentre.put(o, new Point(r[1].x + (w.x - pref.x) + f.centreX, r[1].y + (w.y - pref.y) + f.centreY));
 		}
 		if ((!ready && drag == null) || wantCentre.isEmpty())
 		{
@@ -238,7 +251,7 @@ public final class SingleSettle
 			strips.put(o, below.applyAsInt(o));
 		}
 		List<Object> key = Arrays.asList(new ArrayList<>(order), new EnumMap<>(stuck), wantCentre, sizes, strips,
-			percents, cw, ch, shape, gap, compass, controls);
+			feet, cw, ch, shape, gap, compass, controls, barsAvoid);
 		Map<Orb, Point> settled;
 		if (key.equals(lastKey))
 		{
@@ -262,14 +275,15 @@ public final class SingleSettle
 					first.add(o);
 				}
 			}
-			settled = SingleSpots.settle(first, wantCentre, sizes, radii, pads, strips, cw, ch, shape, gap, compass, controls);
+			settled = SingleSpots.settleFootprints(first, wantCentre, sizes, feet, strips, cw, ch, shape, gap, compass,
+				controls, barsAvoid);
 			lastKey = key;
 			lastResult = settled;
 		}
 		for (SingleOrbOverlay s : singles)
 		{
 			Orb o = s.anchorOrb();
-			int pad = pads.get(o);
+			Footprint f = feet.get(o);
 			Point at = settled.get(o);
 			if (anchored.contains(o) && at != null)
 			{
@@ -295,7 +309,7 @@ public final class SingleSettle
 			else
 			{
 				mine.put(o, next);
-				expect.put(o, new Point(at.x - pad, at.y - pad));
+				expect.put(o, new Point(at.x - f.centreX, at.y - f.centreY));
 			}
 			if (!next.equals(pref))
 			{

@@ -37,7 +37,7 @@ public class BugReportTest
 		};
 		Map<String, String> settings = BugReport.settings(config);
 		assertEquals("[redacted]", settings.get("reminderRegions"));
-		assertEquals("SPEC,PRAYER,HP,RUN,COMPASS,WORLD_MAP", settings.get("order"));
+		assertEquals("SPEC,PRAYER,HP,RUN,COMPASS,WORLD_MAP,XP_ORB", settings.get("order"));
 	}
 
 	@Test

@@ -153,4 +153,40 @@ public class AstraClickMenuTest
 		g.menuOpen(false);
 		g.shutDown();
 	}
+
+	/**
+	 * Review 2, item 3 (Astra A1): the menu can change between the hover and the press (the game's orb button moved,
+	 * an interface closed). A left press that landed on a ring's face never walks or acts on the scene behind it; an
+	 * explicit choice from the right-click menu still goes through.
+	 */
+	@Test
+	public void aLeftPressOnAFaceNeverReachesTheWorld()
+	{
+		GameToScreen g = settled();
+		Rectangle hp = g.frame().canvas.get(Orb.HP);
+		int x = (int) hp.getCenterX();
+		int y = (int) hp.getCenterY();
+		g.mouseAt(x, y, InterfaceID.Orbs.HEALTHBUTTON);
+		assertFalse(g.plugin.clickGuard().mousePressed(press(x, y)).isConsumed());
+		g.plugin.clickGuard().mouseReleased(release(x, y));
+		g.clientTick();
+		assertTrue("Walk here from a press on the face", g.click(0, MenuAction.WALK).isConsumed());
+
+		g.plugin.clickGuard().mousePressed(press(x, y));
+		g.plugin.clickGuard().mouseReleased(release(x, y));
+		g.clientTick();
+		assertTrue("a scene action from a press on the face", g.click(52, MenuAction.GAME_OBJECT_FIRST_OPTION).isConsumed());
+
+		g.menuOpen(true);
+		g.plugin.clickGuard().mousePressed(press(x, y));
+		g.clientTick();
+		assertFalse("Walk here chosen from the open menu", g.click(0, MenuAction.WALK).isConsumed());
+		g.menuOpen(false);
+
+		g.plugin.clickGuard().mousePressed(press(5, 5));
+		g.plugin.clickGuard().mouseReleased(release(5, 5));
+		g.clientTick();
+		assertFalse("a press away from the rings walks", g.click(0, MenuAction.WALK).isConsumed());
+		g.shutDown();
+	}
 }

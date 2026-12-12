@@ -31,8 +31,8 @@ import net.runelite.client.ui.FontManager;
 public final class OrbPainter
 {
 	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(OrbPainter.class);
-	private static final Color OUTLINE = new Color(0x0B, 0x0B, 0x0B, Math.round(255 * 0.85f));
-	private static final Color SILVER_OUTLINE = new Color(0xC7, 0xCC, 0xD2);
+	static final Color OUTLINE = new Color(0x0B, 0x0B, 0x0B, Math.round(255 * 0.85f));
+	static final Color SILVER_OUTLINE = new Color(0xC7, 0xCC, 0xD2);
 	private static final Color SHADOW = Color.BLACK;
 	private static final FontRenderContext FRC = new FontRenderContext(null, false, false);
 	private static final double LIGHT_LUMINANCE = 0.175; // white text drops under 4.5:1 contrast on a fill brighter than this
@@ -191,6 +191,16 @@ public final class OrbPainter
 		return rimEnd(radiusPx / 16.0);
 	}
 
+	/**
+	 * Pixels an orb's painted bands reach past its face rectangle: the same as {@code outerReach(width / 2) - width / 2}
+	 * for a round or square orb; a bar's follow its thickness (the shorter side), never its length.
+	 */
+	public static int outerMargin(Rectangle face)
+	{
+		int half = Math.min(face.width, face.height) / 2;
+		return outerReach(half) - half;
+	}
+
 	/** Overlay pad: pixels from an orb centre to the outermost band (the breathing rim). */
 	public static int rimEnd(double scale)
 	{
@@ -330,7 +340,7 @@ public final class OrbPainter
 		}
 	}
 
-	private static int argb(Color c, double alpha)
+	static int argb(Color c, double alpha)
 	{
 		return (((int) Math.round(255 * clamp(alpha)) & 255) << 24) | (c.getRGB() & 0xFFFFFF);
 	}
@@ -598,7 +608,20 @@ public final class OrbPainter
 						// dimmed like the rest of the orb (M4)
 						ig.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
 					}
-					ig.drawImage(s.icon, -s.icon.getWidth() / 2, -s.icon.getHeight() / 2, null);
+					if (s.iconTop)
+					{
+						// "Inside at the top": a smaller icon in the disc's upper part, the number below it
+						Rectangle top = iconTopBox(inner);
+						double fit = Math.min(1.0, Math.min((double) top.width / s.icon.getWidth(),
+							(double) top.height / s.icon.getHeight()));
+						int iw = Math.max(1, (int) Math.round(s.icon.getWidth() * fit));
+						int ih = Math.max(1, (int) Math.round(s.icon.getHeight() * fit));
+						ig.drawImage(s.icon, top.x + (top.width - iw) / 2, top.y + (top.height - ih) / 2, iw, ih, null);
+					}
+					else
+					{
+						ig.drawImage(s.icon, -s.icon.getWidth() / 2, -s.icon.getHeight() / 2, null);
+					}
 				}
 				finally
 				{
@@ -626,7 +649,8 @@ public final class OrbPainter
 		try
 		{
 			Failsafe.force("paint.text");
-			paintText(g, s, cx, cy, scale, inner, o, labelRoom);
+			paintText(g, s, cx, cy + (!classic && s.icon != null && s.iconTop ? iconTopShift(inner) : 0), scale, inner, o,
+				labelRoom);
 		}
 		catch (RuntimeException | LinkageError e)
 		{
@@ -664,7 +688,7 @@ public final class OrbPainter
 			{
 				art.drawImage(s.mapBackground, -inner, -inner, 2 * inner, 2 * inner, null);
 			}
-			if (s.orb == Orb.COMPASS && s.shape != OrbShape.CIRCLE)
+			if (s.orb == Orb.COMPASS && !gameArt(s))
 			{
 				// the square looks: a flat needle face that matches the number squares (owner pick A, 2026-12-08)
 				if (s.compassLetters)
@@ -673,11 +697,18 @@ public final class OrbPainter
 				}
 				else
 				{
-					paintNeedleFace(art, s, inner, scale);
+					// with all four letters from the wedges, the needle's own N gives way to them
+					paintNeedleFace(art, s, inner, scale, s.compassWedges == null || !s.compassWedges.allLetters);
 				}
 			}
 			else if (s.orb == Orb.COMPASS)
 			{
+				if (s.shape != OrbShape.CIRCLE && !s.customDisc)
+				{
+					// "Game image" in the square looks: the round art on the square face's own fill
+					art.setColor(NEEDLE_FACE);
+					art.fillRect(-inner, -inner, 2 * inner, 2 * inner);
+				}
 				// The native widget uses a circular mask and rotates the texture around (25, 25) in its source.
 				int sourceRadius = Math.max(1, s.compassDiameter / 2);
 				int artRadius = s.customDisc ? Math.max(1, inner - outline(scale)) : inner;
@@ -698,6 +729,106 @@ public final class OrbPainter
 		finally
 		{
 			art.dispose();
+		}
+		if (s.orb == Orb.COMPASS && s.compassWedges != null)
+		{
+			paintCompassWedges(g, s, cx, cy, scale, radius, inner, rimWidth);
+		}
+	}
+
+	/** The compass shows the game's (or a resource pack's) art: always on Rings and Classic, by choice on the squares. */
+	static boolean gameArt(OrbState s)
+	{
+		return s.shape == OrbShape.CIRCLE || s.compassGameImage;
+	}
+
+	/**
+	 * Compass Quadrants' features on our compass ring: the hovered wedge's shade and the guide lines over the face,
+	 * all four letters (the Letters face has its own and only takes the colours), then the true-north rim mark.
+	 */
+	private static void paintCompassWedges(Graphics2D g, OrbState s, int cx, int cy, double scale, int radius,
+		int inner, int rimWidth)
+	{
+		CompassWedges w = s.compassWedges;
+		Failsafe.force("paint.wedges");
+		Graphics2D face = (Graphics2D) g.create();
+		try
+		{
+			face.translate(cx, cy);
+			face.clip(s.shape.outline(radius, inner));
+			boolean lettersFace = !gameArt(s) && s.compassLetters;
+			if (!lettersFace)
+			{
+				w.paintFace(face, inner); // the Letters face paints it under its own letters
+			}
+			if (w.allLetters && !lettersFace)
+			{
+				paintWedgeLetters(face, s, w, inner, scale);
+			}
+		}
+		finally
+		{
+			face.dispose();
+		}
+		Graphics2D rim = (Graphics2D) g.create();
+		try
+		{
+			rim.translate(cx, cy);
+			java.awt.geom.Area band = new java.awt.geom.Area(s.shape.outline(radius, radius));
+			band.subtract(new java.awt.geom.Area(s.shape.outline(radius, inner)));
+			w.paintNorthMark(rim, band, radius, Math.max(rimWidth, outline(scale)));
+		}
+		finally
+		{
+			rim.dispose();
+		}
+	}
+
+	/**
+	 * N, E, S and W at Compass Quadrants' radius, turned with the wedges and tilted with them like the game's N. On
+	 * the game's art they take the chosen colours; on the dark square faces the light letters stay until the colours
+	 * are changed.
+	 */
+	private static void paintWedgeLetters(Graphics2D g, OrbState s, CompassWedges w, int inner, double scale)
+	{
+		boolean dark = !gameArt(s) && !w.customLetters;
+		CompassKit kit = compassKit(scale, inner);
+		double rotation = w.wedgeRotation();
+		// on the game's art at Compass Quadrants' radius; on the needle face where its N sat, past the needle's tip
+		java.awt.geom.Rectangle2D northBox = kit.northLetter.createGlyphVector(g.getFontRenderContext(), "N").getVisualBounds();
+		double ring = gameArt(s) ? inner * CompassWedges.LETTER_RADIUS
+			: Math.min(39 * kit.u, inner - Math.max(northBox.getWidth(), northBox.getHeight()) / 2 - Math.max(1, kit.u));
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		for (int k = 0; k < 4; k++)
+		{
+			Font font = k == 0 ? kit.northLetter : kit.letter;
+			java.awt.font.GlyphVector glyph = font.createGlyphVector(g.getFontRenderContext(), CompassWedges.LETTERS[k]);
+			java.awt.geom.Rectangle2D box = glyph.getVisualBounds();
+			double a = rotation + k * Math.PI / 2;
+			java.awt.geom.AffineTransform at = new java.awt.geom.AffineTransform();
+			at.translate(Math.sin(a) * ring, -Math.cos(a) * ring);
+			at.rotate(rotation);
+			java.awt.Shape letter = at.createTransformedShape(glyph.getOutline((float) -box.getCenterX(), (float) -box.getCenterY()));
+			Graphics2D t = (Graphics2D) g.create();
+			try
+			{
+				if (s.dimmed)
+				{
+					t.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
+				}
+				if (dark)
+				{
+					t.setColor(Color.BLACK);
+					t.setStroke(kit.letterEdge);
+					t.draw(letter);
+				}
+				t.setColor(dark ? (k == 0 ? LETTER_NORTH : LETTER) : k == 0 ? w.northLetter : w.otherLetter);
+				t.fill(letter);
+			}
+			finally
+			{
+				t.dispose();
+			}
 		}
 	}
 
@@ -790,7 +921,7 @@ public final class OrbPainter
 	 * The square looks' compass: dark face, four tick marks, a red (north) and white needle and an "N" at the north
 	 * tip, all turned by the camera's yaw like the game's compass. Graphics are already centred and clipped.
 	 */
-	private static void paintNeedleFace(Graphics2D g, OrbState s, int inner, double scale)
+	private static void paintNeedleFace(Graphics2D g, OrbState s, int inner, double scale, boolean northLetter)
 	{
 		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 		g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
@@ -831,6 +962,10 @@ public final class OrbPainter
 			r.fill(new java.awt.geom.Ellipse2D.Double(-hub, -hub, 2 * hub, 2 * hub));
 			r.setColor(NEEDLE_TICK);
 			r.draw(new java.awt.geom.Ellipse2D.Double(-hub, -hub, 2 * hub, 2 * hub));
+			if (!northLetter)
+			{
+				return;
+			}
 			// the N sits past the north tip and stays upright while it circles
 			java.awt.font.GlyphVector glyph = kit.needleLetter.createGlyphVector(r.getFontRenderContext(), "N");
 			java.awt.geom.Rectangle2D box = glyph.getVisualBounds();
@@ -881,6 +1016,11 @@ public final class OrbPainter
 			g.setColor(NEEDLE_FACE);
 			g.fillRect(-inner, -inner, 2 * inner, 2 * inner);
 		}
+		if (s.compassWedges != null)
+		{
+			// the wedge shade and lines sit under this face's letters, as Compass Quadrants draws its letters last
+			s.compassWedges.paintFace(g, inner);
+		}
 		Graphics2D r = (Graphics2D) g.create();
 		try
 		{
@@ -909,9 +1049,11 @@ public final class OrbPainter
 			r.setColor(LETTER);
 			r.fill(new java.awt.geom.Ellipse2D.Double(-hub, -hub, 2 * hub, 2 * hub));
 			String[] names = COMPASS_NAMES;
+			// held-still wedges keep the letters with them (N at the top); the needle still shows true north
+			double letterTurn = s.compassWedges == null ? s.iconRotation : s.compassWedges.wedgeRotation();
 			for (int k = 0; k < 4; k++)
 			{
-				double a = s.iconRotation + k * Math.PI / 2;
+				double a = letterTurn + k * Math.PI / 2;
 				Font font = k == 0 ? northFont : kit.letter;
 				java.awt.font.GlyphVector glyph = font.createGlyphVector(r.getFontRenderContext(), names[k]);
 				java.awt.geom.Rectangle2D box = glyph.getVisualBounds();
@@ -930,7 +1072,9 @@ public final class OrbPainter
 					t.setColor(Color.BLACK);
 					t.setStroke(kit.letterEdge);
 					t.draw(letter);
-					t.setColor(k == 0 ? LETTER_NORTH : LETTER);
+					CompassWedges w = s.compassWedges;
+					boolean chosen = w != null && w.customLetters;
+					t.setColor(chosen ? (k == 0 ? w.northLetter : w.otherLetter) : k == 0 ? LETTER_NORTH : LETTER);
 					t.fill(letter);
 				}
 				finally
@@ -1309,7 +1453,7 @@ public final class OrbPainter
 	}
 
 	/** The regen-potion reminder rim: the same lighter cyan as the regen-potion line. */
-	private static final Color REGEN_CUE = mix(Palette.PRAYER, Color.WHITE, 0.45);
+	static final Color REGEN_CUE = mix(Palette.PRAYER, Color.WHITE, 0.45);
 	private static final int GHOST_BAND = new Color(255, 255, 255, 56).getRGB();
 	private static final int GHOST_LINE = new Color(255, 255, 255, 150).getRGB();
 	private static final int GHOST_BAND_DIM = new Color(255, 255, 255, (int) Math.round(56 * 0.55)).getRGB();
@@ -1718,7 +1862,7 @@ public final class OrbPainter
 	private static final Font FALLBACK = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
 
 	/** Game font at whole multiple m = max(1, floor(scale)), derived once per m. */
-	private static Font gameFont(double scale)
+	static Font gameFont(double scale)
 	{
 		Font base = FontManager.getRunescapeSmallFont();
 		if (base == null)
@@ -1804,7 +1948,7 @@ public final class OrbPainter
 	 * The pixel bounds of the text drawn with the widest digit for every digit (so a number never jumps), remembered per
 	 * font and text: the glyph work is not repeated every frame. The returned rectangle is shared: do not change it.
 	 */
-	private static Rectangle shapedBounds(Font font, String text)
+	static Rectangle shapedBounds(Font font, String text)
 	{
 		Map<String, Rectangle> m = SHAPED.computeIfAbsent(font, f -> new ConcurrentHashMap<>());
 		Rectangle r = m.get(text);
@@ -1991,7 +2135,21 @@ public final class OrbPainter
 		}
 	}
 
-	private static void drawText(Graphics2D g, String text, int cx, int baseline, int o, int m, Color colour, boolean outlined, boolean contrast)
+	/** "Inside at the top": where the icon goes, relative to the disc centre (inner = the disc's radius). */
+	static Rectangle iconTopBox(int inner)
+	{
+		int side = Math.max(4, (int) Math.round(inner * 0.7));
+		int bottom = -(int) Math.round(inner * 0.12);
+		return new Rectangle(-side / 2, bottom - side, side, side);
+	}
+
+	/** How far the number moves down when the icon is at the top. */
+	static int iconTopShift(int inner)
+	{
+		return (int) Math.round(inner * 0.3);
+	}
+
+		static void drawText(Graphics2D g, String text, int cx, int baseline, int o, int m, Color colour, boolean outlined, boolean contrast)
 	{
 		FontMetrics fm = g.getFontMetrics();
 		int x = cx - Math.round(fm.stringWidth(text) / 2f);
@@ -2016,7 +2174,7 @@ public final class OrbPainter
 	 * Second review m8: a dark number gets a white outline on a custom disc (as before) and on anything dark behind it,
 	 * so a dark "low" number colour stays readable on the default disc exactly when hitpoints are low.
 	 */
-	private static boolean contrast(OrbState s)
+	static boolean contrast(OrbState s)
 	{
 		return s.customDisc || darkText(behindNumber(s));
 	}
@@ -2040,7 +2198,7 @@ public final class OrbPainter
 		return Math.max(0, Math.min(1, v));
 	}
 
-	private static Color mix(Color a, Color b, double t)
+	static Color mix(Color a, Color b, double t)
 	{
 		return new Color(
 			(int) Math.round(a.getRed() + (b.getRed() - a.getRed()) * t),

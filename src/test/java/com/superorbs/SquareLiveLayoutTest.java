@@ -85,6 +85,10 @@ public class SquareLiveLayoutTest
 			game.plugin.onProfileChanged(new net.runelite.client.events.ProfileChanged());
 			for (OrbLook look : OrbLook.values())
 			{
+				if (look == OrbLook.BARS)
+				{
+					continue; // ring geometry; the bars have their own: BarsGameToScreenTest
+				}
 				game.written.put("look", look);
 				GameToScreen.Frame frame = game.frame();
 				assertEquals(SAVED.get(Orb.HP), centre(frame, Orb.HP));

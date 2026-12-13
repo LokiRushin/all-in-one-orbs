@@ -59,14 +59,6 @@ public class WiringMatrixTest
 	/** Settings read outside the game frame. PanelTest covers sidebar registration on the EDT. */
 	private static final Set<String> READ_OUTSIDE_FRAME = new HashSet<>(java.util.Arrays.asList("minimapToggleKey", "sidebarButton"));
 
-	/**
-	 * Retired keys: the world map and XP buttons show the game's own art, so their colours mean nothing. The keys stay
-	 * (hidden) so old configs load; they must stay hidden and unread.
-	 */
-	private static final Set<String> RETIRED = new HashSet<>(java.util.Arrays.asList(
-		"customWorldMapRingColour", "ringColourWorldMap", "customWorldMapInnerColour", "innerColourWorldMap",
-		"customXpOrbRingColour", "ringColourXpOrb", "customXpOrbInnerColour", "innerColourXpOrb"));
-
 	/** OrbState fields / constants the game cannot produce yet, with their task. */
 	private static final Map<String, String> PLANNED_STATE = new LinkedHashMap<>();
 
@@ -233,14 +225,6 @@ public class WiringMatrixTest
 				"customCompassInnerColour", true,
 				"ringColourCompass", java.awt.Color.CYAN,
 				"innerColourCompass", java.awt.Color.MAGENTA,
-				"customWorldMapRingColour", true,
-				"customWorldMapInnerColour", true,
-				"ringColourWorldMap", java.awt.Color.CYAN,
-				"innerColourWorldMap", java.awt.Color.MAGENTA,
-				"customXpOrbRingColour", true,
-				"customXpOrbInnerColour", true,
-				"ringColourXpOrb", java.awt.Color.CYAN,
-				"innerColourXpOrb", java.awt.Color.MAGENTA,
 				"alwaysUseMyColours", true), m);
 		run(Preset.MINIMAL, Scenarios.s("run shows its solid border", g -> g.energy(6070, true).frame()),
 			Scenarios.with("runRingMode", com.superorbs.model.RunRingMode.NONE), m);
@@ -325,14 +309,6 @@ public class WiringMatrixTest
 			}
 			String key = ci.keyName();
 			boolean read = m.reads.contains(me.getName());
-			if (RETIRED.contains(key))
-			{
-				if (read || !ci.hidden())
-				{
-					bad.add(key + " is retired: it must be hidden and never read (read=" + read + ")");
-				}
-				continue;
-			}
 			if (!read && !PLANNED_IN_CODE.containsKey(key) && !READ_OUTSIDE_FRAME.contains(key)
 				&& !COVERED.containsKey(featureOf(key)))
 			{

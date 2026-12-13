@@ -26,7 +26,6 @@ public interface SuperOrbsConfig extends Config {
 		}
 	}
 
-	String LEGACY_ART="Kept for old settings only; the world map and XP buttons show the game's own art.";
 	String LENGTH_HELP=" bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.";
 	String WIDTH_HELP=" bar in Bars, 6 to 80 pixels at normal scale ";
 	String RAIL_HELP=" bar's timer rail and the bar in Bars, 0 to 10 pixels at normal scale (default 1); 0 = flush.";
@@ -497,38 +496,6 @@ public interface SuperOrbsConfig extends Config {
 	@ConfigItem(keyName="innerColourCompass",name="Compass inner colour",
 		description="Choose the colour of the Compass background behind the game art (default #686256). Needs 'Custom Compass inner colour' on.",position=20,section=S_COLOURS)
 	default Color innerColourCompass() { return new Color(0x686256); }
-
-	@ConfigItem(hidden=true,keyName="customWorldMapRingColour",name="Custom World map ring colour",
-		description=LEGACY_ART,position=21,section=S_COLOURS)
-	default boolean customWorldMapRingColour() { return false; }
-
-	@ConfigItem(hidden=true,keyName="ringColourWorldMap",name="World map ring colour",
-		description=LEGACY_ART,position=22,section=S_COLOURS)
-	default Color ringColourWorldMap() { return new Color(0x686256); }
-
-	@ConfigItem(hidden=true,keyName="customWorldMapInnerColour",name="Custom World map inner colour",
-		description=LEGACY_ART,position=23,section=S_COLOURS)
-	default boolean customWorldMapInnerColour() { return false; }
-
-	@ConfigItem(hidden=true,keyName="innerColourWorldMap",name="World map inner colour",
-		description=LEGACY_ART,position=24,section=S_COLOURS)
-	default Color innerColourWorldMap() { return new Color(0x686256); }
-
-	@ConfigItem(hidden=true,keyName="customXpOrbRingColour",name="Custom XP orb ring colour",
-		description=LEGACY_ART,position=25,section=S_COLOURS)
-	default boolean customXpOrbRingColour() { return false; }
-
-	@ConfigItem(hidden=true,keyName="ringColourXpOrb",name="XP orb ring colour",
-		description=LEGACY_ART,position=26,section=S_COLOURS)
-	default Color ringColourXpOrb() { return new Color(0x686256); }
-
-	@ConfigItem(hidden=true,keyName="customXpOrbInnerColour",name="Custom XP orb inner colour",
-		description=LEGACY_ART,position=27,section=S_COLOURS)
-	default boolean customXpOrbInnerColour() { return false; }
-
-	@ConfigItem(hidden=true,keyName="innerColourXpOrb",name="XP orb inner colour",
-		description=LEGACY_ART,position=28,section=S_COLOURS)
-	default Color innerColourXpOrb() { return new Color(0x686256); }
 
 	@ConfigItem(keyName="hpColourRamp",name="Colour by health",
 		description="Changes the hitpoints gauge from green to yellow to red as health falls (default off). Applies to Rings and both square looks.",position=9,section=S_HITPOINTS)

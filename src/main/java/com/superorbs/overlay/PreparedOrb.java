@@ -67,6 +67,7 @@ final class PreparedOrb {
 		if(frame < retryAt) return false;
 		var disc=plan.get(orb);
 		if(disc==null) return false;
+		cuts=cuts(disc,plan);
 		boolean painting=false;
 		try {
 			force("state");
@@ -81,6 +82,7 @@ final class PreparedOrb {
 				hoverLevel=hover.level(orb);
 				markSpot=hover.marksLiveSpot(orb);
 				glows=hover.glows();
+				keepOut=hover.keepOut();
 			} catch(RuntimeException | LinkageError failure) { report(LOG,"the hover cue",failure); }
 			var bar=st.shape==OrbShape.BAR && !orb.isMapControl() ? disc.getSize() : null;
 			var labelPlan=st.secondLine.isEmpty() || bar!=null ? null : plan;
@@ -172,8 +174,50 @@ final class PreparedOrb {
 	/** The hover level for the glow: none on a plain hover with "Hover glow" off (a covered orb keeps its cue). */
 	private int glowLevel() { return lastHover==3 || glows ? lastHover : 0; }
 
-	boolean present(Graphics2D graphics,Rectangle target,long frame,int originX,int originY) {
+	private static final int B=1 << 15;
+	private Rectangle[] cuts={},keepOut={};
+	/**
+	 * Owner 2026-12-13 ("the outer glow extends to other orbs"): past the half-way line of the gap to a neighbour within
+	 * this orb's painted margin nothing of it is drawn, beside the neighbour too. Relative to the face.
+	 */
+	private static Rectangle[] cuts(Rectangle f,Map<Orb,Rectangle> plan) {
+		int m=outerMargin(f);
+		var out=new java.util.ArrayList<Rectangle>();
+		for(var n : plan.values()) {
+			var x=span(f.x,f.width,n.x,n.width,m);
+			var y=span(f.y,f.height,n.y,n.height,m);
+			if(x!=null && y!=null && x[1]-x[0]+y[1]-y[0] < 4*B) out.add(new Rectangle(x[0],y[0],x[1]-x[0],y[1]-y[0]));
+		}
+		return out.toArray(new Rectangle[0]);
+	}
+
+	/** Along one axis: the neighbour's side of the half-way line, everything when they overlap, null when out of reach. */
+	private static int[] span(int a,int al,int b,int bl,int m) {
+		if(b>=a+al) {
+			int mid=(a+al+b+1)/2;
+			return mid-a-al < m ? new int[] {mid-a,B} : null;
+		}
+		if(b+bl<=a) {
+			int mid=(b+bl+a)/2;
+			return a-mid < m ? new int[] {-B,mid-a} : null;
+		}
+		return new int[] {-B,B};
+	}
+
+	/** The graphics without the cuts and the game's tooltips (none: as given). */
+	private Graphics2D clip(Graphics2D g,int fx,int fy,int ox,int oy) {
+		if(cuts.length+keepOut.length==0) return g;
+		var a=new java.awt.geom.Area(new Rectangle(-B,-B,2*B,2*B));
+		for(var c : cuts) a.subtract(new java.awt.geom.Area(new Rectangle(c.x+fx,c.y+fy,c.width,c.height)));
+		for(var k : keepOut) a.subtract(new java.awt.geom.Area(new Rectangle(k.x-ox,k.y-oy,k.width,k.height)));
+		g=(Graphics2D) g.create();
+		g.clip(a);
+		return g;
+	}
+
+	boolean present(Graphics2D g0,Rectangle target,long frame,int originX,int originY) {
 		if(target==null || readyFrame!=frame) return false;
+		var graphics=clip(g0,target.x-originX,target.y-originY,originX,originY);
 		try {
 			if(barFace!=null) {
 				var face=new Rectangle(target.x-originX,target.y-originY,target.width,target.height);
@@ -191,7 +235,7 @@ final class PreparedOrb {
 				drawnFrame=frame;
 				return true;
 			}
-		} catch(RuntimeException | LinkageError failure) { report(LOG,"presenting the "+orb+" ring",failure); }
+		} catch(RuntimeException | LinkageError failure) { report(LOG,"presenting the "+orb+" ring",failure); } finally { if(graphics!=g0) graphics.dispose(); }
 		return false;
 	}
 }

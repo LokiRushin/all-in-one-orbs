@@ -189,8 +189,9 @@ public class FrameCostTest
 		// game part hidden, GameParts reads only the four minimap masks (getWidget 175 / 197 -> 121 / 143)
 		// owner 2026-12-13, Detached minimap on by default: +2 getWidget (the minimap container looked up for the
 		// layout cache's inputs, both layouts while none is shown, as in this harness); widget calls unchanged
-		pin("GROUP", steadyFrame(), 760, 123, 0, 170);
-		pin("SINGLE", steadyFrame("groupOrbs", false), 820, 145, 0, 171);
+		// owner 2026-12-13, no orb over the game's tooltips: +12 getWidget (the 12 tooltip widgets, once per frame)
+		pin("GROUP", steadyFrame(), 760, 135, 0, 170);
+		pin("SINGLE", steadyFrame("groupOrbs", false), 820, 157, 0, 171);
 	}
 
 	@Test

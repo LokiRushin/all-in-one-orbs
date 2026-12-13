@@ -1077,6 +1077,8 @@ public final class GameToScreen
 			dx += positionOverlays ? 0 : (d == null ? 0 : d.width + 10);
 		}
 		Graphics2D top = img.createGraphics();
+		// RuneLite's ABOVE_WIDGETS overlays drawn after ours, then its tooltips (the late widgets stand for both)
+		overlays.stream().filter(o -> "SuperOrbsTipPresentation".equals(o.getName())).forEach(o -> o.render(top));
 		lateWidgets.accept(top);
 		overlays.stream().filter(o -> "SuperOrbsPresentation".equals(o.getName())).forEach(o -> o.render(top));
 		top.dispose();

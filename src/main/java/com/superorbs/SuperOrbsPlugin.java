@@ -71,26 +71,32 @@ public class SuperOrbsPlugin extends Plugin {
 	@Inject
 	DrawManager drawManager;
 	private final Runnable drawComplete=this::onDrawComplete;
-	private final Overlay ringPresentation=new Overlay() {
-		{
-			setPosition(OverlayPosition.DYNAMIC);
-			setLayer(OverlayLayer.ALWAYS_ON_TOP);
-		}
+	private final Overlay ringPresentation=presenter(false),tipPresentation=presenter(true);
+	/**
+	 * Draws the rings the normal pass left (moved single orbs: above later widgets) on top of everything; owner
+	 * 2026-12-13: while RuneLite has a tooltip they are drawn just before it instead (the last dynamic overlay).
+	 */
+	private Overlay presenter(boolean tips) {
+		return new Overlay() {
+			{
+				setPosition(OverlayPosition.DYNAMIC);
+				setLayer(tips ? OverlayLayer.ABOVE_WIDGETS : OverlayLayer.ALWAYS_ON_TOP);
+				if(tips) setPriority(Float.MAX_VALUE);
+			}
 
-		@Override public String getName() { return "SuperOrbsPresentation"; }
+			@Override public String getName() { return tips ? "SuperOrbsTipPresentation" : "SuperOrbsPresentation"; }
 
-		@Override public Dimension render(java.awt.Graphics2D graphics) {
-			if(menuOpenNow()) {
+			@Override public Dimension render(java.awt.Graphics2D graphics) {
 				// C1: never paint above the game's open menu; the normal pass presented the rings under it
+				if(tips ? tooltipManager==null || tooltipManager.getTooltips().isEmpty() : menuOpenNow()) return null;
+				for(Overlay overlay : overlayView) {
+					if(overlay!=previewOverlay) ((OrbBounds) overlay).presentMissed(graphics);
+				}
+				if(!tips && previewOverlay!=null) previewOverlay.presentMissed(graphics);
 				return null;
 			}
-			for(Overlay overlay : overlayView) {
-				if(overlay!=previewOverlay) ((OrbBounds) overlay).presentMissed(graphics);
-			}
-			if(previewOverlay!=null) previewOverlay.presentMissed(graphics);
-			return null;
-		}
-	};
+		};
+	}
 	private boolean menuOpenNow() {
 		try { return client!=null && client.isMenuOpen(); } catch(RuntimeException e) { return false; }
 	}
@@ -946,7 +952,10 @@ public class SuperOrbsPlugin extends Plugin {
 		hiddenNoteCheck=true;
 		if(keyManager!=null) keyManager.registerKeyListener(minimapToggle.hotkey());
 		registerOverlays();
-		if(client!=null) overlayManager.add(ringPresentation);
+		if(client!=null) {
+			overlayManager.add(ringPresentation);
+			overlayManager.add(tipPresentation);
+		}
 		if(drawManager!=null) drawManager.registerEveryFrameListener(drawComplete);
 		syncMinimapEye();
 		syncOverheads();
@@ -1036,7 +1045,7 @@ public class SuperOrbsPlugin extends Plugin {
 		vitals=null;
 		stateSource=NOTHING;
 		quietly(this::removeOverlays);
-		if(client!=null) quietly(() -> overlayManager.remove(ringPresentation));
+		if(client!=null) for(var o : new Overlay[] {ringPresentation,tipPresentation}) quietly(() -> overlayManager.remove(o));
 		if(drawManager!=null) quietly(() -> drawManager.unregisterEveryFrameListener(drawComplete));
 		for(Overlay o : screenCues) quietly(() -> overlayManager.remove(o));
 		screenCues.clear();
@@ -3069,6 +3078,25 @@ public class SuperOrbsPlugin extends Plugin {
 		builtGrouped=grouped; // published with the overlay list it was built for
 	}
 
+	/** Owner 2026-12-13: the game's tooltip widgets next to the orbs (side panels, orbs, buffs); no orb draws over them. */
+	private static final int[] TIPS={Prayerbook.TOOLTIP,MagicSpellbook.TOOLTIP,Stats.TOOLTIP,Equipment.TOOLTIP,
+		CombatInterface.TOOLTIP,Emote.TOOLTIP,Orbs.TOOLTIP,OrbsNomap.TOOLTIP,BuffBar.TOOLTIP,StatBoostsHud.TOOLTIP,
+		SettingsSide.TOOLTIP,XpDrops.TOOLTIP};
+	private long tipsFrame=-1;
+	private Rectangle[] tips={};
+	private Rectangle[] gameTips() {
+		if(tipsFrame!=frameNo && client!=null) {
+			tipsFrame=frameNo;
+			var open=new ArrayList<Rectangle>();
+			for(int id : TIPS) {
+				var w=client.getWidget(id);
+				if(w!=null && !w.isHidden()) open.add(w.getBounds());
+			}
+			tips=open.toArray(new Rectangle[0]);
+		}
+		return tips;
+	}
+
 	/** The "Hover glow" setting, read on start and on its change (never per frame). */
 	private volatile boolean hoverGlow=true;
 	private void configureOrbOverlay(Overlay overlay) {
@@ -3079,6 +3107,8 @@ public class SuperOrbsPlugin extends Plugin {
 			@Override public int level(Orb o) { return hoverLevel(o); }
 
 			@Override public boolean glows() { return hoverGlow; }
+
+			@Override public Rectangle[] keepOut() { return gameTips(); }
 
 			@Override public boolean marksLiveSpot(Orb o) {
 				// tester 2026-12-12: the whole face is the game's button, so there is no smaller spot to show

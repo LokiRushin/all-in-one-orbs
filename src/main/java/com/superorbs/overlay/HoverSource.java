@@ -11,4 +11,7 @@ public interface HoverSource {
 
 	/** The glow round a hovered orb (the "Hover glow" setting); the covered shade is drawn either way. */
 	default boolean glows() { return true; }
+
+	/** Canvas areas no orb may draw over this frame: the game's open tooltips. */
+	default java.awt.Rectangle[] keepOut() { return new java.awt.Rectangle[0]; }
 }

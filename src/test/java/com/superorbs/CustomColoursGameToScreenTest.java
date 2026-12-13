@@ -107,7 +107,7 @@ public class CustomColoursGameToScreenTest
 				{
 					if (orb == Orb.WORLD_MAP || orb == Orb.XP_ORB)
 					{
-						continue; // the game's own art: no colour choices (their keys are retired, see WiringMatrixTest)
+						continue; // the game's own art: no colour choices
 					}
 					OrbColours colours = OrbColours.valueOf(orb.name());
 					game.written.put(colours.ringColourKey, RING);

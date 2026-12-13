@@ -92,6 +92,20 @@ public final class SingleSpots
 		Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
 		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid)
 	{
+		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls, barsAvoid,
+			Collections.emptySet(), Collections.emptyList());
+	}
+
+	/**
+	 * As above. {@code manual}: the orbs the player placed (a drag). Owner, live 2026-12-12: a bar placed by hand may sit
+	 * flush against the canvas edge and touch other faces; only its face keeps off the game's visible parts. The
+	 * others (placed by us) keep their clear gap, and also keep off {@code autoAvoid} (the open side panel).
+	 */
+	public static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
+		Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
+		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
+		java.util.Set<Orb> manual, List<Rectangle> autoAvoid)
+	{
 		Map<Orb, Point> out = new EnumMap<>(Orb.class);
 		List<Rectangle> rings = new ArrayList<>();
 		List<Rectangle> clicks = new ArrayList<>();
@@ -105,8 +119,10 @@ public final class SingleSpots
 			List<Dimension> sizes = buttons.getOrDefault(o, Collections.emptyList());
 			int extra = below.getOrDefault(o, 0);
 			Footprint f = feet.get(o);
-			w = clamp(w, f, extra, cw, ch);
-			Point at = free(w, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, controls, barsAvoid)
+			boolean byHand = manual.contains(o);
+			List<Rectangle> parts = byHand || autoAvoid.isEmpty() ? controls : join(controls, autoAvoid);
+			w = clamp(w, f, extra, cw, ch, byHand);
+			Point at = free(w, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand)
 				? w : null;
 			if (at == null)
 			{
@@ -114,7 +130,7 @@ public final class SingleSpots
 				for (int i = 0; i < offs.length && at == null; i += 2)
 				{
 					Point c = new Point(w.x + offs[i], w.y + offs[i + 1]);
-					if (free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, controls, barsAvoid))
+					if (free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand))
 					{
 						at = c;
 					}
@@ -139,10 +155,21 @@ public final class SingleSpots
 
 	static Point clamp(Point centre, Footprint f, int below, int width, int height)
 	{
-		return new Point(width <= 0 ? centre.x
-				: f.centreX + com.superorbs.layout.CanvasPlacement.clamp(centre.x - f.centreX, width, f.boxWidth),
-			height <= 0 ? centre.y
-				: f.centreY + com.superorbs.layout.CanvasPlacement.clamp(centre.y - f.centreY, height, f.boxHeight + below));
+		return clamp(centre, f, below, width, height, true);
+	}
+
+	static Point clamp(Point centre, Footprint f, int below, int width, int height, boolean manual)
+	{
+		return new Point(width <= 0 ? centre.x : f.centreX + f.clampBoxX(centre.x - f.centreX, width, manual),
+			height <= 0 ? centre.y : f.centreY + f.clampBoxY(centre.y - f.centreY, height, below, manual));
+	}
+
+	private static List<Rectangle> join(List<Rectangle> a, List<Rectangle> b)
+	{
+		List<Rectangle> all = new ArrayList<>(a.size() + b.size());
+		all.addAll(a);
+		all.addAll(b);
+		return all;
 	}
 
 	static Rectangle ring(Point c, int radius)
@@ -156,22 +183,35 @@ public final class SingleSpots
 	 */
 	private static boolean free(Point c, List<Dimension> sizes, Footprint f, int below, int cw, int ch,
 		List<Rectangle> rings, List<Rectangle> clicks, OrbShape shape,
-		double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid)
+		double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid, boolean byHand)
 	{
 		int left = c.x - f.centreX;
 		int top = c.y - f.centreY;
-		if (cw > 0 && ch > 0 && (left < 0 || top < 0 || left + f.boxWidth > cw || top + f.boxHeight + below > ch))
+		Rectangle ring = f.face(c);
+		boolean faceOnly = f.bar() && byHand;
+		if (faceOnly)
+		{
+			// owner, live 2026-12-12: a bar placed by hand may sit flush against the canvas edge
+			if (cw > 0 && ch > 0 && (ring.x < 0 || ring.y < 0 || ring.x + ring.width > cw || ring.y + ring.height > ch))
+			{
+				return false;
+			}
+		}
+		else if (cw > 0 && ch > 0 && (left < 0 || top < 0 || left + f.boxWidth > cw || top + f.boxHeight + below > ch))
 		{
 			return false;
 		}
-		Rectangle ring = f.face(c);
 		int radius = f.faceWidth / 2;
 		boolean bar = f.clear > 0;
 		if (bar)
 		{
-			// a bar's whole painted reach (rail, rim, hover halo) plus its clear gap stays off the game's parts
+			// a bar's whole painted reach (rail, rim, hover halo) plus its clear gap stays off the game's parts; owner,
+			// live 2026-12-12: one placed by hand keeps only its FACE off them (rail and halo may overlap)
 			Rectangle reach = new Rectangle(ring);
-			reach.grow(OrbPainter.outerMargin(ring) + f.clear, OrbPainter.outerMargin(ring) + f.clear);
+			if (!faceOnly)
+			{
+				reach.grow(OrbPainter.outerMargin(ring) + f.clear, OrbPainter.outerMargin(ring) + f.clear);
+			}
 			for (Rectangle part : compass)
 			{
 				if (reach.intersects(part))
@@ -206,9 +246,10 @@ public final class SingleSpots
 			Rectangle other = rings.get(i);
 			if (bar || other.width != other.height)
 			{
-				// bars: the two painted margins and a clear gap (at least 2 pixels, or "Gap") apart
-				if (tooClose(ring, other, OrbPainter.outerMargin(ring) + OrbPainter.outerMargin(other)
-					+ Math.max(gap, bar ? f.clear : 2)))
+				// owner, live 2026-12-12: a bar placed by hand may touch another face, never overlap it ("Gap" is the
+				// group's); ours keep the two painted margins and a clear gap (at least 2 pixels, or "Gap") apart
+				if (faceOnly ? ring.intersects(other) : tooClose(ring, other, OrbPainter.outerMargin(ring)
+					+ OrbPainter.outerMargin(other) + Math.max(gap, bar ? f.clear : 2)))
 				{
 					return false;
 				}
@@ -242,6 +283,20 @@ public final class SingleSpots
 					return false;
 				}
 			}
+		}
+		if (faceOnly)
+		{
+			for (Rectangle button : buttons)
+			{
+				for (Rectangle control : controls)
+				{
+					if (button.intersects(control))
+					{
+						return false;
+					}
+				}
+			}
+			return NativeOrbs.fitsBeside(shape, ring, buttons, rings, clicks);
 		}
 		return clearOf(shape, ring, buttons, controls) && NativeOrbs.fitsBeside(shape, ring, buttons, rings, clicks);
 	}

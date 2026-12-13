@@ -267,6 +267,10 @@ public final class GameToScreen
 
 	/** Opt-in: what the plugin writes through the config manager is what the config answers afterwards. */
 	public boolean writesStick;
+	/** RuneLite's overlay manager mock (its reset is modelled). */
+	public OverlayManager overlayManager;
+	/** Overlays that are not ours (RuneLite's own widget overlays), seen through the overlay manager. */
+	public final List<Overlay> foreignOverlays = new java.util.ArrayList<>();
 	public final Map<String, Object> written = new HashMap<>();
 
 	public GameToScreen(SuperOrbsConfig base)
@@ -391,11 +395,20 @@ public final class GameToScreen
 			return null;
 		}).when(ct).invokeLater(any(Runnable.class));
 		OverlayManager om = m(OverlayManager.class);
+		overlayManager = om;
 		org.mockito.Mockito.doAnswer(i ->
 		{
 			overlays.add(i.getArgument(0));
 			return null;
 		}).when(om).add(any(Overlay.class));
+		// OverlayManager.anyMatch: our overlays and other plugins' / RuneLite's own (foreignOverlays)
+		when(om.anyMatch(any())).thenAnswer(i ->
+		{
+			java.util.function.Predicate<Overlay> test = i.getArgument(0);
+			List<Overlay> all = new java.util.ArrayList<>(overlays);
+			all.addAll(foreignOverlays);
+			return all.stream().anyMatch(test);
+		});
 		org.mockito.Mockito.doAnswer(i ->
 		{
 			overlays.remove(i.<Overlay>getArgument(0));
@@ -409,6 +422,26 @@ public final class GameToScreen
 			savedOverlays.add(i.getArgument(0));
 			return null;
 		}).when(om).saveOverlay(any(Overlay.class));
+		// RuneLite's OverlayManager.resetOverlay: Overlay.reset() (no saved spot, size or position), then saveOverlay,
+		// whose unset of the saved keys posts ConfigChanged (group runelite) on the same thread
+		org.mockito.Mockito.doAnswer(i ->
+		{
+			Overlay o = i.getArgument(0);
+			o.setPreferredPosition(null);
+			o.setPreferredSize(null);
+			o.setPreferredLocation(null);
+			savedOverlays.add(o);
+			for (String suffix : new String[]{"_preferredPosition", "_preferredSize", "_preferredLocation", "_origin",
+				"_originX", "_originY"})
+			{
+				net.runelite.client.events.ConfigChanged unset = new net.runelite.client.events.ConfigChanged();
+				unset.setGroup("runelite");
+				unset.setKey(o.getName() + suffix);
+				unset.setNewValue(null);
+				plugin.onConfigChanged(unset);
+			}
+			return null;
+		}).when(om).resetOverlay(any(Overlay.class));
 		org.mockito.Mockito.doAnswer(i ->
 		{
 			notifications.add(i.getArgument(0));
@@ -529,7 +562,7 @@ public final class GameToScreen
 		}
 	}
 
-	private Object get(String name)
+	public Object get(String name)
 	{
 		try
 		{

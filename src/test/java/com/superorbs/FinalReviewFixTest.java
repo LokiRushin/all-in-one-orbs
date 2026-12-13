@@ -508,6 +508,8 @@ public class FinalReviewFixTest
 		g.frame();
 		g.checkR1 = false;
 		g.failPlacing(Orb.PRAYER);
+		// Displace the button so the first pass attempts the refused move even with a retained layout.
+		g.gameOrb(Orb.PRAYER)[0].relX += 20;
 		int ringFrames = 0;
 		for (int i = 0; i < 600; i++)
 		{

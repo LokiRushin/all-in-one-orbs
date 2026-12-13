@@ -45,7 +45,7 @@ Every setting has a tooltip that says what it does and its default. The sections
 
 | Section | What is in it |
 | --- | --- |
-| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**, **Show world map orb** and **Show XP orb**. **Stop clicks passing through**. **Right-click Toggle minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel** and **Detached minimap**. |
+| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**, **Show world map orb** and **Show XP orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel** and **Detached minimap**. |
 | Look | Choose Rings, Classic, Square, Rounded Square or Bars. Each bar has a length and width setting (**Hitpoints bar length**, **Hitpoints bar width** and the same for prayer, run and special attack). Rings and both square looks support **Ring thickness** and **Rim** (Dark, Silver or None). The square looks draw their own compass, chosen with **Compass face** (Needle, Letters ring, or Game image: the game's or your resource pack's compass art). **Full colour**, **Low colour** and **Smooth fade** for the numbers. **Show percent instead of number**, **Dim when switched off**, **Show orb icons** (Off, Inside or Inside at the top; for orbs and bars) and **Reduced motion**. |
 | Compass | **Click a wedge to face it** (left-click a quarter of the compass ring), **Wedges follow the compass** (off: north stays at the top, a rim mark shows true north), **Wedge lines** (Always, On hover, Never), **Shade the hovered wedge**, their colours, **All four letters** and the letter colours. |
 | Hitpoints | **Hitpoint regen ring**, **Low hitpoints flash** with **Low hitpoints at**, an optional pulse, the **Next poison/venom hit line**, poison, venom and disease colours, **Colour by health** and the **Hitpoints hover tooltip**. |
@@ -132,8 +132,8 @@ icons show once, never twice. Nothing shows on the Ruinous Powers book.
 
 ### Minimap
 
-Set **Minimap toggle key**, use **Toggle minimap** in an orb's right-click menu or enable the **Minimap eye button**
-to hide or show the map. In resizable mode, **Detached minimap** lets you Alt-drag the visible map and its buttons as
+Set **Minimap toggle key**, use **Hide minimap** or **Show minimap** in a ring's or control's right-click menu, or
+enable the **Minimap eye button** to hide or show the map. In resizable mode, **Detached minimap** lets you Alt-drag the visible map and its buttons as
 one block. Dragged orbs, groups and the detached minimap follow the nearest canvas edge or centre on each axis.
 When the canvas shrinks, they move into view and return to their saved spots when there is room again.
 
@@ -142,6 +142,15 @@ Rim and UI scale. They stay available with **Hide minimap** on. In a resizable g
 `XP_ORB` in **Order**.
 In single mode each control has its own saved position for the current profile and window mode. Alt-right-click
 returns it to its place by the minimap. **Hide compass**, **Hide world map orb** and **Hide XP orb** hide the corresponding control.
+
+#### Getting the minimap or map orb back
+
+- Right-click the compass, an orb or a bar and pick **Show minimap** or **Show world map orb** (the second appears
+  only while the world map orb is hidden). These entries are on by default (**Right-click Show/Hide minimap**).
+- Or turn off **Hide minimap** or **Hide world map orb** in the plugin settings.
+- While either is hidden, one chat line per session says this too.
+- Alt-right-click a moved minimap block or control to put it back in its place by the minimap.
+- Turning the plugin off gives the game's own minimap and orbs back.
 
 Left-click the compass to face north (or, with **Click a wedge to face it** on, the way of the wedge you click). Its needle and letters follow the camera, and the game supplies the right-click
 directions. The globe opens the world map. Its menu keeps the floating and fullscreen options the game offers.
@@ -187,8 +196,8 @@ and the spec-on highlight. With **Always use my colours** enabled, rely on the n
   added; the game's own options stay as they are.
 - A ring or bar under an open interface (bank, Grand Exchange, world map) is not drawn and lets that interface have
   the click; the game's own orb shows in its usual spot until the interface closes.
-- No hotkey or menu entry of this plugin does anything in the game: the minimap key and **Toggle minimap** only flip
-  the **Hide minimap** setting, and **Remind me here** only saves a place.
+- No hotkey or menu entry of this plugin does anything in the game: the minimap key and **Show minimap** / **Hide minimap** only
+  flip the **Hide minimap** setting, **Show world map orb** only switches off **Hide world map orb**, and **Remind me here** only saves a place.
 - Hover boxes mark estimated timings and show **?** when the phase is unknown.
 - The metronome plays the game's own sound effects and does not change your sound settings. The plugin starts no
   extra threads.
@@ -232,7 +241,7 @@ of the file named. This list gathers those notices in one place.
 - The flick line's sweep formula (x = cx - r cos(pi t), half-height r sin(pi t)) follows the core RuneLite
   `PrayerFlickOverlay`, BSD 2-Clause, copyright (c) Adam and RuneLite contributors; implemented here on our pixel grid.
   Only the formula was reused.
-- The minimap toggle (a hotkey plus a "Toggle minimap" menu entry with a click handler; `MinimapToggle`), the compass
+- The minimap toggle (a hotkey plus "Show minimap" / "Hide minimap" menu entries with a click handler; `MinimapToggle`), the compass
   and Logout-X widget ids (`GameParts`) and the side-panel signal (variable -1 = closed, modern layout test, cutscene
   skip; `SuperOrbsPlugin.sidePanelClosed`) follow Compact Orbs by its-cue, BSD 2-Clause, copyright (c) 2025 cue. No
   code is copied, only ids and ideas. The hotkey's typing guard (focused input field, chat-box dialog, world map

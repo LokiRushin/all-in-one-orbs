@@ -68,6 +68,11 @@ final class CompassFrame
 		return true;
 	}
 
+	void remember(LayoutState state)
+	{
+		hidden.forEach(state::remember);
+	}
+
 	private boolean suppress(Widget widget, Rectangle cut, Rectangle map, Map<Widget, Boolean> checked)
 	{
 		if (widget == null || widget.isHidden() || checked.put(widget, true) != null)
@@ -89,7 +94,7 @@ final class CompassFrame
 		if (standalone)
 		{
 			hidden.add(widget);
-			widget.setHidden(true);
+			WidgetWrites.write(widget).setHidden(true);
 			return true;
 		}
 		Map<Integer, SpritePixels> overrides = client.getWidgetSpriteOverrides();
@@ -162,7 +167,7 @@ final class CompassFrame
 	{
 		for (Widget widget : hidden)
 		{
-			Failsafe.quietly(() -> widget.setHidden(false));
+			Failsafe.quietly(() -> WidgetWrites.write(widget).setHidden(false));
 		}
 		hidden.clear();
 		if (!applied.isEmpty())

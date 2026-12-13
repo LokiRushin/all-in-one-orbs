@@ -72,7 +72,7 @@ public class SquareLookTest
 				game.plugin.onMenuOpened(new MenuOpened());
 				if (look == OrbLook.SQUARE)
 				{
-					verify(entry).setOption(MinimapToggle.OPTION);
+					verify(entry).setOption(MinimapToggle.HIDE);
 					verify(entry).setOption(BugReport.MENU_OPTION);
 				}
 				else

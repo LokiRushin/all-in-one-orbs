@@ -59,8 +59,12 @@ public class SingleDragTest
 						// an orb's box is 2 PAD square; a bar's box is its own (the drop keeps the box on the canvas)
 						com.superorbs.overlay.Footprint f = look == OrbLook.BARS
 							? BarsGameToScreenTest.single(game, Orb.RUN).footprintNow() : com.superorbs.overlay.Footprint.orb(1);
-						Point expected = new Point(corner.x == 0 ? f.centreX : WIDTH - (f.boxWidth - f.centreX),
-							corner.y == 0 ? f.centreY : HEIGHT - (f.boxHeight - f.centreY));
+						Point expected = look == OrbLook.BARS
+							// owner, live 2026-12-12: a bar's face sits flush in the corner (its margin is cut off)
+							? new Point(corner.x == 0 ? f.faceWidth / 2 : WIDTH - (f.faceWidth - f.faceWidth / 2),
+								corner.y == 0 ? f.faceHeight / 2 : HEIGHT - (f.faceHeight - f.faceHeight / 2))
+							: new Point(corner.x == 0 ? f.centreX : WIDTH - (f.boxWidth - f.centreX),
+								corner.y == 0 ? f.centreY : HEIGHT - (f.boxHeight - f.centreY));
 						press(drag, centre(frame, Orb.RUN));
 						assertTrue(drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, corner)).isConsumed());
 						assertEquals(expected, centre(game.frame(), Orb.RUN));
@@ -106,7 +110,15 @@ public class SingleDragTest
 						Point pointer = new Point(target.x, target.y + dy);
 						drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, pointer));
 						GameToScreen.Frame frame = game.frame();
-						assertEquals(pointer, centre(frame, Orb.SPEC));
+						if (look == OrbLook.BARS)
+						{
+							// owner, live 2026-12-12: a dragged bar snaps to a nearby edge (6 px x scale)
+							assertTrue(pointer + " " + centre(frame, Orb.SPEC), pointer.distance(centre(frame, Orb.SPEC)) <= 9);
+						}
+						else
+						{
+							assertEquals(pointer, centre(frame, Orb.SPEC));
+						}
 						assertEquals(target, centre(frame, Orb.HP));
 						assertFalse(frame.gameOrbVisible(Orb.SPEC));
 						assertFalse(frame.gameOrbVisible(Orb.HP));
@@ -117,11 +129,12 @@ public class SingleDragTest
 					Point settled = centre(frame, Orb.SPEC);
 					if (look == OrbLook.BARS)
 					{
-						// bars keep their painted margins apart plus the gap
+						// owner, live 2026-12-12: a bar placed by hand may touch the other face, never overlap it ("Gap"
+						// is the group's)
 						Rectangle a = frame.canvas.get(Orb.HP);
 						Rectangle b = frame.canvas.get(Orb.SPEC);
 						int apart = com.superorbs.overlay.OrbTooltips.gap(a, b);
-						assertTrue(look + " gap " + gap + ": " + a + " " + b, apart >= gap
+						assertTrue(look + " gap " + gap + ": " + a + " " + b, !a.intersects(b)
 							&& apart <= OrbPainter.outerMargin(a) + OrbPainter.outerMargin(b) + gap + 2);
 					}
 					else
@@ -247,6 +260,199 @@ public class SingleDragTest
 			{
 				game.shutDown();
 			}
+		}
+	}
+
+	/**
+	 * Owner live test 2026-12-12 (A): a bar placed by hand sits flush against the canvas edge; its rail and halo may be
+	 * cut off by the canvas, the face never is.
+	 */
+	@Test
+	public void aDraggedBarSitsFlushAgainstTheCanvasEdges()
+	{
+		GameToScreen game = game(OrbLook.BARS, 8);
+		try
+		{
+			GameToScreen.Frame frame = ready(game);
+			SingleOrbDrag drag = drag(game);
+			Point at = centre(frame, Orb.RUN);
+			for (Point to : new Point[] {new Point(WIDTH - 1, 400), new Point(500, HEIGHT - 1), new Point(0, 420)})
+			{
+				press(drag, at);
+				drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, to));
+				game.frame();
+				drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, to));
+				frame = game.frame();
+				frame = game.frame();
+				Rectangle face = frame.canvas.get(Orb.RUN);
+				assertNotNull(to + ": drawn", face);
+				if (to.x == WIDTH - 1)
+				{
+					assertEquals(to + ": flush right " + face, WIDTH, face.x + face.width);
+				}
+				else if (to.y == HEIGHT - 1)
+				{
+					assertEquals(to + ": flush bottom " + face, HEIGHT, face.y + face.height);
+				}
+				else
+				{
+					assertEquals(to + ": flush left " + face, 0, face.x);
+				}
+				assertFalse(frame.gameOrbVisible(Orb.RUN));
+				at = centre(frame, Orb.RUN);
+			}
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Owner live test 2026-12-12 (B): separate bars may touch face to face ("Gap" is for the group), and a bar dragged
+	 * within 6 px (x scale) of another one snaps flush beside it with the matching edge lined up.
+	 */
+	@Test
+	public void aBarDraggedNextToAnotherSnapsFlushAndLinesUp()
+	{
+		GameToScreen game = game(OrbLook.BARS, 8);
+		try
+		{
+			GameToScreen.Frame frame = ready(game);
+			SingleOrbDrag drag = drag(game);
+			// HP somewhere clear first
+			press(drag, centre(frame, Orb.HP));
+			drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, new Point(300, 400)));
+			game.frame();
+			drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, new Point(300, 400)));
+			frame = game.frame();
+			frame = game.frame();
+			Rectangle hp = frame.canvas.get(Orb.HP);
+			Rectangle pr = frame.canvas.get(Orb.PRAYER);
+			// prayer: 4 px right of HP's right end, 3 px lower than HP's top
+			Point to = new Point(hp.x + hp.width + 4 + pr.width / 2, hp.y + 3 + pr.height / 2);
+			press(drag, centre(frame, Orb.PRAYER));
+			drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, to));
+			frame = game.frame();
+			Rectangle during = frame.canvas.get(Orb.PRAYER);
+			assertEquals("snapped flush while dragging " + hp + " " + during, hp.x + hp.width, during.x);
+			assertEquals("tops lined up while dragging", hp.y, during.y);
+			drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, to));
+			frame = game.frame();
+			frame = game.frame();
+			pr = frame.canvas.get(Orb.PRAYER);
+			assertEquals("flush after the drop " + hp + " " + pr, hp.x + hp.width, pr.x);
+			assertEquals(hp.y, pr.y);
+			assertEquals(hp, frame.canvas.get(Orb.HP));
+			assertTrue(frame.drawn(Orb.HP) && frame.drawn(Orb.PRAYER));
+			assertFalse(frame.gameOrbVisible(Orb.HP));
+			assertFalse(frame.gameOrbVisible(Orb.PRAYER));
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/** Owner live test 2026-12-12 (B): a dragged bar lines up with the open inventory: flush on top, right ends even. */
+	@Test
+	public void aBarSnapsToTheOpenSidePanel()
+	{
+		GameToScreen game = game(OrbLook.BARS, 8);
+		try
+		{
+			when(game.client.getTopLevelInterfaceId()).thenReturn(net.runelite.api.gameval.InterfaceID.TOPLEVEL_OSRS_STRETCH);
+			game.addWidget(net.runelite.api.gameval.InterfaceID.ToplevelOsrsStretch.SIDE_PANELS, 760, 500, 240, 300);
+			GameToScreen.Frame frame = ready(game);
+			SingleOrbDrag drag = drag(game);
+			Rectangle run = frame.canvas.get(Orb.RUN);
+			// right end 3 px short of the panel's right edge, bottom 4 px above its top
+			Point to = new Point(1000 - 3 - run.width / 2, 500 - 4 - run.height / 2);
+			press(drag, centre(frame, Orb.RUN));
+			drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, to));
+			game.frame();
+			drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, to));
+			frame = game.frame();
+			frame = game.frame();
+			Rectangle face = frame.canvas.get(Orb.RUN);
+			assertEquals("bottom on the panel's top " + face, 500, face.y + face.height);
+			assertEquals("right ends even " + face, 1000, face.x + face.width);
+			assertTrue(frame.drawn(Orb.RUN));
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Owner live test 2026-12-12 (B): a bar dropped flush beside one we placed ourselves (never dragged): the other
+	 * stays where it is, both drawn; the neighbour's rail and halo never paint over the other face.
+	 */
+	@Test
+	public void aBarDroppedFlushBesideAnAutoPlacedOneLeavesItAndItsFaceAlone()
+	{
+		GameToScreen game = game(OrbLook.BARS, 8);
+		try
+		{
+			game.written.put("reducedMotion", true);
+			game.frameImageWidth = WIDTH;
+			game.frameImageHeight = HEIGHT;
+			GameToScreen.Frame frame = ready(game);
+			SingleOrbDrag drag = drag(game);
+			// prayer far away first: HP's face as drawn alone
+			Point away = new Point(150, 600);
+			press(drag, centre(frame, Orb.PRAYER));
+			drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, away));
+			game.frame();
+			drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, away));
+			frame = game.frame();
+			frame = game.frame();
+			Rectangle hp = frame.canvas.get(Orb.HP);
+			Rectangle pr = frame.canvas.get(Orb.PRAYER);
+			// left of HP this time (its rail side), 3 px apart: snaps flush
+			Point to = new Point(hp.x - 3 - pr.width / 2, hp.y + pr.height / 2);
+			press(drag, centre(frame, Orb.PRAYER));
+			drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, to));
+			game.frame();
+			drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, to));
+			frame = game.frame();
+			frame = game.frame();
+			pr = frame.canvas.get(Orb.PRAYER);
+			assertEquals("HP stays put", hp, frame.canvas.get(Orb.HP));
+			assertEquals("flush on HP's left " + hp + " " + pr, hp.x, pr.x + pr.width);
+			assertEquals(hp.y, pr.y);
+			assertTrue(frame.drawn(Orb.HP) && frame.drawn(Orb.PRAYER));
+			assertFalse(frame.gameOrbVisible(Orb.HP));
+			assertFalse(frame.gameOrbVisible(Orb.PRAYER));
+			// HP's left face column and prayer's right face column: nothing of the neighbour painted over either
+			Point hpAt = centre(frame, Orb.HP);
+			GameToScreen.Frame touching = frame;
+			press(drag, centre(frame, Orb.PRAYER));
+			drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, away));
+			game.frame();
+			drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, away));
+			frame = game.frame();
+			frame = game.frame();
+			assertEquals(hpAt, centre(frame, Orb.HP));
+			Rectangle prAway = frame.canvas.get(Orb.PRAYER);
+			assertTrue("the faces are painted", (touching.img.getRGB(hp.x, hp.y + hp.height / 2) >>> 24) != 0
+				&& (touching.img.getRGB(pr.x + pr.width - 1, pr.y + pr.height / 2) >>> 24) != 0);
+			for (int y = 0; y < hp.height; y++)
+			{
+				assertEquals("HP's left face column at " + y, frame.img.getRGB(hp.x, hp.y + y),
+					touching.img.getRGB(hp.x, hp.y + y));
+			}
+			for (int y = 0; y < pr.height; y++)
+			{
+				assertEquals("prayer's right face column at " + y,
+					frame.img.getRGB(prAway.x + prAway.width - 1, prAway.y + y),
+					touching.img.getRGB(pr.x + pr.width - 1, pr.y + y));
+			}
+		}
+		finally
+		{
+			game.shutDown();
 		}
 	}
 

@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -17,6 +18,8 @@ import com.superorbs.nativeorbs.ClickGuard;
 import com.superorbs.nativeorbs.Fake;
 import com.superorbs.overlay.MinimapBlockOverlay;
 import com.superorbs.overlay.SingleOrbDrag;
+import com.superorbs.render.OrbPainter;
+import com.superorbs.render.OrbState;
 import java.awt.Canvas;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -59,7 +62,12 @@ public class MapControlsGameToScreenTest
 
 		Controls(GameToScreen game, boolean fixed, Fake modernContainer)
 		{
-			boolean modern = modernContainer != null;
+			this(game, fixed, modernContainer, modernContainer != null);
+		}
+
+		/** @param modern the modern layout's widget ids (on the canvas root when there is no container) */
+		Controls(GameToScreen game, boolean fixed, Fake modernContainer, boolean modern)
+		{
 			compassButtonId = modern ? InterfaceID.ToplevelPreEoc.COMPASSCLICK
 				: fixed ? InterfaceID.Toplevel.COMPASSCLICK : InterfaceID.ToplevelOsrsStretch.COMPASSCLICK;
 			int compassId = modern ? InterfaceID.ToplevelPreEoc.MAP_MINIMAP_GRAPHIC6
@@ -81,7 +89,7 @@ public class MapControlsGameToScreenTest
 			when(xp.w.getOnOpListener()).thenReturn(xpOp);
 			when(xp.w.getType()).thenReturn(net.runelite.api.widgets.WidgetType.GRAPHIC);
 			when(xp.w.getSpriteId()).thenReturn(SpriteID.MINIMAP_ORB_XP);
-			if (modern)
+			if (modernContainer != null)
 			{
 				modernContainer.children = new Widget[]{compass.w, compassButton.w, globe.w, backing.w, minimap.w, xp.w};
 			}
@@ -373,7 +381,33 @@ public class MapControlsGameToScreenTest
 				// guide lines always
 				game.written.put("compassWedgeGuides", com.superorbs.model.WedgeGuides.ALWAYS);
 				assertNotEquals(look + ": guides", ringPixels(plain, Orb.COMPASS), ringPixels(game.frame(), Orb.COMPASS));
+				// settings audit 2026-12-12: the guide lines in their colour
+				List<Integer> defaultGuides = ringPixels(game.frame(), Orb.COMPASS);
+				game.written.put("compassWedgeLineColour", new Color(0x00FFFF));
+				assertNotEquals(look + " " + face + ": guide lines take their colour", defaultGuides,
+					ringPixels(game.frame(), Orb.COMPASS));
+				game.written.remove("compassWedgeLineColour");
 				game.written.remove("compassWedgeGuides");
+				// settings audit 2026-12-12: the shade in its colour, and none with "Shade the quarter" off
+				leftClickAt(game, c, at.x + k, at.y);
+				List<Integer> defaultShade = ringPixels(game.frame(), Orb.COMPASS);
+				game.written.put("compassWedgeShadeColour", new Color(0xFFFF00));
+				leftClickAt(game, c, at.x + k, at.y);
+				assertNotEquals(look + " " + face + ": shade takes its colour", defaultShade, ringPixels(game.frame(), Orb.COMPASS));
+				game.written.put("compassWedgeShade", false);
+				leftClickAt(game, c, at.x + k, at.y);
+				assertEquals(look + " " + face + ": no shade when off", plain.img.getRGB(at.x + k, at.y + 1),
+					game.frame().img.getRGB(at.x + k, at.y + 1));
+				game.written.remove("compassWedgeShade");
+				game.written.remove("compassWedgeShadeColour");
+				when(game.client.getMouseCanvasPosition()).thenReturn(new net.runelite.api.Point(5, 395));
+				game.plugin.onPostMenuSort(new PostMenuSort());
+				// settings audit 2026-12-12: E, S and W in their colour
+				List<Integer> defaultLetters = ringPixels(game.frame(), Orb.COMPASS);
+				game.written.put("compassLetterColour", new Color(0xFF00FF));
+				assertNotEquals(look + " " + face + ": E, S, W take their colour", defaultLetters,
+					ringPixels(game.frame(), Orb.COMPASS));
+				game.written.remove("compassLetterColour");
 				// held still: the north mark on the rim, in its colour
 				game.written.put("compassWedgesFollow", false);
 				game.written.put("compassNorthMarkColour", new Color(0x00FF00));
@@ -466,10 +500,23 @@ public class MapControlsGameToScreenTest
 					GameToScreen.Frame on = game.frame();
 					assertNotEquals(group + " " + look + ": the art follows XP drops on/off", ringPixels(frame, Orb.XP_ORB),
 						ringPixels(on, Orb.XP_ORB));
-					assertTrue(group + " " + look + ": off art", hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
-					assertFalse(hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
-					assertTrue(group + " " + look + ": on art", hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
-					assertFalse(hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
+					if (look == OrbLook.CLASSIC)
+					{
+						// the game-art look keeps the game's button art
+						assertTrue(group + " " + look + ": off art", hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
+						assertFalse(hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
+						assertTrue(group + " " + look + ": on art", hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
+						assertFalse(hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
+					}
+					else
+					{
+						// owner 2026-12-12 ("the XP orb looks jank"): its own crisp "XP", no scaled game button
+						assertFalse(group + " " + look + ": no game art", hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
+						assertFalse(hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
+						OrbState lit = game.lastState(Orb.XP_ORB);
+						assertEquals(group + " " + look + ": XP lettering", OrbPainter.CONTROL_LETTER, lit.xpLetters);
+						assertTrue("lit while XP drops are on", lit.xpOn);
+					}
 					game.varbit(net.runelite.api.gameval.VarbitID.XPDROPS_ENABLED, 0);
 					assertNativeMenu(game, xp, InterfaceID.Orbs.XP_DROPS, actions, op);
 					when(game.client.getMouseCanvasPosition()).thenReturn(new net.runelite.api.Point(0, 399));
@@ -501,6 +548,105 @@ public class MapControlsGameToScreenTest
 	 * Owner live play: a resource pack (client sprite override) replaces the compass art. The ring draws the pack's
 	 * compass, not the cache sprite, and switches back when the pack is removed.
 	 */
+	/**
+	 * Owner 2026-12-12 ("make sure the minimap and map orb are easily unhidable for others"): with the minimap and the
+	 * world map orb hidden, the compass's right-click menu has "Show minimap" and "Show world map orb" (our entries,
+	 * on our control), each brings its part back, and one chat line per session says how.
+	 */
+	@Test
+	public void aHiddenMinimapAndWorldMapOrbComeBackFromTheCompassMenu()
+	{
+		GameToScreen game = game(false, false);
+		try
+		{
+			Controls c = new Controls(game, false);
+			game.written.put("hideMinimap", true);
+			game.written.put("hideWorldMap", true);
+			game.configChanged("hideMinimap", "true");
+			List<String> lines = new java.util.ArrayList<>();
+			org.mockito.Mockito.doAnswer(i ->
+			{
+				lines.add(i.getArgument(2));
+				return null;
+			}).when(game.client).addChatMessage(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+				org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
+			net.runelite.client.eventbus.EventBus events = new net.runelite.client.eventbus.EventBus();
+			events.register(game.plugin);
+			GameToScreen.Frame frame = ready(game);
+			for (int i = 0; i < 20; i++)
+			{
+				frame = game.frame();
+			}
+			assertEquals("one minimap line " + lines, 1, lines.stream().filter(l -> l.contains("Show minimap")).count());
+			assertEquals("one world map line " + lines, 1,
+				lines.stream().filter(l -> l.contains("Show world map orb")).count());
+			FakeMenu menu = new FakeMenu(game.client);
+			Point compass = centre(frame, Orb.COMPASS);
+			menu.hover(game.client, compass.x, compass.y, "Look North");
+			events.post(new net.runelite.api.events.ClientTick());
+			events.post(new PostMenuSort());
+			menu.open = true;
+			events.post(new MenuOpened());
+			List<String> options = menu.topToBottom();
+			assertTrue("Show minimap on the compass " + options, options.contains("Show minimap"));
+			assertTrue("Show world map orb on the compass " + options, options.contains("Show world map orb"));
+			menu.named("Show world map orb").onClick().accept(menu.named("Show world map orb"));
+			org.mockito.Mockito.verify(game.configManager).setConfiguration(SuperOrbsConfig.GROUP, "hideWorldMap",
+				(Object) Boolean.FALSE);
+			menu.named("Show minimap").onClick().accept(menu.named("Show minimap"));
+			org.mockito.Mockito.verify(game.configManager).setConfiguration(SuperOrbsConfig.GROUP, "hideMinimap",
+				(Object) Boolean.FALSE);
+			assertTrue("hidden while on", c.minimap.hidden && c.globe.hidden);
+			// switching the plugin off gives the game's own minimap and globe back
+			game.shutDown();
+			assertFalse("minimap back", c.minimap.hidden);
+			assertFalse("globe back", c.globe.hidden);
+			assertFalse(c.backing.hidden);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/** The XP lettering takes the compass letter colour, the custom XP ring colour first; a pack's XP art is kept. */
+	@Test
+	public void xpLetteringColoursAndAPacksXpArt()
+	{
+		GameToScreen game = game(false, false);
+		try
+		{
+			new Controls(game, false);
+			game.written.put("look", OrbLook.SQUARE);
+			java.util.Map<Integer, net.runelite.api.SpritePixels> overrides = new java.util.HashMap<>();
+			when(game.client.getSpriteOverrides()).thenReturn(overrides);
+			ready(game);
+			assertEquals(OrbPainter.CONTROL_LETTER, game.lastState(Orb.XP_ORB).xpLetters);
+			assertFalse("XP drops off", game.lastState(Orb.XP_ORB).xpOn);
+			Color chosen = new Color(40, 200, 220);
+			game.written.put("compassLetterColour", chosen);
+			game.configChanged("compassLetterColour", "x");
+			game.frame();
+			assertEquals("the compass letter colour", chosen, game.lastState(Orb.XP_ORB).xpLetters);
+			Color ring = new Color(250, 120, 10);
+			game.written.put("customXpOrbRingColour", true);
+			game.written.put("ringColourXpOrb", ring);
+			game.configChanged("ringColourXpOrb", "x");
+			game.frame();
+			assertEquals("the custom XP colour", ring, game.lastState(Orb.XP_ORB).xpLetters);
+			BufferedImage packArt = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
+			net.runelite.api.SpritePixels pack = org.mockito.Mockito.mock(net.runelite.api.SpritePixels.class);
+			when(pack.toBufferedImage()).thenReturn(packArt);
+			overrides.put(SpriteID.MINIMAP_ORB_XP, pack);
+			game.frame();
+			assertNull("a pack's XP art is drawn instead", game.lastState(Orb.XP_ORB).xpLetters);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
 	@Test
 	public void compassDrawsAResourcePackOverride()
 	{
@@ -857,6 +1003,267 @@ public class MapControlsGameToScreenTest
 		}
 	}
 
+	/**
+	 * Owner live test 2026-12-12 (steady layout): Bars, separate, detached and hidden minimap, everything placed by
+	 * hand. Alt+right-click on the world map control puts ONLY it back at its automatic spot, drawn on every frame;
+	 * every other placed bar and control stays exactly where it was.
+	 */
+	@Test
+	public void resettingOnePlacedControlMovesOnlyThatOne()
+	{
+		for (boolean detached : new boolean[]{true, false})
+		{
+			GameToScreen game = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "groupOrbs", false, "gap", 0,
+				"look", OrbLook.BARS, "detachedMinimap", detached, "hideMinimap", detached));
+			game.productionOrder = true;
+			game.writesStick = true;
+			game.frameImageWidth = 1000;
+			game.frameImageHeight = 600;
+			game.resizeCanvas(1000, 600);
+			when(game.client.getRealDimensions()).thenReturn(new Dimension(1000, 600));
+			try
+			{
+				new Controls(game, false);
+				SingleOrbDrag drag = game.plugin.singleDrag();
+				drag.hotkey().hotkeyPressed();
+				GameToScreen.Frame f = ready(game);
+				Point auto = centre(f, Orb.WORLD_MAP);
+				Point[] spots = {new Point(300, 300), new Point(340, 300), new Point(420, 380), new Point(420, 420),
+					new Point(600, 450)};
+				Orb[] orbs = {Orb.HP, Orb.PRAYER, Orb.RUN, Orb.SPEC, Orb.WORLD_MAP};
+				for (int i = 0; i < orbs.length; i++)
+				{
+					f = drop(game, drag, centre(game.frame(), orbs[i]), spots[i]);
+				}
+				f = ready(game);
+				java.util.Map<Orb, Rectangle> placed = new java.util.EnumMap<>(Orb.class);
+				for (Orb o : orbs)
+				{
+					assertTrue(detached + " " + o + " drawn " + f.canvas, f.drawn(o));
+					placed.put(o, f.canvas.get(o));
+				}
+				assertNotEquals(auto, centre(f, Orb.WORLD_MAP));
+				assertTrue(drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, centre(f, Orb.WORLD_MAP),
+					MouseEvent.BUTTON3)).isConsumed());
+				for (int i = 0; i < 12; i++)
+				{
+					f = game.frame();
+					assertTrue(detached + " frame " + i + ": the map control stays drawn " + f.canvas, f.drawn(Orb.WORLD_MAP));
+					for (Orb o : orbs)
+					{
+						if (o != Orb.WORLD_MAP)
+						{
+							assertEquals(detached + " frame " + i + ": " + o + " stays", placed.get(o), f.canvas.get(o));
+						}
+					}
+				}
+				assertNotEquals(detached + ": left its placed spot", placed.get(Orb.WORLD_MAP), f.canvas.get(Orb.WORLD_MAP));
+				drag.hotkey().hotkeyReleased();
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	/**
+	 * Owner live test 2026-12-12 (second round): Hide minimap and Detached minimap on, the world map control placed by
+	 * RuneLite's own Alt-drag (a saved overlay spot, no drag anchor of ours). Alt+right-click brings it back VISIBLE at
+	 * its automatic spot ("They stay available with Hide minimap on", README) and its game button works there.
+	 */
+	@Test
+	public void resettingAControlPlacedByRuneLiteBringsItBackVisible()
+	{
+		for (boolean hidden : new boolean[]{true, false})
+		{
+			GameToScreen game = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "groupOrbs", false, "gap", 0,
+				"look", OrbLook.BARS, "detachedMinimap", true, "hideMinimap", hidden, "orbEnabled_COMPASS", true,
+				"orbEnabled_WORLD_MAP", true, "orbEnabled_XP_ORB", true));
+			game.productionOrder = true;
+			game.writesStick = true;
+			game.frameImageWidth = 1000;
+			game.frameImageHeight = 600;
+			game.resizeCanvas(1000, 600);
+			when(game.client.getRealDimensions()).thenReturn(new Dimension(1000, 600));
+			try
+			{
+				Controls c = new Controls(game, false);
+				GameToScreen.Frame f = ready(game);
+				Point auto = centre(f, Orb.WORLD_MAP);
+				// RuneLite's own drag saved the overlay at 509,248 (its keys, origin AUTO/LEFT/TOP)
+				when(game.configManager.getConfiguration("runelite", "SuperOrbsWORLD_MAP_preferredLocation", Point.class))
+					.thenReturn(new Point(509, 248));
+				when(game.configManager.getConfiguration("runelite", "SuperOrbsWORLD_MAP_origin")).thenReturn("AUTO");
+				when(game.configManager.getConfiguration("runelite", "SuperOrbsWORLD_MAP_originX")).thenReturn("LEFT");
+				when(game.configManager.getConfiguration("runelite", "SuperOrbsWORLD_MAP_originY")).thenReturn("TOP");
+				com.superorbs.overlay.SingleOrbOverlay map = (com.superorbs.overlay.SingleOrbOverlay) game.overlays().stream()
+					.filter(o -> o instanceof com.superorbs.overlay.SingleOrbOverlay
+						&& ((com.superorbs.overlay.SingleOrbOverlay) o).anchorOrb() == Orb.WORLD_MAP).findFirst().orElseThrow();
+				map.setPreferredLocation(new Point(509, 248));
+				net.runelite.client.events.ConfigChanged saved = new net.runelite.client.events.ConfigChanged();
+				saved.setGroup("runelite");
+				saved.setKey("SuperOrbsWORLD_MAP_preferredLocation");
+				saved.setNewValue("509:248");
+				game.plugin.onConfigChanged(saved);
+				f = ready(game);
+				f = ready(game);
+				assertTrue(hidden + ": drawn where RuneLite put it " + f.canvas, f.drawn(Orb.WORLD_MAP));
+				Rectangle placedAt = f.canvas.get(Orb.WORLD_MAP);
+				assertNotEquals(hidden + " placed away from home", auto, centre(f, Orb.WORLD_MAP));
+				SingleOrbDrag drag = game.plugin.singleDrag();
+				drag.hotkey().hotkeyPressed();
+				assertTrue(hidden + ": ours to reset", drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED,
+					centre(placedAt), MouseEvent.BUTTON3)).isConsumed());
+				drag.hotkey().hotkeyReleased();
+				// RuneLite's reset cleared its keys
+				when(game.configManager.getConfiguration("runelite", "SuperOrbsWORLD_MAP_preferredLocation", Point.class))
+					.thenReturn(null);
+				when(game.configManager.getConfiguration("runelite", "SuperOrbsWORLD_MAP_origin")).thenReturn(null);
+				when(game.configManager.getConfiguration("runelite", "SuperOrbsWORLD_MAP_originX")).thenReturn(null);
+				when(game.configManager.getConfiguration("runelite", "SuperOrbsWORLD_MAP_originY")).thenReturn(null);
+				for (int i = 0; i < 20; i++)
+				{
+					f = game.frame();
+					assertTrue(hidden + " frame " + i + ": the map control is drawn " + f.canvas + " "
+						+ com.superorbs.Failsafe.recentWarnings(), f.drawn(Orb.WORLD_MAP));
+				}
+				Rectangle ring = f.canvas.get(Orb.WORLD_MAP);
+				assertNotEquals(hidden + ": left the placed spot", placedAt, ring);
+				// its game button sits under the ring (the click is the game's)
+				Rectangle button = c.globe.w.getBounds();
+				assertTrue(hidden + ": globe button " + button + " under the ring " + ring, ring.contains(
+					(int) button.getCenterX(), (int) button.getCenterY()));
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	/** As above with the owner's own saved spots (Main profile, 2026-12-12) and the control placed beside the compass. */
+	@Test
+	public void resettingTheMapControlInTheOwnersLayoutMovesOnlyIt()
+	{
+		GameToScreen game = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "groupOrbs", false, "gap", 0,
+			"look", OrbLook.BARS, "detachedMinimap", true, "hideMinimap", true, "orbEnabled_COMPASS", true,
+			"orbEnabled_WORLD_MAP", true, "orbEnabled_XP_ORB", true, "arrangement", com.superorbs.layout.Arrangement.ROW));
+		String[][] anchors = {{"HP", "END,CENTRE,-238,55"}, {"SPEC", "END,CENTRE,-208,48"},
+			{"XP_ORB", "CENTRE,CENTRE,-151,-65"}, {"RUN", "END,CENTRE,-108,48"}, {"COMPASS", "CENTRE,CENTRE,113,36"},
+			{"PRAYER", "END,END,-238,-149"}, {"WORLD_MAP", "CENTRE,CENTRE,170,36"}};
+		for (String[] a : anchors)
+		{
+			when(game.configManager.getConfiguration("superorbs", "SuperOrbs" + a[0] + "DragAnchor")).thenReturn(a[1]);
+		}
+		game.productionOrder = true;
+		game.writesStick = true;
+		game.frameImageWidth = 1000;
+		game.frameImageHeight = 600;
+		game.resizeCanvas(1000, 600);
+		when(game.client.getRealDimensions()).thenReturn(new Dimension(1000, 600));
+		try
+		{
+			new Controls(game, false);
+			game.plugin.onProfileChanged(new net.runelite.client.events.ProfileChanged());
+			SingleOrbDrag drag = game.plugin.singleDrag();
+			GameToScreen.Frame f = ready(game);
+			for (int i = 0; i < 10; i++)
+			{
+				f = game.frame();
+			}
+			java.util.Map<Orb, Rectangle> placed = new java.util.EnumMap<>(Orb.class);
+			for (Orb o : Orb.values())
+			{
+				assertTrue(o + " drawn " + f.canvas + " " + com.superorbs.Failsafe.recentWarnings(), f.drawn(o));
+				placed.put(o, f.canvas.get(o));
+			}
+			drag.hotkey().hotkeyPressed();
+			assertTrue(drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, centre(f, Orb.WORLD_MAP),
+				MouseEvent.BUTTON3)).isConsumed());
+			// the release goes on to RuneLite and the game: nothing is left thinking a button or Alt is still down
+			assertFalse(drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, centre(f, Orb.WORLD_MAP),
+				MouseEvent.BUTTON3)).isConsumed());
+			for (int i = 0; i < 12; i++)
+			{
+				f = game.frame();
+				assertTrue("frame " + i + ": the map control stays drawn " + f.canvas, f.drawn(Orb.WORLD_MAP));
+				for (Orb o : Orb.values())
+				{
+					if (o != Orb.WORLD_MAP)
+					{
+						assertEquals("frame " + i + ": " + o + " stays", placed.get(o), f.canvas.get(o));
+					}
+				}
+			}
+			assertNotEquals(placed.get(Orb.WORLD_MAP), f.canvas.get(Orb.WORLD_MAP));
+			drag.hotkey().hotkeyReleased();
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Owner live test 2026-12-12: "the prayer bar won't go to the bottom of the screen". In the owner's setup (Bars,
+	 * separate, detached and hidden minimap, the side panel open at the bottom right) a placed bar sits flush with the
+	 * bottom edge, and with the top and left edges, wherever no visible game click target is in the way.
+	 */
+	@Test
+	public void aPlacedBarSitsFlushWithEveryCanvasEdgeInTheOwnersSetup()
+	{
+		for (boolean detached : new boolean[]{true, false})
+		{
+			GameToScreen game = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "groupOrbs", false, "gap", 0,
+				"look", OrbLook.BARS, "detachedMinimap", detached, "hideMinimap", detached, "orbEnabled_COMPASS", true,
+				"orbEnabled_WORLD_MAP", false, "orbEnabled_XP_ORB", true));
+			game.productionOrder = true;
+			game.writesStick = true;
+			game.frameImageWidth = 1000;
+			game.frameImageHeight = 600;
+			game.resizeCanvas(1000, 600);
+			when(game.client.getRealDimensions()).thenReturn(new Dimension(1000, 600));
+			try
+			{
+				new Controls(game, false);
+				when(game.client.getTopLevelInterfaceId()).thenReturn(InterfaceID.TOPLEVEL_OSRS_STRETCH);
+				game.addWidget(InterfaceID.ToplevelOsrsStretch.SIDE_PANELS, 760, 330, 240, 270);
+				SingleOrbDrag drag = game.plugin.singleDrag();
+				drag.hotkey().hotkeyPressed();
+				GameToScreen.Frame f = ready(game);
+				Point[] to = {new Point(700, 599), new Point(300, 599), new Point(300, 0), new Point(0, 300),
+					new Point(762, 0)};
+				for (Point p : to)
+				{
+					f = drop(game, drag, centre(game.frame(), Orb.PRAYER), p);
+					f = ready(game);
+					Rectangle face = f.canvas.get(Orb.PRAYER);
+					assertNotNull(detached + " " + p + " drawn", face);
+					String where = detached + " " + p + " " + face;
+					if (p.y == 599)
+					{
+						assertEquals(where, 600, face.y + face.height);
+					}
+					else if (p.y == 0)
+					{
+						assertEquals(where, 0, face.y);
+					}
+					else
+					{
+						assertEquals(where, 0, face.x);
+					}
+					assertFalse(where, f.gameOrbVisible(Orb.PRAYER));
+				}
+				drag.hotkey().hotkeyReleased();
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
 	@Test
 	public void groupOrderIncludesBothAndFailedArtLeavesBothNativeWidgetsVisible()
 	{
@@ -1020,6 +1427,325 @@ public class MapControlsGameToScreenTest
 		}
 	}
 
+	/**
+	 * Owner live test 2026-12-12 (o2-rr), his setup: Bars, single, Hide minimap, Detached minimap, our world map ring
+	 * off (the game's globe shows), the compass placed by hand, the block at -372:154 from the top right, and RuneLite's
+	 * own modern minimap overlay moved too (his profile: RESIZABLE_MINIMAP_WIDGET saved from the bottom right).
+	 * Alt+right-click on the globe resets an overlay there (ours or RuneLite's), and RuneLite then revalidates every
+	 * overlay: its own minimap overlay hands the container back to the game. The globe and the Logout X vanished and the
+	 * game's compass art was left mid-screen. Every part must stay on the canvas and visible, nothing left stray.
+	 */
+	@Test
+	public void resettingAMinimapOverlayWithTheOwnersSetupLeavesEveryPartVisible()
+	{
+		for (int run = 0; run < 4; run++)
+		{
+			String reset = run % 2 == 0 ? "SuperOrbsMinimap" : "RESIZABLE_MINIMAP_WIDGET";
+			boolean outside = run >= 2;
+			GameToScreen game = game(false, false);
+			try
+			{
+				when(game.client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)).thenReturn(1);
+				Fake container = game.addWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER, 765, 0, 235, 260);
+				// the compass, globe and Logout X live outside the container that RuneLite's overlay moves
+				Controls c = new Controls(game, false, outside ? null : container, true);
+				Fake stone = outside ? game.addWidget(InterfaceID.ToplevelPreEoc.STONE10, 975, 2, 22, 22)
+					: game.addWidget(container, InterfaceID.ToplevelPreEoc.STONE10, 975, 2, 22, 22);
+				Fake icon = game.addWidget(stone, InterfaceID.ToplevelPreEoc.ICON10, 978, 5, 16, 16);
+				if (!outside)
+				{
+					Widget[] kids = java.util.Arrays.copyOf(container.children, container.children.length + 1);
+					kids[kids.length - 1] = stone.w;
+					container.children = kids;
+				}
+				when(icon.w.getActions()).thenReturn(new String[]{"Logout"});
+				// RuneLite's own modern minimap overlay, moved by the player (from the bottom right)
+				Point[] core = {new Point(-600, -330)};
+				when(game.configManager.getConfiguration("runelite", "RESIZABLE_MINIMAP_WIDGET_preferredLocation", Point.class))
+					.thenAnswer(i -> core[0]);
+				when(game.configManager.getConfiguration("runelite", "RESIZABLE_MINIMAP_WIDGET_origin"))
+					.thenAnswer(i -> core[0] == null ? null : "AUTO");
+				when(game.configManager.getConfiguration("runelite", "RESIZABLE_MINIMAP_WIDGET_originX"))
+					.thenAnswer(i -> core[0] == null ? null : "RIGHT");
+				when(game.configManager.getConfiguration("runelite", "RESIZABLE_MINIMAP_WIDGET_originY"))
+					.thenAnswer(i -> core[0] == null ? null : "BOTTOM");
+				when(game.configManager.getConfiguration(SuperOrbsConfig.GROUP, "SuperOrbsCOMPASSDragAnchor"))
+					.thenReturn("CENTRE,CENTRE,113,36");
+				for (Object[] kv : new Object[][]{{"look", OrbLook.BARS}, {"orbEnabled_WORLD_MAP", false},
+					{"hideMinimap", true}, {"compassFace", com.superorbs.model.CompassFace.LETTERS}, {"detachedMinimap", true}})
+				{
+					game.written.put((String) kv[0], kv[1]);
+				}
+				game.configChanged("detachedMinimap", "true");
+				game.plugin.onProfileChanged(null);
+				game.runQueued();
+				MinimapBlockOverlay handle = (MinimapBlockOverlay) game.overlays().stream()
+					.filter(overlay -> overlay instanceof MinimapBlockOverlay).findFirst().orElseThrow();
+				// -372:154 from the top right of this 1000 wide canvas
+				handle.setPreferredLocation(new Point(628, 154));
+				boolean[] revalidate = {false};
+				Runnable step = () ->
+				{
+					handle.render(null);
+					game.frame();
+					// WidgetOverlays.WidgetOverlay.render, after our pass: a saved spot forces the container there,
+					// clamped into its parent; after a reset it hands the container back to the game once
+					Rectangle parent = container.w.getParent() == null ? new Rectangle(1000, 400)
+						: container.w.getParent().getBounds();
+					if (core[0] != null)
+					{
+						int x = Math.max(parent.x, Math.min(1000 + core[0].x, parent.x + parent.width - container.width));
+						int y = Math.max(parent.y, Math.min(400 + core[0].y, parent.y + parent.height - container.height));
+						container.w.setForcedPosition(x - parent.x, y - parent.y);
+					}
+					else if (revalidate[0])
+					{
+						revalidate[0] = false;
+						container.w.setForcedPosition(-1, -1);
+						container.w.revalidate();
+					}
+				};
+				for (int i = 0; i < 8; i++)
+				{
+					step.run();
+				}
+				reset += outside ? " (parts outside the container)" : "";
+				assertVisibleParts(reset + " before", game, c, stone, icon);
+				if (reset.equals("SuperOrbsMinimap"))
+				{
+					game.overlayManager.resetOverlay(handle);
+				}
+				else
+				{
+					core[0] = null;
+					for (String suffix : new String[]{"_preferredLocation", "_origin", "_originX", "_originY"})
+					{
+						net.runelite.client.events.ConfigChanged unset = new net.runelite.client.events.ConfigChanged();
+						unset.setGroup("runelite");
+						unset.setKey("RESIZABLE_MINIMAP_WIDGET" + suffix);
+						game.plugin.onConfigChanged(unset);
+					}
+				}
+				revalidate[0] = true;
+				for (int i = 0; i < 12; i++)
+				{
+					step.run();
+					assertVisibleParts(reset + " after, frame " + i, game, c, stone, icon);
+				}
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	/**
+	 * Owner live repro 2026-12-12 (o4c): with the orbs placed, we grow the minimap container to the canvas, so RuneLite's
+	 * own minimap widget overlay (bounds = the container's) covers the canvas and took Alt+right-click (reset) and
+	 * Alt-drag anywhere not covered by a smaller overlay: on the game's globe, on empty canvas. RuneLite picks the
+	 * smallest movable overlay under the mouse (OverlayRenderer); while that would be its grown minimap overlay away
+	 * from the visible map, our listener takes the press, so RuneLite's minimap is never reset or dragged by accident.
+	 * On the visible map itself RuneLite keeps it.
+	 */
+	@Test
+	public void altClicksNeverReachRuneLitesGrownMinimapOverlayAwayFromTheMap()
+	{
+		for (boolean hidden : new boolean[]{true, false})
+		{
+			GameToScreen game = game(false, false);
+			try
+			{
+				when(game.client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)).thenReturn(1);
+				Fake container = game.addWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER, 765, 0, 235, 260);
+				Controls c = new Controls(game, false, container);
+				game.written.put("look", OrbLook.BARS);
+				game.written.put("orbEnabled_PRAYER", true);
+				game.written.put("orbEnabled_WORLD_MAP", false);
+				game.written.put("hideMinimap", hidden);
+				game.configChanged("hideMinimap", String.valueOf(hidden));
+				game.configChanged("orbEnabled_PRAYER", "true");
+				// RuneLite's WidgetOverlay for the modern minimap: movable, bounds = the container widget's bounds
+				net.runelite.client.ui.overlay.Overlay core = new net.runelite.client.ui.overlay.Overlay()
+				{
+					{
+						setMovable(true);
+					}
+
+					@Override
+					public String getName()
+					{
+						return "RESIZABLE_MINIMAP_WIDGET";
+					}
+
+					@Override
+					public Rectangle getBounds()
+					{
+						return container.w.getBounds();
+					}
+
+					@Override
+					public Dimension render(java.awt.Graphics2D g)
+					{
+						return null;
+					}
+				};
+				game.foreignOverlays.add(core);
+				GameToScreen.Frame frame = ready(game);
+				frame = ready(game);
+				Rectangle grown = container.w.getBounds();
+				assertTrue(hidden + ": the container is grown to the canvas " + grown, grown.contains(new Rectangle(1000, 400)));
+				SingleOrbDrag drag = game.plugin.singleDrag();
+				// no hotkey: nothing taken
+				assertFalse(drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, new Point(100, 300), MouseEvent.BUTTON3)).isConsumed());
+				drag.hotkey().hotkeyPressed();
+				Point globe = centre(c.globe.w.getBounds());
+				assertTrue(hidden + ": Alt+right-click on the game's globe is not a reset of RuneLite's minimap",
+					drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, globe, MouseEvent.BUTTON3)).isConsumed());
+				drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, globe, MouseEvent.BUTTON3));
+				Point empty = new Point(100, 300);
+				assertTrue(hidden + ": Alt-drag on empty canvas does not move RuneLite's minimap",
+					drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, empty, MouseEvent.BUTTON1)).isConsumed());
+				assertTrue(drag.mouseDragged(mouse(MouseEvent.MOUSE_DRAGGED, new Point(150, 320), MouseEvent.NOBUTTON)).isConsumed());
+				assertTrue(drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, new Point(150, 320), MouseEvent.BUTTON1)).isConsumed());
+				assertFalse("nothing of ours moved", game.plugin.singleDrag().motion() != null
+					&& game.plugin.singleDrag().motion().overlay != null && game.plugin.singleDrag().motion().dropped);
+				// the prayer bar is ours (its own drag)
+				Point bar = centre(frame, Orb.PRAYER);
+				assertTrue(drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, bar, MouseEvent.BUTTON1)).isConsumed());
+				assertNotNull("our bar is dragged", drag.motion());
+				drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, bar, MouseEvent.BUTTON1));
+				game.frame();
+				Point map = centre(c.minimap.w.getBounds());
+				boolean taken = drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, map, MouseEvent.BUTTON3)).isConsumed();
+				drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, map, MouseEvent.BUTTON3));
+				if (!hidden)
+				{
+					assertFalse("on the visible map RuneLite's own minimap overlay keeps Alt+right-click", taken);
+				}
+				drag.hotkey().hotkeyReleased();
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	/** RuneLite moving or resetting its own minimap overlay places everything again from the game's layout. */
+	@Test
+	public void aChangeOfRuneLitesMinimapSpotLaysEverythingOutAgain() throws Exception
+	{
+		GameToScreen game = game(false, false);
+		try
+		{
+			new Controls(game, false);
+			ready(game);
+			com.superorbs.nativeorbs.NativeOrbs n = (com.superorbs.nativeorbs.NativeOrbs) game.get("nativeOrbs");
+			java.lang.reflect.Field f = com.superorbs.nativeorbs.NativeOrbs.class.getDeclaredField("invalidated");
+			f.setAccessible(true);
+			assertFalse("steady", (Boolean) f.get(n));
+			net.runelite.client.events.ConfigChanged reset = new net.runelite.client.events.ConfigChanged();
+			reset.setGroup("runelite");
+			reset.setKey("RESIZABLE_MINIMAP_WIDGET_preferredLocation");
+			game.plugin.onConfigChanged(reset);
+			assertTrue("laid out again on the next frame", (Boolean) f.get(n));
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/** The game's globe and Logout X shown on the canvas; the game's compass art invisible or under our compass. */
+	private static void assertVisibleParts(String why, GameToScreen game, Controls c, Fake stone, Fake icon)
+	{
+		GameToScreen.Frame frame = game.frame();
+		Rectangle canvas = new Rectangle(1000, 400);
+		why += " " + com.superorbs.Failsafe.recentWarnings();
+		assertFalse(why + ": globe shown", c.globe.w.isHidden());
+		assertTrue(why + ": globe on the canvas " + c.globe.w.getBounds(), canvas.contains(c.globe.w.getBounds()));
+		assertFalse(why + ": Logout X shown", stone.w.isHidden() || icon.w.isHidden());
+		assertTrue(why + ": Logout X on the canvas " + stone.w.getBounds(), canvas.contains(stone.w.getBounds()));
+		Rectangle ring = frame.canvas.get(Orb.COMPASS);
+		assertNotNull(why + ": our compass drawn", ring);
+		Rectangle art = c.compass.w.getBounds();
+		boolean invisible = c.compass.w.isHidden() || c.compass.opacity == 255 || !canvas.intersects(art);
+		assertTrue(why + ": the game's compass art " + art + " (opacity " + c.compass.opacity + ") stray from our ring "
+			+ ring, invisible || ring.contains(art.getCenterX(), art.getCenterY()));
+	}
+
+	/**
+	 * Owner live test 2026-12-12 (o2-rr): his keys (Bars, single, Hide minimap, Detached minimap, our world map ring
+	 * off so the game's globe shows, the block moved), Alt+right-click on the block. RuneLite resets the
+	 * SuperOrbsMinimap overlay; the globe and the Logout X vanished and the game's compass art was left mid-screen.
+	 * The block must land in the minimap's own place with every part it showed visible and nothing left behind.
+	 */
+	@Test
+	public void resettingTheDetachedBlockPutsEveryPartBackInTheGamesPlace()
+	{
+		for (boolean hidden : new boolean[]{true, false})
+		{
+			GameToScreen game = game(false, false);
+			try
+			{
+				when(game.client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)).thenReturn(1);
+				Fake container = game.addWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER, 765, 0, 235, 260);
+				Controls c = new Controls(game, false, container);
+				Fake stone = game.addWidget(container, InterfaceID.ToplevelPreEoc.STONE10, 975, 2, 22, 22);
+				Fake icon = game.addWidget(container, InterfaceID.ToplevelPreEoc.ICON10, 978, 5, 16, 16);
+				Widget[] kids = java.util.Arrays.copyOf(container.children, container.children.length + 2);
+				kids[kids.length - 2] = stone.w;
+				kids[kids.length - 1] = icon.w;
+				container.children = kids;
+				when(icon.w.getActions()).thenReturn(new String[]{"Logout"});
+				game.written.put("look", OrbLook.BARS);
+				game.written.put("orbEnabled_WORLD_MAP", false);
+				game.written.put("hideMinimap", hidden);
+				game.written.put("detachedMinimap", true);
+				game.configChanged("detachedMinimap", "true");
+				ready(game);
+				MinimapBlockOverlay handle = (MinimapBlockOverlay) game.overlays().stream()
+					.filter(overlay -> overlay instanceof MinimapBlockOverlay).findFirst().orElseThrow();
+				moveHandle(handle, new Point(400, 154));
+				GameToScreen.Frame frame = ready(game);
+				// his compass is placed by hand (CENTRE,CENTRE,113,36)
+				SingleOrbDrag drag = game.plugin.singleDrag();
+				drag.hotkey().hotkeyPressed();
+				drop(game, drag, centre(frame, Orb.COMPASS), new Point(613, 336));
+				drag.hotkey().hotkeyReleased();
+				frame = ready(game);
+				Point compass = centre(frame, Orb.COMPASS);
+				assertNotEquals(hidden + ": block moved", new Rectangle(975, 2, 22, 22), stone.w.getBounds());
+				assertFalse(c.globe.hidden);
+				// RuneLite's Alt+right-click on the block
+				game.overlayManager.resetOverlay(handle);
+				for (int i = 0; i < 12; i++)
+				{
+					handle.render(null);
+					frame = game.frame();
+				}
+				String why = hidden + ": " + com.superorbs.Failsafe.recentWarnings();
+				assertEquals(why + " globe in its place", new Rectangle(938, 202, 24, 24), c.globe.w.getBounds());
+				assertFalse(why + " globe shown", c.globe.hidden);
+				assertTrue(why + " globe opaque", c.globe.opacity == 0);
+				assertEquals(why + " Logout X in its place", new Rectangle(975, 2, 22, 22), stone.w.getBounds());
+				assertFalse(why + " Logout X shown", stone.hidden || icon.hidden);
+				assertTrue(why + " our compass drawn", frame.drawn(Orb.COMPASS));
+				assertEquals(why + " our compass stays where it was placed", compass, centre(frame, Orb.COMPASS));
+				Rectangle ring = frame.canvas.get(Orb.COMPASS);
+				Rectangle art = c.compass.w.getBounds();
+				assertTrue(why + " the game's compass art stays under our ring " + art + " " + ring + " opacity "
+					+ c.compass.opacity, c.compass.opacity == 255 || c.compass.hidden
+					|| ring.contains(art.getCenterX(), art.getCenterY()));
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
 	private static void moveHandle(MinimapBlockOverlay handle, Point location)
 	{
 		handle.setPreferredLocation(location);
@@ -1078,6 +1804,49 @@ public class MapControlsGameToScreenTest
 			assertEquals(0, art.opacity);
 		}
 		assertFalse(game.plugin.clickGuard().wouldReachTheWorld(centre));
+	}
+
+	/**
+	 * Owner live test 2026-12-12 (C): the inventory opened over the world map ring's spot. The ring moves clear of the
+	 * side panel and stays drawn; the game's globe never shows under the panel. Closed, the panel moves nothing.
+	 */
+	@Test
+	public void theWorldMapRingSettlesClearOfTheOpenSidePanel()
+	{
+		GameToScreen game = game(false, false);
+		try
+		{
+			Controls c = new Controls(game, false);
+			GameToScreen.Frame f = ready(game);
+			Rectangle map = f.canvas.get(Orb.WORLD_MAP);
+			assertNotNull(map);
+			when(game.client.getTopLevelInterfaceId()).thenReturn(InterfaceID.TOPLEVEL_OSRS_STRETCH);
+			// a closed panel (TOPLEVEL_PANEL -1) still has bounds; it moves nothing
+			Fake panel = game.addWidget(InterfaceID.ToplevelOsrsStretch.SIDE_PANELS, map.x - 30, map.y - 20, 300, 400);
+			game.varc(net.runelite.api.gameval.VarClientID.TOPLEVEL_PANEL, -1);
+			for (int i = 0; i < 6; i++)
+			{
+				f = game.frame();
+			}
+			assertEquals("a closed panel moves nothing", map, f.canvas.get(Orb.WORLD_MAP));
+			game.varc(net.runelite.api.gameval.VarClientID.TOPLEVEL_PANEL, 3);
+			Rectangle panelAt = panel.w.getBounds();
+			for (int i = 0; i < 20; i++)
+			{
+				f = game.frame();
+				assertTrue(i + ": the map ring stays drawn", f.drawn(Orb.WORLD_MAP));
+			}
+			Rectangle now = f.canvas.get(Orb.WORLD_MAP);
+			assertFalse("clear of the side panel " + now + " " + panelAt, panelAt.intersects(now));
+			assertTrue("the game's globe stays under our ring, not shown", c.globe.opacity == 255 || c.globe.hidden
+				|| now.contains(centre(c.globe.w.getBounds())));
+			assertFalse("the globe is not under the panel " + c.globe.w.getBounds(),
+				!c.globe.hidden && c.globe.opacity < 255 && panelAt.intersects(c.globe.w.getBounds()));
+		}
+		finally
+		{
+			game.shutDown();
+		}
 	}
 
 	private static GameToScreen game(boolean fixed, boolean group)
@@ -1189,6 +1958,10 @@ public class MapControlsGameToScreenTest
 		}
 		game.plugin.onPostMenuSort(new PostMenuSort());
 		game.plugin.onMenuOpened(new MenuOpened());
-		assertEquals(nativeEntries, menu.entries);
+		// the game's own entries untouched; ours (Show/Hide minimap, Show world map orb) are only added
+		List<MenuEntry> kept = new java.util.ArrayList<>(menu.entries);
+		kept.removeIf(e -> e.getType() == MenuAction.RUNELITE && List.of("Show minimap", "Hide minimap",
+			"Show world map orb").contains(e.getOption()));
+		assertEquals(nativeEntries, kept);
 	}
 }

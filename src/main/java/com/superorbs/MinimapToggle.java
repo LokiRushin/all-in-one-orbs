@@ -29,7 +29,26 @@ import net.runelite.client.util.HotkeyListener;
  */
 public class MinimapToggle
 {
-	static final String OPTION = "Toggle minimap";
+	/** Owner 2026-12-12 ("easily unhidable for others"): the entries say what they do. */
+	static final String SHOW = "Show minimap";
+	static final String HIDE = "Hide minimap";
+	static final String SHOW_WORLD_MAP = "Show world map orb";
+	private BooleanSupplier minimapHidden = () -> false;
+	private BooleanSupplier worldMapHidden = () -> false;
+	private Runnable showWorldMap = () -> { };
+
+	/** Whether the minimap is hidden now: the entry reads "Show minimap", else "Hide minimap". */
+	public void minimapHidden(BooleanSupplier hidden)
+	{
+		minimapHidden = hidden;
+	}
+
+	/** While the world map orb is hidden, a "Show world map orb" entry runs {@code show}. */
+	public void worldMapOrb(BooleanSupplier hidden, Runnable show)
+	{
+		worldMapHidden = hidden;
+		showWorldMap = show;
+	}
 	private static final String PRESS_ENTER = "press enter to chat";
 
 	private final Client client;
@@ -228,18 +247,28 @@ public class MinimapToggle
 			return;
 		}
 		Menu menu = client.getMenu();
+		if (worldMapHidden.getAsBoolean())
+		{
+			add(menu, SHOW_WORLD_MAP, showWorldMap);
+		}
+		add(menu, minimapHidden.getAsBoolean() ? SHOW : HIDE, flip);
+	}
+
+	private static void add(Menu menu, String option, Runnable action)
+	{
 		MenuEntry[] entries = menu.getMenuEntries();
 		for (MenuEntry entry : entries)
 		{
-			if (OPTION.equals(entry.getOption()))
+			String o = entry.getOption();
+			if (option.equals(o) || (!SHOW_WORLD_MAP.equals(option) && (SHOW.equals(o) || HIDE.equals(o))))
 			{
 				return;
 			}
 		}
 		menu.createMenuEntry(entries.length > 1 && entries[0].getType() == MenuAction.CANCEL ? 1 : 0)
-			.setOption(OPTION)
+			.setOption(option)
 			.setTarget("")
 			.setType(MenuAction.RUNELITE)
-			.onClick(c -> flip.run());
+			.onClick(c -> action.run());
 	}
 }

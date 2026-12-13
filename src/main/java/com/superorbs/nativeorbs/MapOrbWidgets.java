@@ -78,6 +78,8 @@ final class MapOrbWidgets
 	private final WidgetBoundsExpander expander;
 	private final CompassFrame compassFrame;
 	private int compassLayout;
+	// Include missing candidates. The game can create a control without changing the canvas or the status orbs.
+	private final Map<Integer, Widget> candidates = new java.util.HashMap<>();
 	private final Map<Orb, Control> controls = new EnumMap<>(Orb.class);
 	private final Map<Orb, Placement> placed = new EnumMap<>(Orb.class);
 
@@ -88,8 +90,35 @@ final class MapOrbWidgets
 		compassFrame = new CompassFrame(client, sprites);
 	}
 
+	void remember(LayoutState state)
+	{
+		candidates.values().forEach(state::remember);
+		compassFrame.remember(state);
+	}
+
+	boolean intact()
+	{
+		for (Map.Entry<Integer, Widget> e : candidates.entrySet())
+		{
+			if (client.getWidget(e.getKey()) != e.getValue())
+			{
+				return false;
+			}
+		}
+		for (Map.Entry<Orb, Control> e : controls.entrySet())
+		{
+			Widget button = e.getValue().button;
+			if (button.isHidden() || (e.getKey() != Orb.COMPASS && !hasActions(button)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	void readHomes()
 	{
+		candidates.clear();
 		controls.clear();
 		int layout = !client.isResized() ? 0 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? 1 : 2;
 		if (!readCompass(layout) && client.isResized())
@@ -153,6 +182,7 @@ final class MapOrbWidgets
 	private Widget visible(int id)
 	{
 		Widget w = client.getWidget(id);
+		candidates.put(id, w);
 		return w != null && w.getParent() != null && !w.isHidden() && w.getWidth() > 0 && w.getHeight() > 0 ? w : null;
 	}
 
@@ -256,10 +286,10 @@ final class MapOrbWidgets
 		expander.allowCanvasPosition(w);
 		Placement saved = new Placement(c, orb == Orb.XP_ORB);
 		placed.put(orb, saved);
-		w.setWidthMode(WidgetSizeMode.ABSOLUTE);
-		w.setHeightMode(WidgetSizeMode.ABSOLUTE);
-		w.setOriginalWidth(target.width);
-		w.setOriginalHeight(target.height);
+		WidgetWrites.write(w).setWidthMode(WidgetSizeMode.ABSOLUTE);
+		WidgetWrites.write(w).setHeightMode(WidgetSizeMode.ABSOLUTE);
+		WidgetWrites.write(w).setOriginalWidth(target.width);
+		WidgetWrites.write(w).setOriginalHeight(target.height);
 		force(w, target.getLocation());
 		if (w.isHidden() || !target.equals(WidgetGeometry.bounds(w)) || !insideParents(w, target))
 		{
@@ -280,7 +310,7 @@ final class MapOrbWidgets
 			restore(orb, true);
 			return false;
 		}
-		w.setNoClickThrough(true);
+		WidgetWrites.write(w).setNoClickThrough(true);
 		return true;
 	}
 
@@ -307,8 +337,8 @@ final class MapOrbWidgets
 	{
 		Widget parent = w.getParent();
 		Point location = WidgetGeometry.location(parent);
-		w.setForcedPosition(point.x - location.x + parent.getScrollX(), point.y - location.y + parent.getScrollY());
-		w.revalidate();
+		WidgetWrites.write(w).setForcedPosition(point.x - location.x + parent.getScrollX(), point.y - location.y + parent.getScrollY());
+		WidgetWrites.write(w).revalidate();
 	}
 
 	void restore()
@@ -341,19 +371,19 @@ final class MapOrbWidgets
 		{
 			Failsafe.quietly(p.backing::restorePaint);
 		}
-		Failsafe.quietly(() -> w.setOriginalWidth(p.width));
-		Failsafe.quietly(() -> w.setOriginalHeight(p.height));
-		Failsafe.quietly(() -> w.setWidthMode(p.widthMode));
-		Failsafe.quietly(() -> w.setHeightMode(p.heightMode));
-		Failsafe.quietly(() -> w.setNoClickThrough(p.noClickThrough));
+		Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalWidth(p.width));
+		Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalHeight(p.height));
+		Failsafe.quietly(() -> WidgetWrites.write(w).setWidthMode(p.widthMode));
+		Failsafe.quietly(() -> WidgetWrites.write(w).setHeightMode(p.heightMode));
+		Failsafe.quietly(() -> WidgetWrites.write(w).setNoClickThrough(p.noClickThrough));
 		if (keepCanvasHome)
 		{
 			Failsafe.quietly(() -> force(w, p.canvasHome));
 		}
 		else
 		{
-			Failsafe.quietly(() -> w.setForcedPosition(-1, -1));
-			Failsafe.quietly(w::revalidate);
+			Failsafe.quietly(() -> WidgetWrites.write(w).setForcedPosition(-1, -1));
+			Failsafe.quietly(() -> WidgetWrites.write(w).revalidate());
 		}
 	}
 
@@ -414,30 +444,30 @@ final class MapOrbWidgets
 					// A graphic can also be the operation widget. Keep its listeners live.
 					if (content == COMPASS_CONTENT)
 					{
-						widget.setContentType(0);
+						WidgetWrites.write(widget).setContentType(0);
 					}
 					if (widget.getType() == WidgetType.GRAPHIC && !keepSprite)
 					{
-						widget.setSpriteId(-1);
+						WidgetWrites.write(widget).setSpriteId(-1);
 					}
-					widget.setOpacity(255);
+					WidgetWrites.write(widget).setOpacity(255);
 					return;
 				}
 			}
-			widget.setHidden(true);
+			WidgetWrites.write(widget).setHidden(true);
 		}
 
 		void restorePaint()
 		{
 			if (changed)
 			{
-				Failsafe.quietly(() -> widget.setContentType(content));
+				Failsafe.quietly(() -> WidgetWrites.write(widget).setContentType(content));
 				if (!keepSprite)
 				{
-					Failsafe.quietly(() -> widget.setSpriteId(sprite));
+					Failsafe.quietly(() -> WidgetWrites.write(widget).setSpriteId(sprite));
 				}
-				Failsafe.quietly(() -> widget.setOpacity(opacity));
-				Failsafe.quietly(() -> widget.setHidden(hidden));
+				Failsafe.quietly(() -> WidgetWrites.write(widget).setOpacity(opacity));
+				Failsafe.quietly(() -> WidgetWrites.write(widget).setHidden(hidden));
 			}
 		}
 	}

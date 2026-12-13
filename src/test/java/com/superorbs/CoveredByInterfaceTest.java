@@ -78,6 +78,8 @@ public class CoveredByInterfaceTest
 				assertFalse(grouped + ": not drawn over the bank", f.drawn(Orb.HP));
 				// review 3: the game's orb goes home, never to the ring's (last free) spot inside the bank
 				Rectangle box = g.gameOrb(Orb.HP)[0].w.getBounds();
+				assertTrue("game HP visible again", f.gameOrbVisible(Orb.HP));
+				assertTrue("settled bank layout", g.plugin.frameWrites == 0);
 				Rectangle bankAt = bank.w.getBounds();
 				assertFalse(grouped + ": game orb " + box + " inside the bank " + bankAt, bankAt.intersects(box));
 				int x = (int) hp.getCenterX();
@@ -121,6 +123,45 @@ public class CoveredByInterfaceTest
 				f = g.frame();
 			}
 			assertFalse("not drawn over the world map", f.drawn(Orb.HP));
+		}
+		finally
+		{
+			g.shutDown();
+		}
+	}
+
+	/**
+	 * Owner live test 2026-12-12 (C): the open side panel (inventory) never hides a ring; the rings we place ourselves
+	 * settle clear of it, a ring the player put there stays.
+	 */
+	@Test
+	public void theSidePanelMovesOurRingsAsideAndHidesNone()
+	{
+		GameToScreen g = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "groupOrbs", false));
+		try
+		{
+			GameToScreen.Frame f = null;
+			for (int i = 0; i < 30; i++)
+			{
+				f = g.frame();
+			}
+			Rectangle hp = f.canvas.get(Orb.HP);
+			assertNotNull(hp);
+			when(g.client.getTopLevelInterfaceId()).thenReturn(InterfaceID.TOPLEVEL_OSRS_STRETCH);
+			// the inventory open, its panel over where our HP ring sits, mounted in the side modal layer too
+			Fake panel = g.addWidget(InterfaceID.ToplevelOsrsStretch.SIDE_PANELS, hp.x - 10, hp.y - 10, 200, 260);
+			Fake side = g.addWidget(InterfaceID.ToplevelOsrsStretch.SIDEMODAL, hp.x - 10, hp.y - 10, 200, 260);
+			Fake inv = g.addWidget(side, InterfaceID.Inventory.ITEMS, hp.x - 10, hp.y - 10, 200, 260);
+			when(side.w.getNestedChildren()).thenReturn(new Widget[]{inv.w});
+			Rectangle panelAt = panel.w.getBounds();
+			for (int i = 0; i < 40; i++)
+			{
+				f = g.frame();
+				assertTrue(i + ": never hidden", f.drawn(Orb.HP));
+			}
+			Rectangle now = f.canvas.get(Orb.HP);
+			assertFalse("settled clear of the side panel " + now + " " + panelAt, panelAt.intersects(now));
+			assertFalse(f.gameOrbVisible(Orb.HP));
 		}
 		finally
 		{

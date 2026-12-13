@@ -943,7 +943,7 @@ public class NativeOrbsWiringTest
 		menuSetUp();
 		openMenu();
 		verify(menu, org.mockito.Mockito.atLeastOnce()).createMenuEntry(0);
-		verify(created).setOption("Toggle minimap");
+		verify(created).setOption("Hide minimap");
 		verify(created, org.mockito.Mockito.atLeastOnce()).setType(net.runelite.api.MenuAction.RUNELITE);
 		@SuppressWarnings("unchecked")
 		org.mockito.ArgumentCaptor<java.util.function.Consumer<net.runelite.api.MenuEntry>> click =
@@ -960,7 +960,7 @@ public class NativeOrbsWiringTest
 		menuSetUp();
 		when(cfg.minimapToggleMenu()).thenReturn(false);
 		openMenu();
-		verify(created, org.mockito.Mockito.never()).setOption("Toggle minimap"); // our "Copy bug report" may still be added
+		verify(created, org.mockito.Mockito.never()).setOption("Hide minimap"); // our "Copy bug report" may still be added
 	}
 
 	@Test

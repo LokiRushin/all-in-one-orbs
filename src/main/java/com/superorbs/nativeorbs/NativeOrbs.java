@@ -23,9 +23,7 @@ import net.runelite.api.widgets.Widget;
  * test). Outside the fixed minimap container the box's ancestors are first grown to the canvas ({@link WidgetBoundsExpander}), otherwise
  * the moved box would be clipped and unclickable.
  *
- * <p>Works in Interface Layout's cycle: every {@link #apply} first puts the game's layout back
- * ({@link #restoreLayout()}) and then grows and places again, so a resize, a layout switch or the game's own layout
- * scripts never see (or keep) our changes. Client thread only.
+ * <p>Keep the verified layout until the game or our placement changes. Restore before layout scripts.
  */
 public class NativeOrbs
 {
@@ -67,6 +65,7 @@ public class NativeOrbs
 	/** last sighting per native orb box (both minimap groups can be loaded) */
 	private final Map<Widget, Point> pendingHomes = new IdentityHashMap<>();
 	private boolean sightedThisCall;
+	private boolean confirmHome;
 	/** orbs the last {@link #apply} could not put under their ring (fixed mode): their game orb was given back */
 	private final Set<Orb> unreachable = EnumSet.noneOf(Orb.class);
 	/** Compass collisions are retried with the next frame's layout, without the placement-failure hold. */
@@ -262,16 +261,73 @@ public class NativeOrbs
 		applyPrepared(ringBounds, enabled);
 	}
 
-	/** Put the game layout back, then move the minimap so planning sees its final control positions. */
+	private LayoutState layout = new LayoutState();
+	private Object[] inputs;
+	private Widget[][][] previousPairs;
+	private Map<Orb, Rectangle> previousRings;
+	private Map<Orb, Rectangle> previousFallbacks;
+	private Set<Orb> previousEnabled;
+	private final Map<Widget, Boolean> expandedBlocking = new IdentityHashMap<>();
+	private volatile boolean invalidated;
+
+	public void invalidateLayout()
+	{
+		invalidated = true;
+	}
+
+	private Object[] layoutInputs()
+	{
+		return new Object[] {client.isResized(), client.getCanvasWidth(), client.getCanvasHeight(), client.getRealDimensions(),
+			client.getVarbitValue(net.runelite.api.gameval.VarbitID.RESIZABLE_STONE_ARRANGEMENT),
+			client.getVarbitValue(net.runelite.api.gameval.VarbitID.MINIMAP_TOGGLE),
+			freeSingles, shape, block == null ? null : block.layoutInputs()};
+	}
+
+	private boolean reusable()
+	{
+		if (inputs == null || invalidated || confirmHome || !java.util.Arrays.deepEquals(inputs, layoutInputs())
+			|| !layout.intact() || !mapOrbs.intact())
+		{
+			return false;
+		}
+		for (Orb o : Orb.STATUS_ORBS)
+		{
+			if (!java.util.Arrays.deepEquals(previousPairs[o.ordinal()], pairs(o)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static Map<Orb, Rectangle> copyBounds(Map<Orb, Rectangle> bounds)
+	{
+		Map<Orb, Rectangle> copy = new EnumMap<>(Orb.class);
+		bounds.forEach((orb, r) -> copy.put(orb, new Rectangle(r)));
+		return copy;
+	}
+
+	/** Move the minimap before planning, keeping native homes separate from forced positions. */
 	public void beginLayout()
 	{
 		beginLayout(() -> { });
 	}
 
-	/** Restore the previous frame before a visibility switch reads any widget's hidden flag. */
 	public void beginLayout(Runnable applyVisibility)
 	{
 		Failsafe.force("apply");
+		pairMemo = new Widget[Orb.values().length][][];
+		if (reusable())
+		{
+			applyVisibility.run();
+			sightedThisCall = false;
+			unreachable.clear();
+			compassCollisions.clear();
+			planningGlobe.clear();
+			planning = true;
+			return;
+		}
+		invalidated = false;
 		restoreLayout();
 		applyVisibility.run();
 		// Fable review O9: from here to endPass() the orb widgets are looked up once per orb
@@ -299,7 +355,8 @@ public class NativeOrbs
 		{
 			block.apply();
 		}
-		mapOrbs.readHomes();		planningGlobe.clear();
+		mapOrbs.readHomes();
+		planningGlobe.clear();
 		planning = true;
 	}
 
@@ -461,6 +518,26 @@ public class NativeOrbs
 		return mapObstacles(GameParts.Part.COMPASS, mapOrbs.placed());
 	}
 
+	/** A status box can move within its grown parent without recapturing its button or any sibling. */
+	private boolean canTranslate(Map<Orb, Rectangle> rings)
+	{
+		if (!previousRings.keySet().equals(rings.keySet()))
+		{
+			return false;
+		}
+		for (Map.Entry<Orb, Rectangle> e : rings.entrySet())
+		{
+			Rectangle old = previousRings.get(e.getKey());
+			Rectangle target = e.getValue();
+			if (!old.equals(target) && (e.getKey().isMapControl() || !fallbackBoxes.isEmpty()
+				|| old.width != target.width || old.height != target.height))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** Place the verified candidate orbs in the layout from {@link #beginLayout()}. */
 	public void applyPrepared(Map<Orb, Rectangle> ringBounds, Set<Orb> enabled)
 	{
@@ -469,6 +546,12 @@ public class NativeOrbs
 
 	public void applyPrepared(Map<Orb, Rectangle> ringBounds, Set<Orb> enabled, Map<Orb, Rectangle> fallbackSpots)
 	{
+		if (inputs != null && (!previousEnabled.equals(enabled) || !previousFallbacks.equals(fallbackSpots)
+			|| !canTranslate(ringBounds)))
+		{
+			invalidateLayout();
+			beginLayout();
+		}
 		planning = false;
 		planningGlobe.clear();
 		boolean resized = client.isResized() || freeSingles;
@@ -502,12 +585,43 @@ public class NativeOrbs
 		for (Orb orb : Orb.MAP_CONTROLS)
 		{
 			Rectangle disc = ringBounds.get(orb);
-			if (disc != null && enabled.contains(orb) && !mapOrbs.place(orb, disc, shape))
+			if (disc != null && enabled.contains(orb) && inputs == null && !mapOrbs.place(orb, disc, shape))
 			{
 				unreachable.add(orb);
 			}
 		}
 		verifyAndBlock(ringBounds, enabled, fallbackSpots);
+		if (inputs != null)
+		{
+			ringBounds.forEach((o, r) -> previousRings.get(o).setBounds(r));
+		}
+		if (!unreachable.isEmpty())
+		{
+			invalidateLayout();
+		}
+		else if (inputs == null)
+		{
+			expander.remember(layout);
+			mapOrbs.remember(layout);
+			if (block != null)
+			{
+				block.remember(layout);
+			}
+			for (Orb o : Orb.STATUS_ORBS)
+			{
+				for (Widget[] pair : pairs(o))
+				{
+					layout.remember(pair[0]);
+					layout.remember(pair[1]);
+				}
+			}
+			previousPairs = pairMemo;
+			previousEnabled = EnumSet.noneOf(Orb.class);
+			previousEnabled.addAll(enabled);
+			previousRings = copyBounds(ringBounds);
+			previousFallbacks = copyBounds(fallbackSpots);
+			inputs = layoutInputs();
+		}
 	}
 
 	/** Canvas rectangle of every click target (the orb circles) placed and verified in the last {@link #apply}. */
@@ -551,7 +665,7 @@ public class NativeOrbs
 		java.util.List<Rectangle> compass = nativeCompassBounds();
 		java.util.List<Rectangle> accepted = new java.util.ArrayList<>();
 		Map<Orb, java.util.List<Rectangle>> visibleTargets = new EnumMap<>(Orb.class);
-		Map<Orb, Widget[][]> eligibleToBlock = new EnumMap<>(Orb.class);
+		Set<Orb> eligibleToBlock = EnumSet.noneOf(Orb.class);
 		java.util.List<Rectangle> acceptedRings = new java.util.ArrayList<>();
 		for (Orb o : Orb.values())
 		{
@@ -625,11 +739,7 @@ public class NativeOrbs
 					mineVisible.add(btn);
 				}
 				Rectangle box = WidgetGeometry.bounds(pair[0]);
-				if (intersectsAny(box, compass) && pair[0].getNoClickThrough())
-				{
-					// The transparent parent can extend past both the painted orb and its button.
-					pair[0].setNoClickThrough(false);
-				}
+				expandedBlocking.computeIfAbsent(pair[0], Widget::getNoClickThrough);
 				for (Orb p : Orb.values())
 				{
 					Rectangle r = rings.get(p);
@@ -650,8 +760,7 @@ public class NativeOrbs
 			acceptedRings.add(ring);
 			if (blockClicks && !foreign && shape == OrbShape.CIRCLE)
 			{
-				// Square looks use the shape-aware guard. A native parent flag would block its whole rectangle.
-				eligibleToBlock.put(o, pairs);
+				eligibleToBlock.add(o);
 			}
 		}
 		// Every hand-back can expose a native control under an earlier ring. Keep checking until ownership is stable.
@@ -731,18 +840,20 @@ public class NativeOrbs
 			}
 		}
 		while (restored);
-		for (Map.Entry<Orb, Widget[][]> entry : eligibleToBlock.entrySet())
+		for (Orb o : Orb.STATUS_ORBS)
 		{
-			if (!unreachable.contains(entry.getKey()))
+			if (!visibleTargets.containsKey(o))
 			{
-				for (Widget[] pair : entry.getValue())
-				{
-					Rectangle box = WidgetGeometry.bounds(pair[0]);
-					if (!intersectsAny(box, nativeButtons) && !intersectsAny(box, worldMap) && !intersectsAny(box, compass))
-					{
-						pair[0].setNoClickThrough(true);
-					}
-				}
+				continue;
+			}
+			for (Widget[] pair : pairs(o))
+			{
+				Widget box = pair[0];
+				Rectangle bounds = WidgetGeometry.bounds(box);
+				// Preserve the game's flag unless the transparent parent would cover the compass.
+				boolean addBlock = eligibleToBlock.contains(o) && !intersectsAny(bounds, nativeButtons)
+					&& !intersectsAny(bounds, worldMap);
+				layout.block(box, !intersectsAny(bounds, compass) && (expandedBlocking.get(box) || addBlock));
 			}
 		}
 		java.util.List<Rectangle> targets = new java.util.ArrayList<>();
@@ -826,8 +937,7 @@ public class NativeOrbs
 			expander.allowCanvasPosition(box);
 			fallbackBoxes.add(box);
 			Rectangle parent = WidgetGeometry.bounds(box.getParent());
-			box.setForcedPosition(clear.x - parent.x, clear.y - parent.y);
-			box.revalidate();
+			layout.move(box, clear.x - parent.x, clear.y - parent.y);
 		}
 	}
 
@@ -860,8 +970,7 @@ public class NativeOrbs
 			expander.allowCanvasPosition(box);
 			fallbackBoxes.add(box);
 			Rectangle parent = WidgetGeometry.bounds(box.getParent());
-			box.setForcedPosition(clear.x - parent.x, clear.y - parent.y);
-			box.revalidate();
+			layout.move(box, clear.x - parent.x, clear.y - parent.y);
 		}
 	}
 
@@ -1206,10 +1315,14 @@ public class NativeOrbs
 
 	/**
 	 * Puts the game's layout back (forced positions off, grown containers shrunk, click-through as it was), parents
-	 * first. Opacity stays. Call before the game's layout scripts run and at the start of every {@link #apply}.
+	 * first. Opacity stays. Call before the game's layout scripts run or when rebuilding a changed layout.
 	 */
 	public void restoreLayout()
 	{
+		inputs = null;
+		expandedBlocking.clear();
+		previousPairs = null;
+		layout = new LayoutState();
 		planning = false;
 		planningGlobe.clear();
 		// I3: one map orb that throws must never stop the status orbs' layout restore below
@@ -1217,7 +1330,7 @@ public class NativeOrbs
 		restoreButtons();
 		for (Widget box : fallbackBoxes)
 		{
-			Failsafe.quietly(() -> box.setForcedPosition(-1, -1));
+			Failsafe.quietly(() -> WidgetWrites.write(box).setForcedPosition(-1, -1));
 		}
 		for (Map<Widget, Boolean> boxes : moved.values())
 		{
@@ -1227,26 +1340,26 @@ public class NativeOrbs
 				Failsafe.quietly(() ->
 				{
 					Failsafe.force("restore");
-					box.setForcedPosition(-1, -1);
+					WidgetWrites.write(box).setForcedPosition(-1, -1);
 				});
 				Boolean ncl = originalNoClickThrough.get(box);
 				if (ncl != null)
 				{
-					Failsafe.quietly(() -> box.setNoClickThrough(ncl));
+					Failsafe.quietly(() -> WidgetWrites.write(box).setNoClickThrough(ncl));
 				}
 			}
 		}
 		Failsafe.quietly(expander::restore);
 		for (Widget box : fallbackBoxes)
 		{
-			Failsafe.quietly(box::revalidate);
+			Failsafe.quietly(() -> WidgetWrites.write(box).revalidate());
 		}
 		fallbackBoxes.clear();
 		for (Map<Widget, Boolean> boxes : moved.values())
 		{
 			for (Widget box : boxes.keySet())
 			{
-				Failsafe.quietly(box::revalidate);
+				Failsafe.quietly(() -> WidgetWrites.write(box).revalidate());
 			}
 		}
 		// after ours: our expander may have grown the block's container and would put our values back
@@ -1346,13 +1459,13 @@ public class NativeOrbs
 			if (!box.isSelfHidden())
 			{
 				hiddenByUs.add(box);
-				box.setHidden(true);
+				WidgetWrites.write(box).setHidden(true);
 			}
 			return true;
 		}
 		if (hiddenByUs.remove(box))
 		{
-			box.setHidden(false);
+			WidgetWrites.write(box).setHidden(false);
 		}
 		if (resized)
 		{
@@ -1385,8 +1498,7 @@ public class NativeOrbs
 			// write a position the game reads as "none" (-1) or one that moves the circle off the ring
 			return false;
 		}
-		box.setForcedPosition(x, y);
-		box.revalidate();
+		layout.move(box, x, y);
 		return true;
 	}
 
@@ -1406,12 +1518,12 @@ public class NativeOrbs
 		}
 		shrunk.putIfAbsent(button, new int[] {button.getOriginalWidth(), button.getOriginalHeight(), button.getWidthMode(), button.getHeightMode()});
 		shrunkBox.put(button, box);
-		button.setWidthMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
-		button.setHeightMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
-		button.setOriginalWidth(w);
-		button.setOriginalHeight(h);
-		button.setForcedPosition(btn.x - bb.x + (btn.width - w) / 2, btn.y - bb.y + (btn.height - h) / 2);
-		button.revalidate();
+		WidgetWrites.write(button).setWidthMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
+		WidgetWrites.write(button).setHeightMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
+		WidgetWrites.write(button).setOriginalWidth(w);
+		WidgetWrites.write(button).setOriginalHeight(h);
+		WidgetWrites.write(button).setForcedPosition(btn.x - bb.x + (btn.width - w) / 2, btn.y - bb.y + (btn.height - h) / 2);
+		WidgetWrites.write(button).revalidate();
 	}
 
 	/** The button kept on the orb's own rectangle: a bar keeps it inside the bar (the Bars look). */
@@ -1451,12 +1563,12 @@ public class NativeOrbs
 			}
 			int[] st = e.getValue();
 			// the ORIGINAL size setting and the modes the game had, never the computed pixel size
-			Failsafe.quietly(() -> b.setForcedPosition(-1, -1));
-			Failsafe.quietly(() -> b.setWidthMode(st[2]));
-			Failsafe.quietly(() -> b.setHeightMode(st[3]));
-			Failsafe.quietly(() -> b.setOriginalWidth(st[0]));
-			Failsafe.quietly(() -> b.setOriginalHeight(st[1]));
-			Failsafe.quietly(b::revalidate);
+			Failsafe.quietly(() -> WidgetWrites.write(b).setForcedPosition(-1, -1));
+			Failsafe.quietly(() -> WidgetWrites.write(b).setWidthMode(st[2]));
+			Failsafe.quietly(() -> WidgetWrites.write(b).setHeightMode(st[3]));
+			Failsafe.quietly(() -> WidgetWrites.write(b).setOriginalWidth(st[0]));
+			Failsafe.quietly(() -> WidgetWrites.write(b).setOriginalHeight(st[1]));
+			Failsafe.quietly(() -> WidgetWrites.write(b).revalidate());
 			shrunk.remove(b);
 			shrunkBox.remove(b);
 		}
@@ -1476,14 +1588,14 @@ public class NativeOrbs
 			return;
 		}
 		Rectangle pb = WidgetGeometry.bounds(parent);
-		box.setForcedPosition(home.x - pb.x, home.y - pb.y);
-		box.revalidate();
+		WidgetWrites.write(box).setForcedPosition(home.x - pb.x, home.y - pb.y);
+		WidgetWrites.write(box).revalidate();
 	}
 
 	/**
 	 * Fable review O2: each box with all its descendants, walked once. The walk allocates and scans the interface group
 	 * in the client, so it is redone only for a new box, after an orb or layout script ran (it may have made new
-	 * children), or after the box was given back; otherwise each pass writes the cached list.
+	 * children), or after the box was given back. Each pass checks opacity using the cached list.
 	 */
 	private final Map<Widget, Widget[]> seeThroughTree = new IdentityHashMap<>();
 
@@ -1517,7 +1629,7 @@ public class NativeOrbs
 			}
 			if (was != 255)
 			{
-				w.setOpacity(255);
+				WidgetWrites.write(w).setOpacity(255);
 			}
 		}
 	}
@@ -1554,7 +1666,7 @@ public class NativeOrbs
 		Integer o = originalOpacity.get(w);
 		try
 		{
-			w.setOpacity(o == null ? 0 : o);
+			WidgetWrites.write(w).setOpacity(o == null ? 0 : o);
 			originalOpacity.remove(w); // kept when the write failed: a later restore tries again
 		}
 		catch (RuntimeException | LinkageError e)
@@ -1596,9 +1708,9 @@ public class NativeOrbs
 			}
 			if (hiddenByUs.remove(box))
 			{
-				Failsafe.quietly(() -> box.setHidden(false));
+				Failsafe.quietly(() -> WidgetWrites.write(box).setHidden(false));
 			}
-			Failsafe.quietly(() -> box.setForcedPosition(-1, -1));
+			Failsafe.quietly(() -> WidgetWrites.write(box).setForcedPosition(-1, -1));
 			// a box given back while its container is still grown (another orb is placed) would sit at its home offset
 			// inside the moved container, up and left of its home: pin it to its home on the canvas instead
 			java.awt.Point home = boxHomes.get(box);
@@ -1607,8 +1719,8 @@ public class NativeOrbs
 				Failsafe.quietly(() -> pinToHome(box, home));
 			}
 			Boolean ncl = originalNoClickThrough.remove(box);
-			Failsafe.quietly(() -> box.setNoClickThrough(ncl != null && ncl));
-			Failsafe.quietly(box::revalidate);
+			Failsafe.quietly(() -> WidgetWrites.write(box).setNoClickThrough(ncl != null && ncl));
+			Failsafe.quietly(() -> WidgetWrites.write(box).revalidate());
 		}
 	}
 
@@ -1626,7 +1738,7 @@ public class NativeOrbs
 		// opacities whose restore failed (the record was kept): once more, then forget
 		for (Map.Entry<Widget, Integer> e : new java.util.ArrayList<>(originalOpacity.entrySet()))
 		{
-			Failsafe.quietly(() -> e.getKey().setOpacity(e.getValue()));
+			Failsafe.quietly(() -> WidgetWrites.write(e.getKey()).setOpacity(e.getValue()));
 		}
 		originalOpacity.clear();
 		seeThroughTree.clear();
@@ -1666,6 +1778,7 @@ public class NativeOrbs
 			return;
 		}
 		sightedThisCall = true;
+		confirmHome = false;
 		for (Orb o : Orb.STATUS_ORBS)
 		{
 			if (!includeMoved && moved.containsKey(o))
@@ -1685,6 +1798,10 @@ public class NativeOrbs
 				if (c.equals(pendingHomes.get(pair[1])) && first)
 				{
 					homes.put(o, c);
+				}
+				else if (first)
+				{
+					confirmHome = true;
 				}
 				first = false;
 				pendingHomes.put(pair[1], c);

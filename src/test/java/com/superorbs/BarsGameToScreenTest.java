@@ -491,8 +491,8 @@ public class BarsGameToScreenTest
 	}
 
 	/**
-	 * Live check 2026-12-12: spots saved in the ring days (four rings packed close) and then Look = Bars. Every bar's
-	 * painted reach (rail, rim, hover halo) keeps a clear gap of at least 2 pixels from every other bar.
+	 * Live check 2026-12-12: spots saved in the ring days (four rings packed close) and then Look = Bars: no two bars
+	 * overlap (owner, later the same day: bars placed by hand may touch face to face).
 	 */
 	@Test
 	public void ringEraSavedSpotsResettleAsBarsWithAClearGap()
@@ -515,7 +515,6 @@ public class BarsGameToScreenTest
 				g.written.put("look", OrbLook.BARS);
 				g.configChanged("look", OrbLook.BARS.name());
 				GameToScreen.Frame f = settle(g);
-				int clear = Math.max(2, (int) Math.round(2 * scale / 100.0));
 				for (Orb o : Orb.STATUS_ORBS)
 				{
 					assertTrue(scale + " " + o + " drawn: " + f.canvas + " " + Failsafe.recentWarnings(), f.drawn(o));
@@ -529,10 +528,8 @@ public class BarsGameToScreenTest
 						}
 						Rectangle a = f.canvas.get(o);
 						Rectangle b = f.canvas.get(p);
-						int apart = com.superorbs.overlay.OrbTooltips.gap(a, b);
-						int need = OrbPainter.outerMargin(a) + OrbPainter.outerMargin(b) + clear;
-						assertTrue(scale + "%: " + o + " " + a + " and " + p + " " + b + " are " + apart + " apart, need "
-							+ need, apart >= need);
+						// owner, live 2026-12-12: bars the player placed may touch face to face, never overlap
+						assertFalse(scale + "%: " + o + " " + a + " and " + p + " " + b + " overlap", a.intersects(b));
 					}
 				}
 				assertTrue("no fallback: " + Failsafe.recentWarnings(), Failsafe.recentWarnings().isEmpty());
@@ -544,7 +541,7 @@ public class BarsGameToScreenTest
 		}
 	}
 
-	/** A bar dropped over the visible minimap settles off it, with its reach and clear gap. */
+	/** A bar dropped over the visible minimap settles off it; owner, live 2026-12-12: its face, its rail may overlap. */
 	@Test
 	public void aBarKeepsOffTheVisibleMinimap()
 	{
@@ -558,7 +555,6 @@ public class BarsGameToScreenTest
 			assertTrue(f.canvas + " " + Failsafe.recentWarnings(), f.drawn(Orb.PRAYER));
 			Rectangle face = f.canvas.get(Orb.PRAYER);
 			Rectangle reach = new Rectangle(face);
-			reach.grow(OrbPainter.outerMargin(face) + 2, OrbPainter.outerMargin(face) + 2);
 			for (Rectangle part : com.superorbs.nativeorbs.NativeOrbs.minimapCover(
 				java.util.List.of(g.client.getWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP))))
 			{

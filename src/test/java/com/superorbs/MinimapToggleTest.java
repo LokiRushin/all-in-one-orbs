@@ -332,7 +332,7 @@ public class MinimapToggleTest
 		mouseAt(110, 110);
 		t.onMenuOpened();
 		verify(menu).createMenuEntry(1);
-		verify(created).setOption("Toggle minimap");
+		verify(created).setOption("Hide minimap");
 		verify(created).setType(MenuAction.RUNELITE);
 		@SuppressWarnings("unchecked")
 		ArgumentCaptor<Consumer<MenuEntry>> click = ArgumentCaptor.forClass(Consumer.class);
@@ -340,6 +340,42 @@ public class MinimapToggleTest
 		assertEquals(0, flips);
 		click.getValue().accept(created);
 		assertEquals(1, flips);
+	}
+
+	/** Owner 2026-12-12 ("easily unhidable for others"): the entry says what it does. */
+	@Test
+	public void theEntrySaysShowMinimapWhileItIsHidden()
+	{
+		boolean[] hidden = {true};
+		t.minimapHidden(() -> hidden[0]);
+		mouseAt(110, 110);
+		t.onMenuOpened();
+		verify(created).setOption("Show minimap");
+	}
+
+	@Test
+	public void aHiddenWorldMapOrbGetsItsOwnShowEntry()
+	{
+		int[] shown = {0};
+		boolean[] hidden = {true};
+		t.worldMapOrb(() -> hidden[0], () -> shown[0]++);
+		mouseAt(110, 110);
+		t.onMenuOpened();
+		verify(created).setOption("Show world map orb");
+		@SuppressWarnings("unchecked")
+		ArgumentCaptor<Consumer<MenuEntry>> click = ArgumentCaptor.forClass(Consumer.class);
+		verify(created, org.mockito.Mockito.atLeastOnce()).onClick(click.capture());
+		for (Consumer<MenuEntry> c : click.getAllValues())
+		{
+			c.accept(created);
+		}
+		assertEquals("the world map orb entry shows it", 1, shown[0]);
+		assertEquals("the minimap entry flips", 1, flips);
+		// not hidden: no world map entry
+		org.mockito.Mockito.clearInvocations(created, menu);
+		hidden[0] = false;
+		t.onMenuOpened();
+		verify(created, never()).setOption("Show world map orb");
 	}
 
 	@Test
@@ -379,7 +415,7 @@ public class MinimapToggleTest
 	public void entryAddedOncePerMenu()
 	{
 		MenuEntry already = mock(MenuEntry.class);
-		when(already.getOption()).thenReturn("Toggle minimap");
+		when(already.getOption()).thenReturn("Hide minimap");
 		when(menu.getMenuEntries()).thenReturn(new MenuEntry[] {already});
 		mouseAt(110, 110);
 		t.onMenuOpened();

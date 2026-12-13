@@ -44,6 +44,10 @@ public final class OrbState
 	public final boolean compassLetters;
 	/** The square looks show the game's (or a resource pack's) compass art instead of their own face. */
 	public final boolean compassGameImage;
+	/** The XP control's own "XP" lettering in this colour (null: the game's or a resource pack's art is drawn). */
+	public final java.awt.Color xpLetters;
+	/** XP drops are on: the lettering at full strength (dimmed while off, as the game's button darkens). */
+	public final boolean xpOn;
 	/** The compass ring's click wedges and letters (Compass Quadrants features); null = none. */
 	public final CompassWedges compassWedges;
 	public final Breathing breathing;
@@ -100,6 +104,8 @@ public final class OrbState
 		solidBorder = b.solidBorder;
 		compassLetters = b.compassLetters;
 		compassGameImage = b.compassGameImage;
+		xpLetters = b.xpLetters;
+		xpOn = b.xpOn;
 		compassWedges = b.compassWedges;
 		breathing = b.breathing;
 		flickLit = b.flickLit;
@@ -138,6 +144,7 @@ public final class OrbState
 			&& lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing
 			&& solidBorder == other.solidBorder && compassLetters == other.compassLetters
 			&& compassGameImage == other.compassGameImage
+			&& java.util.Objects.equals(xpLetters, other.xpLetters) && xpOn == other.xpOn
 			&& java.util.Objects.equals(compassWedges, other.compassWedges)
 			&& breathing == other.breathing && flickLit == other.flickLit
 			&& costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo
@@ -180,6 +187,8 @@ public final class OrbState
 		b.solidBorder = solidBorder;
 		b.compassLetters = compassLetters;
 		b.compassGameImage = compassGameImage;
+		b.xpLetters = xpLetters;
+		b.xpOn = xpOn;
 		b.compassWedges = compassWedges;
 		b.breathing = breathing;
 		b.flickLit = flickLit;
@@ -231,6 +240,8 @@ public final class OrbState
 		private boolean solidBorder;
 		private boolean compassLetters;
 		private boolean compassGameImage;
+		private java.awt.Color xpLetters;
+		private boolean xpOn;
 		private CompassWedges compassWedges;
 		private Breathing breathing = Breathing.NONE;
 		private boolean flickLit;
@@ -426,6 +437,13 @@ public final class OrbState
 		public Builder compassGameImage(boolean game)
 		{
 			compassGameImage = game;
+			return this;
+		}
+
+		public Builder xpLetters(java.awt.Color colour, boolean on)
+		{
+			xpLetters = colour;
+			xpOn = on;
 			return this;
 		}
 

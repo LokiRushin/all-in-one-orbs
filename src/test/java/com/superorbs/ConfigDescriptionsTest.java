@@ -336,7 +336,7 @@ public class ConfigDescriptionsTest
 		{
 			assertTrue("no item for feature " + f.key(), keys.contains(f.key()));
 		}
-		assertEquals(153, itemMethods().size());
+		assertEquals(154, itemMethods().size());
 	}
 
 	@Test

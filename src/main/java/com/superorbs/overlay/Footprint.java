@@ -74,6 +74,48 @@ public final class Footprint
 		return face(new Point(x + centreX, y + centreY));
 	}
 
+	/** A bar (the Bars look): placed by its face, which may sit flush against the canvas edges (owner, live 2026-12-12). */
+	public boolean bar()
+	{
+		return clear > 0;
+	}
+
+	/**
+	 * The box's left edge kept on the canvas: a bar's face stays inside (its margin, rail and halo may be cut off by
+	 * the canvas edge); an orb's whole box stays inside.
+	 */
+	public int clampBoxX(int x, int span)
+	{
+		return clampBoxX(x, span, true);
+	}
+
+	/** {@code manual}: placed by the player (a drag); only then may a bar's face sit flush against the edge. */
+	public int clampBoxX(int x, int span, boolean manual)
+	{
+		if (!bar() || !manual)
+		{
+			return com.superorbs.layout.CanvasPlacement.clamp(x, span, boxWidth);
+		}
+		int inset = centreX - faceWidth / 2;
+		return Math.max(-inset, Math.min(x, span - inset - faceWidth));
+	}
+
+	/** As {@link #clampBoxX} for the top edge; {@code below} is an orb's label strip (none for a bar). */
+	public int clampBoxY(int y, int span, int below)
+	{
+		return clampBoxY(y, span, below, true);
+	}
+
+	public int clampBoxY(int y, int span, int below, boolean manual)
+	{
+		if (!bar() || !manual)
+		{
+			return com.superorbs.layout.CanvasPlacement.clamp(y, span, boxHeight + below);
+		}
+		int inset = centreY - faceHeight / 2;
+		return Math.max(-inset, Math.min(y, span - inset - faceHeight));
+	}
+
 	public boolean round()
 	{
 		return faceWidth == faceHeight;

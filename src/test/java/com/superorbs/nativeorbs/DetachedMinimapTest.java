@@ -97,6 +97,24 @@ public class DetachedMinimapTest
 	}
 
 	@Test
+	public void detachedBlockReclaimsAShownContainerAndThenStopsWriting()
+	{
+		map.hidden = true;
+		frame();
+		frame();
+		assertFalse(b.isApplied());
+		map.hidden = false;
+		frame();
+		assertTrue(b.isApplied());
+		drag(100, 200);
+		frame();
+		assertEquals(100, map.canvasX());
+		int before = WidgetWrites.count();
+		frame();
+		assertEquals(before, WidgetWrites.count());
+	}
+
+	@Test
 	public void firstFrameKeepsTheBlockInTheGamesOwnPlace()
 	{
 		frame();

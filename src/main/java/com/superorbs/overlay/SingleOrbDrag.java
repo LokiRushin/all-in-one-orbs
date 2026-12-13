@@ -35,6 +35,15 @@ public final class SingleOrbDrag extends MouseAdapter
 	private boolean captured;
 	private boolean consumeClick;
 	private SingleOrbOverlay reset;
+	/** Where RuneLite would hand an Alt press to an overlay that must not get it (its own grown minimap overlay). */
+	private java.util.function.Predicate<Point> foreign = p -> false;
+	/** A left press taken for {@link #foreign}: its drag, release and click are taken too. */
+	private boolean swallowing;
+
+	public void guardForeign(java.util.function.Predicate<Point> foreign)
+	{
+		this.foreign = foreign;
+	}
 
 	public SingleOrbDrag(Function<Point, SingleOrbOverlay> pick, Supplier<Keybind> key)
 	{
@@ -83,6 +92,7 @@ public final class SingleOrbDrag extends MouseAdapter
 		reset = null;
 		offset = null;
 		captured = false;
+		swallowing = false;
 		consumeClick = false;
 	}
 
@@ -90,7 +100,7 @@ public final class SingleOrbDrag extends MouseAdapter
 	public synchronized MouseEvent mousePressed(MouseEvent event)
 	{
 		consumeClick = false;
-		if (captured)
+		if (captured || swallowing)
 		{
 			// second review m1: another button during an Alt-drag would open the game menu over the moving ring
 			event.consume();
@@ -104,6 +114,13 @@ public final class SingleOrbDrag extends MouseAdapter
 		SingleOrbOverlay overlay = pick.apply(pointer);
 		if (overlay == null)
 		{
+			if (foreign.test(pointer))
+			{
+				// owner live repro 2026-12-12: RuneLite's minimap overlay, grown by us to the canvas, would be reset or
+				// dragged here although nothing of the minimap is under the pointer
+				swallowing = SwingUtilities.isLeftMouseButton(event);
+				event.consume();
+			}
 			return event;
 		}
 		if (SwingUtilities.isRightMouseButton(event))
@@ -129,6 +146,11 @@ public final class SingleOrbDrag extends MouseAdapter
 	@Override
 	public synchronized MouseEvent mouseDragged(MouseEvent event)
 	{
+		if (swallowing)
+		{
+			event.consume();
+			return event;
+		}
 		if (captured)
 		{
 			move(event, false);
@@ -143,7 +165,7 @@ public final class SingleOrbDrag extends MouseAdapter
 	@Override
 	public synchronized MouseEvent mouseMoved(MouseEvent event)
 	{
-		if (captured && (event.getModifiersEx() & (MouseEvent.BUTTON1_DOWN_MASK | MouseEvent.BUTTON2_DOWN_MASK
+		if ((captured || swallowing) && (event.getModifiersEx() & (MouseEvent.BUTTON1_DOWN_MASK | MouseEvent.BUTTON2_DOWN_MASK
 			| MouseEvent.BUTTON3_DOWN_MASK)) == 0)
 		{
 			cancel();
@@ -154,6 +176,13 @@ public final class SingleOrbDrag extends MouseAdapter
 	@Override
 	public synchronized MouseEvent mouseReleased(MouseEvent event)
 	{
+		if (swallowing && SwingUtilities.isLeftMouseButton(event))
+		{
+			swallowing = false;
+			consumeClick = true;
+			event.consume();
+			return event;
+		}
 		if (captured && SwingUtilities.isLeftMouseButton(event))
 		{
 			move(event, true);

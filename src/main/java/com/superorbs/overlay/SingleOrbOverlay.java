@@ -165,6 +165,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	{
 		Map<Orb, Rectangle> next = nextBounds();
 		Point saved = savedLocation(width, height);
+		boolean manual = saved != null;
 		displayLocation = null;
 		if (saved == null)
 		{
@@ -176,8 +177,8 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		}
 		Footprint f = frameFoot;
 		int heightWithLabel = f.boxHeight + (frameHasLabel ? OrbPainter.labelStrip(frameScale) : 0);
-		int x = CanvasPlacement.clamp(saved.x, width, f.boxWidth);
-		int y = CanvasPlacement.clamp(saved.y, height, heightWithLabel);
+		int x = f.clampBoxX(saved.x, width, manual);
+		int y = f.clampBoxY(saved.y, height, heightWithLabel - f.boxHeight, manual);
 		displayLocation = new Point(x, y);
 		return Collections.singletonMap(orb, f.faceAtBox(x, y));
 	}

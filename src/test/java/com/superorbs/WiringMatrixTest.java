@@ -174,9 +174,10 @@ public class WiringMatrixTest
 		}), Scenarios.with("groupOrbs", false, "look", com.superorbs.model.OrbLook.CLASSIC), m);
 		run(Preset.MINIMAL, Scenarios.s("the rounded square look draws", g -> g.frame()),
 			Scenarios.with("look", com.superorbs.model.OrbLook.ROUNDED_SQUARE), m);
-		run(Preset.MINIMAL, Scenarios.s("the square compass shows the game image", g ->
+		run(Preset.MINIMAL, Scenarios.s("the square compass shows the game image, XP drops on (the XP lettering lit)", g ->
 			{
 				new MapControlsGameToScreenTest.Controls(g, false);
+				g.varbit(net.runelite.api.gameval.VarbitID.XPDROPS_ENABLED, 1);
 				g.frame();
 				g.frame();
 			}),

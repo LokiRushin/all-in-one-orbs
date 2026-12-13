@@ -114,7 +114,7 @@ public class GameParts
 	/**
 	 * Hides the given parts and gives back every other part this class hid, as the game last wanted it. The game's
 	 * later wish wins (review 2): a part it showed while we held it comes back shown, and while the game may hide the
-	 * minimap itself the minimap is given back only in {@link #restoreAll} (the pre-layout hook; the game's layout runs
+	 * minimap itself the minimap is given back only in {@link #restoreBeforeLayout} (the pre-layout hook; the game's layout runs
 	 * right after), never from a frame pass with an old record (Jagex: no unhiding of the minimap). A record is
 	 * dropped only once its write succeeded. Safe to call every frame.
 	 */
@@ -169,12 +169,12 @@ public class GameParts
 							// we held it hidden and found it shown: a game script showed it, that is its wish now
 							hiddenByUs.put(w, false);
 						}
-						w.setHidden(true);
+						WidgetWrites.write(w).setHidden(true);
 					}
 				}
 				else if (hiddenByUs.containsKey(w) && !(p == Part.MINIMAP && minimapHeld))
 				{
-					w.setHidden(hiddenByUs.get(w));
+					WidgetWrites.write(w).setHidden(hiddenByUs.get(w));
 					hiddenByUs.remove(w);
 					minimapParts.remove(w);
 				}
@@ -253,7 +253,7 @@ public class GameParts
 			}
 			try
 			{
-				e.getKey().setHidden(e.getValue());
+				WidgetWrites.write(e.getKey()).setHidden(e.getValue());
 				it.remove();
 				minimapParts.remove(e.getKey());
 			}

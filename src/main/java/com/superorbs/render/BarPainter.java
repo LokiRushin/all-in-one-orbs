@@ -88,8 +88,12 @@ public final class BarPainter
 		try
 		{
 			Failsafe.force("paint.layers");
+			paintDoseGhost(g, s, body, o);
 			paintRail(g, s, face, scale);
+			paintLane(g, s, body, o, scale);
 			paintCostNotch(g, s, body, o);
+			paintCostMark(g, s, body, o);
+			paintFlickLine(g, s, body, scale, o);
 		}
 		catch (RuntimeException | LinkageError e)
 		{
@@ -213,6 +217,161 @@ public final class BarPainter
 		}
 	}
 
+	/**
+	 * The prayer flick line on a bar (owner, live 2026-12-12): the ring's line, from the same state (colour, tick phase),
+	 * as a thin line across the bar that sweeps along it over the tick, from the end the fill starts at, with the ring's
+	 * timing (core RuneLite PrayerFlickOverlay's cosine sweep, BSD 2-Clause) and a near-black edge each side.
+	 */
+	private static void paintFlickLine(Graphics2D g, OrbState s, Rectangle body, double scale, int o)
+	{
+		if (!OrbPainter.flickLineActive(s))
+		{
+			return;
+		}
+		double t = Math.min(s.flickLineProgress, 1.0);
+		double p = (1 - Math.cos(Math.PI * t)) / 2;
+		int w = Math.max(1, OrbPainter.outline(scale));
+		Rectangle in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
+		if (in.width <= 0 || in.height <= 0)
+		{
+			return;
+		}
+		Color line = new Color(s.flickLineColour.getRGB() | 0xFF000000, true);
+		g.setComposite(AlphaComposite.SrcOver);
+		if (BarGeometry.vertical(s.orb))
+		{
+			int y = in.y + in.height - (int) Math.round(p * in.height);
+			y = Math.max(in.y, Math.min(in.y + in.height - w, y));
+			g.setColor(OrbPainter.FLICK_EDGE);
+			if (y - 1 >= in.y)
+			{
+				g.fillRect(in.x, y - 1, in.width, 1);
+			}
+			if (y + w < in.y + in.height)
+			{
+				g.fillRect(in.x, y + w, in.width, 1);
+			}
+			g.setColor(line);
+			g.fillRect(in.x, y, in.width, w);
+		}
+		else
+		{
+			int x = in.x + (int) Math.round(p * in.width) - w / 2;
+			x = Math.max(in.x, Math.min(in.x + in.width - w, x));
+			g.setColor(OrbPainter.FLICK_EDGE);
+			if (x - 1 >= in.x)
+			{
+				g.fillRect(x - 1, in.y, 1, in.height);
+			}
+			if (x + w < in.x + in.width)
+			{
+				g.fillRect(x + w, in.y, 1, in.height);
+			}
+			g.setColor(line);
+			g.fillRect(x, in.y, w, in.height);
+		}
+	}
+
+	/** Settings audit 2026-12-12: the dose ghost on a bar, as on the ring (a faint band up to one dose, a light top). */
+	private static void paintDoseGhost(Graphics2D g, OrbState s, Rectangle body, int o)
+	{
+		if (!s.ghostLevel.isPresent() || s.flashBright)
+		{
+			return;
+		}
+		double gl = Math.max(0, Math.min(1, s.ghostLevel.getAsDouble()));
+		double lv = fillLevel(s);
+		if (gl <= lv)
+		{
+			return;
+		}
+		Rectangle in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
+		if (in.width <= 0 || in.height <= 0)
+		{
+			return;
+		}
+		int line = Math.max(1, o);
+		Color band = s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
+		Color top = s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
+		if (BarGeometry.vertical(s.orb))
+		{
+			int from = in.y + in.height - (int) Math.round(lv * in.height);
+			int to = in.y + in.height - (int) Math.round(gl * in.height);
+			if (from <= to)
+			{
+				return;
+			}
+			g.setColor(band);
+			g.fillRect(in.x, to, in.width, from - to);
+			g.setColor(top);
+			g.fillRect(in.x, to, in.width, Math.min(line, from - to));
+		}
+		else
+		{
+			int from = in.x + (int) Math.round(lv * in.width);
+			int to = in.x + (int) Math.round(gl * in.width);
+			if (to <= from)
+			{
+				return;
+			}
+			g.setColor(band);
+			g.fillRect(from, in.y, to - from, in.height);
+			g.setColor(top);
+			g.fillRect(to - Math.min(line, to - from), in.y, Math.min(line, to - from), in.height);
+		}
+	}
+
+	private static final Color GHOST_BAND = new Color(255, 255, 255, 56);
+	private static final Color GHOST_LINE = new Color(255, 255, 255, 150);
+	private static final Color GHOST_BAND_DIM = new Color(255, 255, 255, (int) Math.round(56 * 0.55));
+	private static final Color GHOST_LINE_DIM = new Color(255, 255, 255, (int) Math.round(150 * 0.55));
+
+	/** Settings audit 2026-12-12: the special attack cost mark ("specNotch") on a bar, as the cost notch is drawn. */
+	private static void paintCostMark(Graphics2D g, OrbState s, Rectangle body, int o)
+	{
+		if (!s.costMark.isPresent())
+		{
+			return;
+		}
+		paintMark(g, s, body, o, s.costMark.getAsDouble());
+	}
+
+	/**
+	 * Settings audit 2026-12-12: the outer lane timer (poison hit, regen potion) on a bar: a thin line along the inside
+	 * of the body's edge away from the rail, growing from the end the fill starts at, in the ring's lane colour. Inside
+	 * the face, so a bar touching this one is never painted on.
+	 */
+	private static void paintLane(Graphics2D g, OrbState s, Rectangle body, int o, double scale)
+	{
+		if (s.lane == null || s.lane == com.superorbs.model.Lane.NONE)
+		{
+			return;
+		}
+		double p = Double.isNaN(s.laneProgress) ? 0 : Math.max(0, Math.min(1, s.laneProgress));
+		if (p <= 0)
+		{
+			return;
+		}
+		Color c = s.lane == com.superorbs.model.Lane.REGEN_POTION ? OrbPainter.REGEN_CUE : s.discColour;
+		int w = BarGeometry.railWidth(scale);
+		Rectangle in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
+		if (in.width <= w || in.height <= w)
+		{
+			return;
+		}
+		g.setColor(new Color(c.getRGB() | 0xFF000000));
+		if (BarGeometry.vertical(s.orb))
+		{
+			int h = (int) Math.round(p * in.height);
+			g.fillRect(in.x + in.width - w, in.y + in.height - h, w, h);
+		}
+		else
+		{
+			int len = (int) Math.round(p * in.width);
+			g.fillRect(in.x, in.y, len, w);
+		}
+	}
+
 	/** The special attack cost: a mark across the bar where the energy for one attack ends. */
 	private static void paintCostNotch(Graphics2D g, OrbState s, Rectangle body, int o)
 	{
@@ -220,7 +379,13 @@ public final class BarPainter
 		{
 			return;
 		}
-		double f = Math.max(0, Math.min(1, s.costNotch.getAsDouble()));
+		paintMark(g, s, body, o, s.costNotch.getAsDouble());
+	}
+
+	/** A mark across the bar at {@code level} of its inside. */
+	private static void paintMark(Graphics2D g, OrbState s, Rectangle body, int o, double level)
+	{
+		double f = Math.max(0, Math.min(1, level));
 		int t = Math.max(1, o);
 		g.setColor(COST_MARK);
 		if (BarGeometry.vertical(s.orb))

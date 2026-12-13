@@ -23,6 +23,12 @@ public interface SuperOrbsConfig extends Config
 {
 	String GROUP = "superorbs";
 
+	@ConfigItem(keyName = "debugFrameTiming", name = "Debug frame timing", description = "Log layout cost every 600 frames.", hidden = true)
+	default boolean debugFrameTiming()
+	{
+		return false;
+	}
+
 	@ConfigSection(name = "Layout", description = "Which orbs show and how they sit: grouping, order, spacing, click behaviour, minimap toggle, side panel and detached minimap.", position = 10, closedByDefault = true)
 	String layoutSection = "layout";
 
@@ -443,8 +449,8 @@ public interface SuperOrbsConfig extends Config
 
 	@ConfigItem(
 		keyName = "minimapToggleMenu",
-		name = "Right-click Toggle minimap",
-		description = "Adds Toggle minimap to the right-click menu on each replacement orb (default on).",
+		name = "Right-click Show/Hide minimap",
+		description = "Adds Show or Hide minimap, and Show world map orb while it is hidden, to each ring's and control's right-click menu (default on).",
 		position = 15,
 		section = layoutSection
 	)
@@ -566,7 +572,7 @@ public interface SuperOrbsConfig extends Config
 	}
 
 	@ConfigItem(keyName = "ringThickness", name = "Ring thickness",
-		description = "Thin, Normal (default) or Thick for Rings, Square and Rounded Square. The overall orb size stays the same.",
+		description = "Thin, Normal (default) or Thick for Rings, Square and Rounded Square; the orb size stays. Bars use their width settings.",
 		position = 13, section = lookSection)
 	default com.superorbs.model.RingThickness ringThickness()
 	{
@@ -1284,7 +1290,7 @@ public interface SuperOrbsConfig extends Config
 	@ConfigItem(
 		keyName = "flickDot",
 		name = "Flick dot",
-		description = "A small dot at the top of the prayer ring lights at the start of each game tick while a prayer is on. Default is off.",
+		description = "A dot at the top of the prayer ring lights at each tick start while praying (default off). Not on Bars, which have the flick line.",
 		position = 4,
 		section = prayerSection
 	)
@@ -1428,7 +1434,7 @@ public interface SuperOrbsConfig extends Config
 	@ConfigItem(
 		keyName = "flickTrainer",
 		name = "Flick trainer",
-		description = "Shows a sweep, target zone and click marks each tick (default off). Your combo replaces the time line while it runs (not with Time only).",
+		description = "Sweep, zone and click marks each tick on Rings and Square (default off). The combo replaces the time line (not Time only), Bars too.",
 		position = 13,
 		section = prayerSection
 	)

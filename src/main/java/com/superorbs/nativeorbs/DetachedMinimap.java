@@ -128,6 +128,29 @@ public class DetachedMinimap
 	/** the handle position this class set itself (= not dragged by the player) */
 	private Point lastDefault;
 
+	void remember(LayoutState state)
+	{
+		expander.remember(state);
+		state.remember(moved);
+		extras.forEach(state::remember);
+		blocking.keySet().forEach(state::remember);
+	}
+
+	Object[] layoutInputs()
+	{
+		Handle h = wanted ? handle : null;
+		Point pref = h == null ? null : h.getPreferredLocation();
+		Point target = null;
+		if (pref != null && !pref.equals(lastDefault))
+		{
+			Point saved = h.savedCanvasLocation(canvas());
+			target = saved == null ? h.drawnLocation() : saved;
+		}
+		Widget c = wanted || classicSpot != null || modernSpot != null ? container() : null;
+		return new Object[] {wanted, classicSpot, modernSpot, h, pref == null ? null : new Point(pref),
+			target == null ? null : new Point(target), c, c != null && c.isHidden()};
+	}
+
 	public DetachedMinimap(Client client)
 	{
 		this.client = client;
@@ -359,11 +382,11 @@ public class DetachedMinimap
 	{
 		Widget container = moved;
 		boolean containerBack = container == null
-			|| com.superorbs.Failsafe.attempt(() -> container.setForcedPosition(-1, -1));
+			|| com.superorbs.Failsafe.attempt(() -> WidgetWrites.write(container).setForcedPosition(-1, -1));
 		List<Widget> extrasLeft = new ArrayList<>();
 		for (Widget w : extras)
 		{
-			if (!com.superorbs.Failsafe.attempt(() -> w.setForcedPosition(-1, -1)))
+			if (!com.superorbs.Failsafe.attempt(() -> WidgetWrites.write(w).setForcedPosition(-1, -1)))
 			{
 				extrasLeft.add(w);
 			}
@@ -373,18 +396,18 @@ public class DetachedMinimap
 		Map<Widget, Boolean> flagsLeft = new IdentityHashMap<>();
 		for (Map.Entry<Widget, Boolean> e : blocking.entrySet())
 		{
-			if (!com.superorbs.Failsafe.attempt(() -> e.getKey().setNoClickThrough(e.getValue())))
+			if (!com.superorbs.Failsafe.attempt(() -> WidgetWrites.write(e.getKey()).setNoClickThrough(e.getValue())))
 			{
 				flagsLeft.put(e.getKey(), e.getValue());
 			}
 		}
 		if (container != null)
 		{
-			com.superorbs.Failsafe.quietly(container::revalidate);
+			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(container).revalidate());
 		}
 		for (Widget w : extras)
 		{
-			com.superorbs.Failsafe.quietly(w::revalidate);
+			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).revalidate());
 		}
 		moved = containerBack ? null : container;
 		extras.clear();
@@ -445,8 +468,8 @@ public class DetachedMinimap
 		{
 			// take hold of the container: a spot forced before (RuneLite's own minimap overlay, now taken out) is not
 			// the game's place
-			c.setForcedPosition(-1, -1);
-			c.revalidate();
+			WidgetWrites.write(c).setForcedPosition(-1, -1);
+			WidgetWrites.write(c).revalidate();
 			moved = c;
 		}
 		Rectangle home = WidgetGeometry.bounds(c);
@@ -512,7 +535,7 @@ public class DetachedMinimap
 		{
 			if (blocking.containsKey(w))
 			{
-				w.setNoClickThrough(true);
+				WidgetWrites.write(w).setNoClickThrough(true);
 			}
 		}
 	}
@@ -576,9 +599,9 @@ public class DetachedMinimap
 		// -1 means "no forced position" to the game, so never go negative. For the container the parent sits at the
 		// canvas origin after the expander and the target is clamped into the canvas, so the guard does nothing there;
 		// it is reached only by parts kept outside the container that would end left of / above their parent
-		w.setForcedPosition(Math.max(0, canvas.x - pb.x + parent.getScrollX()),
+		WidgetWrites.write(w).setForcedPosition(Math.max(0, canvas.x - pb.x + parent.getScrollX()),
 			Math.max(0, canvas.y - pb.y + parent.getScrollY()));
-		w.revalidate();
+		WidgetWrites.write(w).revalidate();
 	}
 
 	/**

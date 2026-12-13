@@ -395,7 +395,7 @@ public class SettingsPanelTest
 	@Test
 	public void readmeBoldNamesAreRealSettings() throws Exception
 	{
-		Set<String> names = new HashSet<>(Arrays.asList("inside", "(estimate)", "?", "Remind me here", "Toggle minimap"));
+		Set<String> names = new HashSet<>(Arrays.asList("inside", "(estimate)", "?", "Remind me here", "Show minimap", "Hide minimap", "Show world map orb"));
 		for (Item i : items())
 		{
 			names.add(i.name());

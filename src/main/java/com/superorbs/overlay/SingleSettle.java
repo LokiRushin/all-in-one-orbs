@@ -125,6 +125,60 @@ public final class SingleSettle
 		barsAvoid = parts;
 	}
 
+	/** What the orbs we place (not the player) keep clear of: the open side panel (owner, live 2026-12-12). */
+	private List<Rectangle> autoAvoid = java.util.Collections.emptyList();
+
+	public void autoAvoid(List<Rectangle> parts)
+	{
+		autoAvoid = parts == null ? java.util.Collections.<Rectangle>emptyList() : parts;
+	}
+
+	/** Edges a dragged bar also snaps to: the open side panel (owner, live 2026-12-12). */
+	private List<Rectangle> snapTo = java.util.Collections.emptyList();
+
+	public void snapTo(List<Rectangle> edges)
+	{
+		snapTo = edges == null ? java.util.Collections.<Rectangle>emptyList() : edges;
+	}
+
+	/**
+	 * Owner, live 2026-12-12: a dragged bar within {@code within} pixels of another face (or a side panel edge) snaps
+	 * flush beside it, and the matching edge lines up (tops, bottoms, sides). Each axis snaps on its own, nearest first.
+	 */
+	static Point snap(Point centre, Footprint f, List<Rectangle> targets, int within, int cw, int ch)
+	{
+		Rectangle d = f.face(centre);
+		int bestX = within + 1;
+		int bestY = within + 1;
+		for (Rectangle t : targets)
+		{
+			int gapY = Math.max(0, Math.max(t.y - (d.y + d.height), d.y - (t.y + t.height)));
+			int gapX = Math.max(0, Math.max(t.x - (d.x + d.width), d.x - (t.x + t.width)));
+			if (gapY <= within)
+			{
+				for (int dx : new int[] {t.x + t.width - d.x, t.x - (d.x + d.width), t.x - d.x, t.x + t.width - (d.x + d.width)})
+				{
+					if (Math.abs(dx) < Math.abs(bestX))
+					{
+						bestX = dx;
+					}
+				}
+			}
+			if (gapX <= within)
+			{
+				for (int dy : new int[] {t.y + t.height - d.y, t.y - (d.y + d.height), t.y - d.y, t.y + t.height - (d.y + d.height)})
+				{
+					if (Math.abs(dy) < Math.abs(bestY))
+					{
+						bestY = dy;
+					}
+				}
+			}
+		}
+		Point out = new Point(centre.x + (Math.abs(bestX) <= within ? bestX : 0), centre.y + (Math.abs(bestY) <= within ? bestY : 0));
+		return SingleSpots.clamp(out, f, 0, cw, ch);
+	}
+
 	public boolean settleFootprints(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
 		java.util.function.ToIntFunction<Orb> below, Function<Orb, Footprint> footprint, int cw, int ch,
 		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
@@ -195,8 +249,8 @@ public final class SingleSettle
 			Point saved = s.savedLocation(cw, ch);
 			if (saved != null)
 			{
-				int x = CanvasPlacement.clamp(saved.x, cw, f.boxWidth);
-				int y = CanvasPlacement.clamp(saved.y, ch, f.boxHeight + below.applyAsInt(o));
+				int x = f.clampBoxX(saved.x, cw);
+				int y = f.clampBoxY(saved.y, ch, below.applyAsInt(o));
 				anchored.add(o);
 				wantCentre.put(o, new Point(x + f.centreX, y + f.centreY));
 				continue;
@@ -239,6 +293,26 @@ public final class SingleSettle
 			nowCentre.put(o, new Point(r[1].x + f.centreX, r[1].y + f.centreY));
 			wantCentre.put(o, new Point(r[1].x + (w.x - pref.x) + f.centreX, r[1].y + (w.y - pref.y) + f.centreY));
 		}
+		if (drag != null && pointer != null)
+		{
+			Footprint df = feet.containsKey(dragged) ? feet.get(dragged) : footprint.apply(dragged);
+			if (df.bar())
+			{
+				List<Rectangle> targets = new ArrayList<>(snapTo);
+				for (Map.Entry<Orb, Point> e : wantCentre.entrySet())
+				{
+					if (e.getKey() != dragged && feet.containsKey(e.getKey()))
+					{
+						targets.add(feet.get(e.getKey()).face(e.getValue()));
+					}
+				}
+				pointer = snap(pointer, df, targets, Math.max(6, 3 * df.clear), cw, ch);
+				if (drag.dropped)
+				{
+					wantCentre.put(dragged, pointer);
+				}
+			}
+		}
 		if ((!ready && drag == null) || wantCentre.isEmpty())
 		{
 			return !moves.isEmpty();
@@ -251,7 +325,8 @@ public final class SingleSettle
 			strips.put(o, below.applyAsInt(o));
 		}
 		List<Object> key = Arrays.asList(new ArrayList<>(order), new EnumMap<>(stuck), wantCentre, sizes, strips,
-			feet, cw, ch, shape, gap, compass, controls, barsAvoid);
+			feet, cw, ch, shape, gap, compass, controls, barsAvoid, java.util.EnumSet.copyOf(anchored.isEmpty()
+				? java.util.EnumSet.noneOf(Orb.class) : anchored), autoAvoid);
 		Map<Orb, Point> settled;
 		if (key.equals(lastKey))
 		{
@@ -276,7 +351,7 @@ public final class SingleSettle
 				}
 			}
 			settled = SingleSpots.settleFootprints(first, wantCentre, sizes, feet, strips, cw, ch, shape, gap, compass,
-				controls, barsAvoid);
+				controls, barsAvoid, anchored, autoAvoid);
 			lastKey = key;
 			lastResult = settled;
 		}

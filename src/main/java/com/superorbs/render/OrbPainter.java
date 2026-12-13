@@ -36,7 +36,7 @@ public final class OrbPainter
 	private static final Color SHADOW = Color.BLACK;
 	private static final FontRenderContext FRC = new FontRenderContext(null, false, false);
 	private static final double LIGHT_LUMINANCE = 0.175; // white text drops under 4.5:1 contrast on a fill brighter than this
-	private static final Color FLICK_EDGE = new Color(0x0B0B0B);
+	static final Color FLICK_EDGE = new Color(0x0B0B0B);
 	private static final BasicStroke PIXEL_STROKE = new BasicStroke(1f);
 	private static final Color NOTCH = new Color(0x101614);
 
@@ -717,10 +717,19 @@ public final class OrbPainter
 				art.scale((double) artRadius / sourceRadius, (double) artRadius / sourceRadius);
 				art.drawImage(s.icon, -s.icon.getWidth() / 2, -s.icon.getHeight() / 2, null);
 			}
+			else if (s.orb == Orb.XP_ORB && s.xpLetters != null)
+			{
+				paintXpFace(art, s, inner, scale);
+			}
 			else
 			{
 				int side = Math.max(1, (int) Math.round(inner * 1.5));
 				double factor = (double) side / Math.max(s.icon.getWidth(), s.icon.getHeight());
+				if (factor >= 1)
+				{
+					// whole pixels only (owner 2026-12-12: the art looked blurred): a pack's art stays crisp
+					factor = Math.floor(factor);
+				}
 				int width = Math.max(1, (int) Math.round(s.icon.getWidth() * factor));
 				int height = Math.max(1, (int) Math.round(s.icon.getHeight() * factor));
 				art.drawImage(s.icon, -width / 2, -height / 2, width, height, null);
@@ -845,6 +854,10 @@ public final class OrbPainter
 		final Font needleLetter;
 		final Font northLetter;
 		final Font letter;
+		/** The control faces' letters: the game font at a whole multiple of its size, so every pixel is whole. */
+		final Font crisp;
+		/** Their outline, whole pixels wide. */
+		final int crispEdge;
 		final java.awt.BasicStroke tickStroke;
 		final java.awt.BasicStroke needleEdge;
 		final java.awt.BasicStroke letterEdge;
@@ -862,6 +875,9 @@ public final class OrbPainter
 			needleLetter = base.deriveFont((float) Math.max(base.getSize2D(), 17 * u));
 			northLetter = base.deriveFont((float) Math.max(base.getSize2D(), 19 * u));
 			letter = base.deriveFont((float) Math.max(base.getSize2D(), 15 * u));
+			int times = Math.max(1, (int) Math.round(15 * u / base.getSize2D()));
+			crisp = times == 1 ? base : base.deriveFont(base.getSize2D() * times);
+			crispEdge = times * Math.max(1, (int) Math.round(base.getSize2D() / BASE_FONT_SIZE));
 			tickStroke = new java.awt.BasicStroke((float) Math.max(1, 3 * u), java.awt.BasicStroke.CAP_ROUND,
 				java.awt.BasicStroke.JOIN_ROUND);
 			needleEdge = new java.awt.BasicStroke((float) Math.max(1, 1.5 * u));
@@ -1030,62 +1046,138 @@ public final class OrbPainter
 			}
 			CompassKit kit = compassKit(scale, inner);
 			double u = kit.u;
-			Font northFont = kit.northLetter;
-			java.awt.geom.Rectangle2D northBox = northFont.createGlyphVector(r.getFontRenderContext(), "N").getVisualBounds();
+			Font font = kit.crisp;
+			java.awt.geom.Rectangle2D letterBox = font.createGlyphVector(r.getFontRenderContext(), "W").getVisualBounds();
+			double half = Math.max(letterBox.getWidth(), letterBox.getHeight()) / 2 + kit.crispEdge;
 			// the letters sit on the ring and must stay whole inside the face at the small in-game sizes too
-			double ring = Math.min(36 * u, inner - Math.max(northBox.getWidth(), northBox.getHeight()) / 2 - Math.max(1, u));
-			r.setColor(LETTER_RING);
-			r.setStroke(kit.ringStroke);
-			r.draw(new java.awt.geom.Ellipse2D.Double(-ring, -ring, 2 * ring, 2 * ring));
-			java.awt.geom.AffineTransform upright = r.getTransform();
-			r.rotate(s.iconRotation);
-			r.setStroke(kit.armStroke);
-			r.setColor(NEEDLE_SOUTH);
-			double arm = Math.max(0.3 * inner, Math.min(22 * u, ring - Math.max(northBox.getHeight(), northBox.getWidth()) / 2 - 1));
-			r.draw(new java.awt.geom.Line2D.Double(0, 0, 0, arm));
-			r.setColor(NEEDLE_NORTH);
-			r.draw(new java.awt.geom.Line2D.Double(0, 0, 0, -arm));
-			double hub = 5 * u;
-			r.setColor(LETTER);
-			r.fill(new java.awt.geom.Ellipse2D.Double(-hub, -hub, 2 * hub, 2 * hub));
+			double ring = Math.min(36 * u, inner - half - Math.max(1, u));
 			String[] names = COMPASS_NAMES;
 			// held-still wedges keep the letters with them (N at the top); the needle still shows true north
 			double letterTurn = s.compassWedges == null ? s.iconRotation : s.compassWedges.wedgeRotation();
+			java.awt.Shape[] letters = new java.awt.Shape[4];
+			java.awt.geom.Area clear = new java.awt.geom.Area(new Rectangle(-2 * inner, -2 * inner, 4 * inner, 4 * inner));
 			for (int k = 0; k < 4; k++)
 			{
 				double a = letterTurn + k * Math.PI / 2;
-				Font font = k == 0 ? northFont : kit.letter;
-				java.awt.font.GlyphVector glyph = font.createGlyphVector(r.getFontRenderContext(), names[k]);
-				java.awt.geom.Rectangle2D box = glyph.getVisualBounds();
-				java.awt.geom.AffineTransform at = new java.awt.geom.AffineTransform(upright);
-				at.translate(Math.sin(a) * ring, -Math.cos(a) * ring);
-				java.awt.Shape letter = at.createTransformedShape(
-					glyph.getOutline((float) -box.getCenterX(), (float) -box.getCenterY()));
-				Graphics2D t = (Graphics2D) g.create();
-				try
-				{
-					if (s.dimmed)
-					{
-						t.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
-					}
-					t.setTransform(new java.awt.geom.AffineTransform());
-					t.setColor(Color.BLACK);
-					t.setStroke(kit.letterEdge);
-					t.draw(letter);
-					CompassWedges w = s.compassWedges;
-					boolean chosen = w != null && w.customLetters;
-					t.setColor(chosen ? (k == 0 ? w.northLetter : w.otherLetter) : k == 0 ? LETTER_NORTH : LETTER);
-					t.fill(letter);
-				}
-				finally
-				{
-					t.dispose();
-				}
+				letters[k] = crispGlyph(r, font, names[k], Math.sin(a) * ring, -Math.cos(a) * ring);
+				Rectangle b = letters[k].getBounds();
+				int e = kit.crispEdge + 1;
+				clear.subtract(new java.awt.geom.Area(new Rectangle(b.x - e, b.y - e, b.width + 2 * e, b.height + 2 * e)));
+			}
+			// ring and needle stop at the letters: nothing of them shows between a letter's strokes
+			Graphics2D under = (Graphics2D) r.create();
+			try
+			{
+				under.clip(clear);
+				under.setColor(LETTER_RING);
+				under.setStroke(kit.ringStroke);
+				under.draw(new java.awt.geom.Ellipse2D.Double(-ring, -ring, 2 * ring, 2 * ring));
+				under.rotate(s.iconRotation);
+				under.setStroke(kit.armStroke);
+				under.setColor(NEEDLE_SOUTH);
+				double arm = Math.max(0.3 * inner, Math.min(22 * u, ring - half - 1));
+				under.draw(new java.awt.geom.Line2D.Double(0, 0, 0, arm));
+				under.setColor(NEEDLE_NORTH);
+				under.draw(new java.awt.geom.Line2D.Double(0, 0, 0, -arm));
+				double hub = 5 * u;
+				under.setColor(LETTER);
+				under.fill(new java.awt.geom.Ellipse2D.Double(-hub, -hub, 2 * hub, 2 * hub));
+			}
+			finally
+			{
+				under.dispose();
+			}
+			CompassWedges w = s.compassWedges;
+			boolean chosen = w != null && w.customLetters;
+			for (int k = 0; k < 4; k++)
+			{
+				paintCrisp(r, letters[k], kit.crispEdge, chosen ? (k == 0 ? w.northLetter : w.otherLetter)
+					: k == 0 ? LETTER_NORTH : LETTER);
 			}
 		}
 		finally
 		{
 			r.dispose();
+		}
+	}
+
+	/** The game font's native size (RuneLite's small RuneScape font); a multiple of it draws whole pixels. */
+	private static final float BASE_FONT_SIZE = 16f;
+
+	/** The colour of the control faces' letters (the compass's E S W, the XP control's "XP") until one is chosen. */
+	public static final Color CONTROL_LETTER = LETTER;
+
+	/**
+	 * The text's outline centred on (cx, cy) in this graphics' space, its origin on a whole device pixel (owner
+	 * 2026-12-12: only the E, which happened to sit on whole pixels, looked crisp).
+	 */
+	static java.awt.Shape crispGlyph(Graphics2D g, Font font, String text, double cx, double cy)
+	{
+		java.awt.font.GlyphVector glyph = font.createGlyphVector(g.getFontRenderContext(), text);
+		java.awt.geom.Rectangle2D box = glyph.getVisualBounds();
+		java.awt.geom.AffineTransform t = g.getTransform();
+		double tx = t.getTranslateX(), ty = t.getTranslateY();
+		float ox = (float) (Math.round(tx + cx - box.getCenterX()) - tx);
+		float oy = (float) (Math.round(ty + cy - box.getCenterY()) - ty);
+		return glyph.getOutline(ox, oy);
+	}
+
+	/** A crisp letter: no smoothing, a whole-pixel black outline on all eight sides, then the fill. */
+	static void paintCrisp(Graphics2D g, java.awt.Shape letter, int edge, Color fill)
+	{
+		Graphics2D t = (Graphics2D) g.create();
+		try
+		{
+			t.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+			t.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+			t.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_NORMALIZE);
+			t.setColor(Color.BLACK);
+			for (int dy = -edge; dy <= edge; dy += edge)
+			{
+				for (int dx = -edge; dx <= edge; dx += edge)
+				{
+					if (dx != 0 || dy != 0)
+					{
+						t.translate(dx, dy);
+						t.fill(letter);
+						t.translate(-dx, -dy);
+					}
+				}
+			}
+			t.setColor(fill);
+			t.fill(letter);
+		}
+		finally
+		{
+			t.dispose();
+		}
+	}
+
+	/**
+	 * The XP control's own face (owner 2026-12-12: the game's round button scaled into the tile looked "jank"): the
+	 * compass face's fill with "XP" in the compass letters' font, dimmed while XP drops are off. Graphics are centred and
+	 * clipped to the shape.
+	 */
+	private static void paintXpFace(Graphics2D g, OrbState s, int inner, double scale)
+	{
+		if (!s.customDisc)
+		{
+			g.setColor(NEEDLE_FACE);
+			g.fillRect(-inner, -inner, 2 * inner, 2 * inner);
+		}
+		CompassKit kit = compassKit(scale, inner);
+		Graphics2D t = (Graphics2D) g.create();
+		try
+		{
+			if (s.dimmed || !s.xpOn)
+			{
+				t.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
+			}
+			paintCrisp(t, crispGlyph(t, kit.crisp, "XP", 0, 0), kit.crispEdge, s.xpLetters);
+		}
+		finally
+		{
+			t.dispose();
 		}
 	}
 
@@ -1569,7 +1661,7 @@ public final class OrbPainter
 	}
 
 	/** True when the state asks for a flick line (the text then gets the 4-side outline). */
-	private static boolean flickLineActive(OrbState s)
+	static boolean flickLineActive(OrbState s)
 	{
 		return !Double.isNaN(s.flickLineProgress) && s.flickLineProgress >= 0;
 	}

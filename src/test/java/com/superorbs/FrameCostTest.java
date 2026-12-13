@@ -25,7 +25,7 @@ import org.mockito.Mockito;
  * Fable review S5 / O1-O4: what one steady BeforeRender costs (Everything preset, four status orbs, nothing changing),
  * counted on the harness's fake widget tree. The bounds pin the counts after the review's optimizations, so a change
  * that brings the repeated reads back fails here. The writes the game sees (forced positions, revalidates) are pinned
- * exactly: the optimizations must not change them.
+ * at zero once the layout has settled.
  */
 public class FrameCostTest
 {
@@ -145,6 +145,7 @@ public class FrameCostTest
 			cfg.clear();
 			g.gameWritesItsTexts();
 			g.plugin.onBeforeRender(new BeforeRender());
+			assertEquals(0, g.plugin.frameWrites);
 			for (Widget w : widgets.keySet())
 			{
 				for (org.mockito.invocation.Invocation inv : Mockito.mockingDetails(w).getInvocations())
@@ -164,9 +165,9 @@ public class FrameCostTest
 	private static void pin(String label, Cost c, int widgets, int getWidget, int prayers, int config)
 	{
 		System.out.println("FRAMECOST " + label + " " + c);
-		// the writes the game sees are the same as before the optimizations
-		assertEquals(label + " revalidate", 26, c.widget("revalidate"));
-		assertEquals(label + " setForcedPosition", 26, c.widget("setForcedPosition"));
+		// A steady pass used to force and revalidate 26 times each.
+		assertEquals(label + " revalidate", 0, c.widget("revalidate"));
+		assertEquals(label + " setForcedPosition", 0, c.widget("setForcedPosition"));
 		// the see-through walk is cached (O2): no tree walk and no opacity write on a steady frame
 		assertTrue(label + " child walks " + c, c.widget("getStaticChildren") + c.widget("getDynamicChildren")
 			+ c.widget("getNestedChildren") <= 3);
@@ -186,7 +187,99 @@ public class FrameCostTest
 		// and +3/+4 config reads (its switch); widget calls unchanged
 		// review 2, item 8: the prayers are read from their varps, 30 switches only when those change (was 56); with no
 		// game part hidden, GameParts reads only the four minimap masks (getWidget 175 / 197 -> 121 / 143)
-		pin("GROUP", steadyFrame(), 962, 121, 0, 170);
-		pin("SINGLE", steadyFrame("groupOrbs", false), 1022, 143, 0, 171);
+		pin("GROUP", steadyFrame(), 760, 121, 0, 170);
+		pin("SINGLE", steadyFrame("groupOrbs", false), 820, 143, 0, 171);
+	}
+
+	@Test
+	public void gameLayoutIsRepairedOnceAndShutdownReleasesTheTree()
+	{
+		GameToScreen g = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL));
+		Fake box = g.gameOrb(Orb.PRAYER)[0];
+		try
+		{
+			for (int i = 0; i < 12; i++)
+			{
+				g.frame();
+			}
+			assertEquals(0, g.plugin.frameWrites);
+			int x = box.relX;
+			box.relX += 17;
+			g.frame();
+			assertTrue(g.plugin.frameWrites > 0);
+			assertEquals(x, box.relX);
+			g.frame();
+			assertEquals(0, g.plugin.frameWrites);
+			g.plugin.onScriptPreFired(new net.runelite.api.events.ScriptPreFired(907));
+			assertEquals(box.homeRelX, box.relX);
+			g.plugin.onScriptPostFired(new net.runelite.api.events.ScriptPostFired(907));
+			assertEquals(x, box.relX);
+			g.frame();
+			assertEquals(0, g.plugin.frameWrites);
+		}
+		finally
+		{
+			g.shutDown();
+		}
+		assertEquals(100, box.parent.width);
+		assertEquals(200, box.parent.height);
+		for (Orb o : Orb.STATUS_ORBS)
+		{
+			for (Fake w : g.gameOrb(o))
+			{
+				assertEquals(w.homeRelX, w.relX);
+				assertEquals(w.homeRelY, w.relY);
+				assertEquals(0, w.opacity);
+			}
+			assertEquals(o == Orb.PRAYER ? 49 : 50, g.gameOrb(o)[1].width);
+		}
+	}
+
+	@Test
+	public void onlyTheHoveredBarMoves()
+	{
+		GameToScreen g = BarsGameToScreenTest.bars("barLength_PRAYER", 200);
+		try
+		{
+			java.awt.Rectangle face = BarsGameToScreenTest.settle(g).canvas.get(Orb.PRAYER);
+			Fake box = g.gameOrb(Orb.PRAYER)[0];
+			for (int y : new int[] {face.y + 3, face.y + face.height - 4})
+			{
+				Mockito.clearInvocations(box.w);
+				g.mouseAt((int) face.getCenterX(), y, 0);
+				g.frame();
+				assertEquals(2, g.plugin.frameWrites);
+				Mockito.verify(box.w).setForcedPosition(anyInt(), anyInt());
+				Mockito.verify(box.w).revalidate();
+				assertTrue(g.gameOrb(Orb.PRAYER)[1].w.getBounds().contains((int) face.getCenterX(), y));
+				g.frame();
+				assertEquals(0, g.plugin.frameWrites);
+			}
+		}
+		finally
+		{
+			g.shutDown();
+		}
+	}
+
+	@Test
+	public void mapControlsStayStillAndGiveBackTheirArtwork()
+	{
+		GameToScreen g = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "hideMinimap", true));
+		MapControlsGameToScreenTest.Controls controls = new MapControlsGameToScreenTest.Controls(g, false);
+		try
+		{
+			GameToScreen.Frame frame = BarsGameToScreenTest.settle(g);
+			for (Orb orb : Orb.MAP_CONTROLS)
+			{
+				assertTrue(orb.name(), frame.drawn(orb));
+			}
+			assertEquals(0, g.plugin.frameWrites);
+		}
+		finally
+		{
+			g.shutDown();
+		}
+		controls.assertNative();
 	}
 }

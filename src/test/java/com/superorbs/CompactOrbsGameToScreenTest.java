@@ -31,7 +31,7 @@ import org.junit.Test;
 /** Compact Orbs parity, game to screen: the menu entry on every ring, the minimap frame, fixed mode. */
 public class CompactOrbsGameToScreenTest
 {
-	private static final String ENTRY = "Toggle minimap";
+	private static final String ENTRY = "Hide minimap";
 
 	/** A config whose tick boxes a test can flip while the plugin runs. */
 	private static final class Live
@@ -121,7 +121,7 @@ public class CompactOrbsGameToScreenTest
 			m.hover(g.client, (int) r.getCenterX(), (int) r.getCenterY(), game);
 			List<String> before = m.options();
 			tick(g);
-			assertNull("the hover menu has no Toggle minimap action", m.named(ENTRY));
+			assertNull("the hover menu has no Hide minimap action", m.named(ENTRY));
 			assertEquals(game.length == 0 ? List.of(BugReport.MENU_OPTION, "Cancel") : before, m.options());
 			assertEquals(o + ": the native left-click action stays first",
 				game.length == 0 ? "Cancel" : game[game.length - 1], m.topToBottom().get(0));

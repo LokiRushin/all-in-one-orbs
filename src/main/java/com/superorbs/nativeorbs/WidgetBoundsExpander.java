@@ -51,8 +51,7 @@ import net.runelite.api.widgets.WidgetType;
  * the whole canvas, outermost first, and puts every child back on its own canvas spot, so the widget can then be
  * forced anywhere on the canvas and still receive clicks.
  *
- * <p>Like Interface Layout, it is meant to be used in a cycle: {@link #restore()} then grow again every frame (and
- * restore before the game's own layout scripts), never as a persistent change.
+ * <p>Growth lasts until hand-back or a change of layout. Restore before the game's own layout scripts.
  */
 public class WidgetBoundsExpander
 {
@@ -94,6 +93,11 @@ public class WidgetBoundsExpander
 	public WidgetBoundsExpander(Client client)
 	{
 		this.client = client;
+	}
+
+	void remember(LayoutState state)
+	{
+		states.keySet().forEach(state::remember);
 	}
 
 	public boolean isEmpty()
@@ -149,29 +153,29 @@ public class WidgetBoundsExpander
 			states.putIfAbsent(k, new State(k));
 			if (parent.getNoClickThrough() && k.getType() == WidgetType.LAYER)
 			{
-				k.setNoClickThrough(true);
+				WidgetWrites.write(k).setNoClickThrough(true);
 			}
-			k.setOriginalWidth(k.getWidth());
-			k.setOriginalHeight(k.getHeight());
-			k.setWidthMode(WidgetSizeMode.ABSOLUTE);
-			k.setHeightMode(WidgetSizeMode.ABSOLUTE);
+			WidgetWrites.write(k).setOriginalWidth(k.getWidth());
+			WidgetWrites.write(k).setOriginalHeight(k.getHeight());
+			WidgetWrites.write(k).setWidthMode(WidgetSizeMode.ABSOLUTE);
+			WidgetWrites.write(k).setHeightMode(WidgetSizeMode.ABSOLUTE);
 		}
 		states.putIfAbsent(parent, new State(parent));
 		Rectangle outer = WidgetGeometry.bounds(parent.getParent());
 		// from MARGIN px above and left of the canvas, so a box whose ring sits at the window edge never needs a
 		// negative position (and so is never clamped away from its ring)
-		parent.setForcedPosition(-outer.x - margin, -outer.y - margin);
-		parent.setOriginalWidth(client.getCanvasWidth() + 2 * margin);
-		parent.setOriginalHeight(client.getCanvasHeight() + 2 * margin);
-		parent.setWidthMode(WidgetSizeMode.ABSOLUTE);
-		parent.setHeightMode(WidgetSizeMode.ABSOLUTE);
-		parent.setNoClickThrough(false);
-		parent.revalidate();
+		WidgetWrites.write(parent).setForcedPosition(-outer.x - margin, -outer.y - margin);
+		WidgetWrites.write(parent).setOriginalWidth(client.getCanvasWidth() + 2 * margin);
+		WidgetWrites.write(parent).setOriginalHeight(client.getCanvasHeight() + 2 * margin);
+		WidgetWrites.write(parent).setWidthMode(WidgetSizeMode.ABSOLUTE);
+		WidgetWrites.write(parent).setHeightMode(WidgetSizeMode.ABSOLUTE);
+		WidgetWrites.write(parent).setNoClickThrough(false);
+		WidgetWrites.write(parent).revalidate();
 		Rectangle now = WidgetGeometry.bounds(parent);
 		for (Map.Entry<Widget, Point> e : canvasSpots.entrySet())
 		{
-			e.getKey().setForcedPosition(e.getValue().x - now.x, e.getValue().y - now.y);
-			e.getKey().revalidate();
+			WidgetWrites.write(e.getKey()).setForcedPosition(e.getValue().x - now.x, e.getValue().y - now.y);
+			WidgetWrites.write(e.getKey()).revalidate();
 		}
 	}
 
@@ -201,12 +205,12 @@ public class WidgetBoundsExpander
 			Widget w = e.getKey();
 			State s = e.getValue();
 			// best effort per call: a widget that throws never stops the rest
-			com.superorbs.Failsafe.quietly(() -> w.setForcedPosition(-1, -1));
-			com.superorbs.Failsafe.quietly(() -> w.setOriginalWidth(s.width));
-			com.superorbs.Failsafe.quietly(() -> w.setOriginalHeight(s.height));
-			com.superorbs.Failsafe.quietly(() -> w.setWidthMode(s.widthMode));
-			com.superorbs.Failsafe.quietly(() -> w.setHeightMode(s.heightMode));
-			com.superorbs.Failsafe.quietly(() -> w.setNoClickThrough(s.noClickThrough));
+			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setForcedPosition(-1, -1));
+			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalWidth(s.width));
+			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalHeight(s.height));
+			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setWidthMode(s.widthMode));
+			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setHeightMode(s.heightMode));
+			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setNoClickThrough(s.noClickThrough));
 		}
 		Map<Widget, Integer> depths = new IdentityHashMap<>();
 		for (Widget w : states.keySet())
@@ -217,7 +221,7 @@ public class WidgetBoundsExpander
 		byDepth.sort(Comparator.comparingInt(depths::get));
 		for (Widget w : byDepth)
 		{
-			com.superorbs.Failsafe.quietly(w::revalidate);
+			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).revalidate());
 		}
 		states.clear();
 		expanded.clear();

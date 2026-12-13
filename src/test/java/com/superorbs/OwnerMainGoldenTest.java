@@ -503,6 +503,314 @@ public class OwnerMainGoldenTest
 		}
 	}
 
+	/** Every control's face with these keys on this canvas, stretched 50 % and logged in (as the owner runs it). */
+	static Map<String, String> liveFaces(String file, int w, int h) throws Exception
+	{
+		GameToScreen game = his(keys(file), w, h);
+		Map<String, String> out = new TreeMap<>();
+		try
+		{
+			GameToScreen.Frame f = ready(game);
+			for (Orb o : Orb.values())
+			{
+				Rectangle r = f.canvas.get(o);
+				out.put(o.name(), r == null || !f.drawn(o) ? "-" : r.x + " " + r.y + " " + r.width + " " + r.height);
+			}
+		}
+		finally
+		{
+			game.shutDown();
+		}
+		return out;
+	}
+
+	/**
+	 * Owner live 2026-12-13, his Main keys of that night (owner-main-live.properties; bars 36/35 wide, face-format
+	 * anchors), stretched 50 % and logged in. 1280x679 is the game area of his maximised client when he placed them
+	 * (measured in the live shot of 60d9129: 3840x2038 screen pixels, 3 per game pixel): every face exactly where
+	 * 60d9129 (Plugin Hub PR #22344) drew it, from running this same test there.
+	 */
+	static final String[] GOLDEN_LIVE = {
+		"1280x679 COMPASS 1046 375 32 32",
+		"1280x679 HP 1043 407 36 136",
+		"1280x679 PRAYER 1043 543 35 136",
+		"1280x679 RUN 1178 372 102 35",
+		"1280x679 SPEC 1078 372 100 35",
+		"1280x679 WORLD_MAP -",
+		"1280x679 XP_ORB -"
+	};
+
+	@Test
+	public void everyFaceWhere60d9129DrewItWithHisLiveKeys() throws Exception
+	{
+		Map<String, String> got = new TreeMap<>();
+		for (Map.Entry<String, String> e : liveFaces("owner-main-live.properties", 1280, 679).entrySet())
+		{
+			got.put("1280x679 " + e.getKey(), e.getValue());
+		}
+		List<String> wrong = new ArrayList<>();
+		for (String g : GOLDEN_LIVE)
+		{
+			String[] p = g.split(" ", 3);
+			String now = got.remove(p[0] + " " + p[1]);
+			if (!p[2].equals(now))
+			{
+				wrong.add(p[0] + " " + p[1] + ": want " + p[2] + ", got " + now);
+			}
+		}
+		assertEquals("faces away from 60d9129's (exact)", new ArrayList<String>(), wrong);
+		assertTrue("every face has a golden value " + got, got.isEmpty());
+	}
+
+	private static final Orb[] HIS_FACES = {Orb.PRAYER, Orb.HP, Orb.COMPASS, Orb.SPEC, Orb.RUN};
+	/** Each of {@link #HIS_FACES} from the prayer bar's corner, as he placed them (1280x679). */
+	private static final int[][] FROM_PRAYER = {{0, 0}, {0, -136}, {3, -168}, {35, -171}, {135, -171}};
+
+	/** What is wrong with his five faces on this canvas (empty: all as he placed them, prayer directly under HP). */
+	private static List<String> columnFaults(GameToScreen.Frame f, String canvas)
+	{
+		List<String> wrong = new ArrayList<>();
+		Rectangle prayer = f.canvas.get(Orb.PRAYER);
+		Rectangle hp = f.canvas.get(Orb.HP);
+		if (prayer == null || hp == null || !f.drawn(Orb.PRAYER) || !f.drawn(Orb.HP))
+		{
+			wrong.add(canvas + ": HP or prayer not drawn");
+			return wrong;
+		}
+		if (prayer.x != hp.x || prayer.y != hp.y + hp.height)
+		{
+			wrong.add(canvas + ": prayer " + prayer + " not directly under HP " + hp);
+		}
+		for (int i = 0; i < HIS_FACES.length; i++)
+		{
+			Rectangle r = f.canvas.get(HIS_FACES[i]);
+			if (r == null || !f.drawn(HIS_FACES[i]) || r.x - prayer.x != FROM_PRAYER[i][0] || r.y - prayer.y != FROM_PRAYER[i][1])
+			{
+				wrong.add(canvas + ": " + HIS_FACES[i] + " " + r + " moved against prayer " + prayer);
+			}
+			for (int j = 0; r != null && j < i; j++)
+			{
+				Rectangle other = f.canvas.get(HIS_FACES[j]);
+				if (other != null && other.intersects(r))
+				{
+					wrong.add(canvas + ": " + HIS_FACES[i] + " " + r + " on " + HIS_FACES[j] + " " + other);
+				}
+			}
+		}
+		return wrong;
+	}
+
+	private static GameToScreen.Frame resize(GameToScreen game, int w, int h)
+	{
+		game.frames.clear();
+		stretched(game, w, h);
+		game.frameImageWidth = w;
+		game.frameImageHeight = h;
+		game.resizeCanvas(w, h);
+		when(game.client.getRealDimensions()).thenReturn(new Dimension(w, h));
+		return ready(game);
+	}
+
+	/**
+	 * Owner live 2026-12-13: his window came back 6 game pixels shorter (1273x673) after a system upgrade and the
+	 * prayer bar jumped one column left of the HP bar, in 60d9129 too: HP hung on the canvas centre and prayer on its
+	 * bottom, so they met only at heights 679-680. Faces placed flush together stay so on every canvas: a login on any
+	 * size puts prayer directly under HP, with the other three where he put them against it.
+	 */
+	@Test
+	public void hisFacesStayTogetherAtLoginOnAnyCanvas() throws Exception
+	{
+		List<String> wrong = new ArrayList<>();
+		for (int[] c : new int[][]{{1273, 673}, {1260, 700}, {1920, 1009}, {822, 508}, {800, 600}, {2560, 1100},
+			{1280, 678}, {1280, 680}, {1280, 681}})
+		{
+			GameToScreen game = his(keys("owner-main-live.properties"), c[0], c[1]);
+			try
+			{
+				wrong.addAll(columnFaults(ready(game), c[0] + "x" + c[1]));
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+		assertEquals(new ArrayList<String>(), wrong);
+	}
+
+	/** The same while the window is resized: widths 800-2560, heights 600-1100 (both parities, every one near his own). */
+	@Test
+	public void hisFacesStayTogetherWhileTheWindowIsResized() throws Exception
+	{
+		List<Integer> heights = new ArrayList<>();
+		for (int h = 600; h <= 1100; h += 7)
+		{
+			heights.add(h);
+		}
+		for (int h = 670; h <= 684; h++)
+		{
+			heights.add(h);
+		}
+		heights.add(1100);
+		List<String> wrong = new ArrayList<>();
+		for (int w : new int[]{800, 1273, 1280, 1920, 2560})
+		{
+			GameToScreen game = his(keys("owner-main-live.properties"), 1280, 679);
+			try
+			{
+				for (int h : heights)
+				{
+					wrong.addAll(columnFaults(resize(game, w, h), w + "x" + h));
+				}
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+		assertEquals(wrong.size() + " canvases wrong, first " + (wrong.isEmpty() ? "" : wrong.get(0)), 0, wrong.size());
+	}
+
+	/**
+	 * A face resized until it is flush against another joins it like a dropped one. His keys without what proves where
+	 * they were saved (so the login joins nothing): the prayer bar's top pulled 10 px down and back up under the HP
+	 * bar, and the stack stays together when the window changes height.
+	 */
+	@Test
+	public void aFaceResizedFlushAgainstTheStackStaysWithIt() throws Exception
+	{
+		Properties profile = keys("owner-main-live.properties");
+		for (Orb o : HIS_FACES)
+		{
+			profile.remove("superorbs.SuperOrbs" + o + "CanvasAnchor");
+		}
+		GameToScreen game = his(profile, 1280, 679);
+		try
+		{
+			assertEquals(new ArrayList<String>(), columnFaults(ready(game), "1280x679"));
+			assertTrue("nothing joined at login " + game.written, !game.written.containsKey("SuperOrbsHPDragAnchor"));
+			Overlay bar = BarsGameToScreenTest.single(game, Orb.PRAYER);
+			Rectangle start = game.frame().canvas.get(Orb.PRAYER);
+			for (int down : new int[]{10, 0})
+			{
+				int moved = start.y + down - game.frame().canvas.get(Orb.PRAYER).y;
+				bar.setPreferredSize(new Dimension(start.width, start.height - down));
+				bar.getPreferredLocation().translate(0, moved);
+				for (int i = 0; i <= SuperOrbsPlugin.RESIZE_SETTLE_FRAMES + 1; i++)
+				{
+					game.frame();
+				}
+				assertEquals(new Rectangle(start.x, start.y + down, start.width, start.height - down),
+					game.frame().canvas.get(Orb.PRAYER));
+			}
+			List<String> wrong = new ArrayList<>();
+			for (int h : new int[]{720, 640, 673, 679})
+			{
+				wrong.addAll(columnFaults(resize(game, 1280, h), "1280x" + h));
+			}
+			assertEquals(new ArrayList<String>(), wrong);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * The launches after the one that joined them: the keys that launch wrote (the stack hung on the bottom with
+	 * prayer) give his look again at 1280x679 exactly, keep the stack together on any other canvas, and are not
+	 * written again.
+	 */
+	@Test
+	public void hisFacesStayTogetherOnTheNextLaunchToo() throws Exception
+	{
+		List<String> wrong = new ArrayList<>();
+		for (int[] first : new int[][]{{1280, 679}, {1273, 673}, {1920, 1009}})
+		{
+			Properties profile = keys("owner-main-live.properties");
+			GameToScreen game = his(profile, first[0], first[1]);
+			try
+			{
+				ready(game);
+				assertTrue("joined on the first launch " + game.written.keySet(),
+					String.valueOf(game.written.get("SuperOrbsHPDragAnchor")).startsWith("END,END,"));
+				game.written.forEach((k, v) -> profile.setProperty("superorbs." + k, v.toString()));
+				for (Orb o : HIS_FACES)
+				{
+					Point at = game.configManager.getConfiguration("runelite", "SuperOrbs" + o + "_preferredLocation", Point.class);
+					if (at != null)
+					{
+						profile.setProperty("runelite.SuperOrbs" + o + "_preferredLocation", at.x + ":" + at.y);
+					}
+				}
+			}
+			finally
+			{
+				game.shutDown();
+			}
+			for (int[] c : new int[][]{{1280, 679}, {1273, 673}, {1920, 1009}, {800, 600}})
+			{
+				String canvas = first[0] + "x" + first[1] + " then " + c[0] + "x" + c[1];
+				GameToScreen next = his(profile, c[0], c[1]);
+				try
+				{
+					GameToScreen.Frame f = ready(next);
+					wrong.addAll(columnFaults(f, canvas));
+					for (String g : c[1] == 679 ? GOLDEN_LIVE : new String[0])
+					{
+						String[] p = g.split(" ", 3);
+						Rectangle r = f.canvas.get(Orb.valueOf(p[1]));
+						String now = r == null || !f.drawn(Orb.valueOf(p[1])) ? "-" : r.x + " " + r.y + " " + r.width + " " + r.height;
+						if (!p[2].equals(now))
+						{
+							wrong.add(canvas + " " + p[1] + ": want " + p[2] + ", got " + now);
+						}
+					}
+					for (Map.Entry<String, Object> w : next.written.entrySet())
+					{
+						if (w.getKey().endsWith("DragAnchor"))
+						{
+							wrong.add(canvas + ": wrote " + w.getKey() + "=" + w.getValue() + " again");
+						}
+					}
+				}
+				finally
+				{
+					next.shutDown();
+				}
+			}
+		}
+		assertEquals(new ArrayList<String>(), wrong);
+	}
+
+	/**
+	 * A face dropped flush against his stack joins it: the compass taken out and put back in the pocket between the
+	 * spec bar's end and the HP bar's top is still there after the window changes height.
+	 */
+	@Test
+	public void aFaceDroppedFlushAgainstTheStackStaysWithIt() throws Exception
+	{
+		GameToScreen game = his(keys("owner-main-live.properties"), 1280, 679);
+		try
+		{
+			GameToScreen.Frame f = ready(game);
+			Rectangle pocket = f.canvas.get(Orb.COMPASS);
+			f = drop(game, mid(pocket), new Point(640, 340));
+			assertTrue("taken out " + f.canvas.get(Orb.COMPASS), !f.canvas.get(Orb.COMPASS).intersects(pocket));
+			f = drop(game, mid(f.canvas.get(Orb.COMPASS)), mid(pocket));
+			assertEquals("back in the pocket", pocket, f.canvas.get(Orb.COMPASS));
+			List<String> wrong = new ArrayList<>();
+			for (int h : new int[]{720, 640, 673, 679})
+			{
+				wrong.addAll(columnFaults(resize(game, 1280, h), "1280x" + h));
+			}
+			assertEquals(new ArrayList<String>(), wrong);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
 	@Test
 	public void nativeCentres() throws Exception
 	{

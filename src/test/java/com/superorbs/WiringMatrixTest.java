@@ -191,6 +191,8 @@ public class WiringMatrixTest
 			}),
 			Scenarios.with("look", com.superorbs.model.OrbLook.SQUARE, "compassFace", com.superorbs.model.CompassFace.GAME,
 			"compassWedges", true), m);
+		run(Preset.MINIMAL, Scenarios.s("prayer keeps its colour and glows", g ->
+			g.pray(net.runelite.api.Prayer.PIETY).frame()), Scenarios.with("prayerKeepColourWhenOn", true), m);
 		run(Preset.MINIMAL, Scenarios.s("the bars draw, single and in the group, the prayer bar lit, icons at the top", g ->
 		{
 			OwnerRound1Test.iconRows(g);

@@ -68,8 +68,8 @@ public final class OrbState {
 	public final RingThickness ringThickness;
 	public final RimStyle rim;
 	public final OrbShape shape;
-	/** A prayer is in use (the prayer bar lights up and glows at its edge; the rings ignore it). */
-	public final boolean lit;
+	/** Bars glow when lit. Other looks glow when retaining the off colour. */
+	public final boolean lit,prayerGlow;
 	/** "Show orb icons" is "Inside at the top": the icon sits at the top (a long bar: its left end), not the middle. */
 	public final boolean iconTop;
 	private static final double[] NO_CLICKS=new double[0];
@@ -117,6 +117,7 @@ public final class OrbState {
 		rim=b.rim;
 		shape=classicArt==null ? b.shape : OrbShape.CIRCLE;
 		lit=b.lit;
+		prayerGlow=b.prayerGlow;
 		iconTop=b.iconTop;
 	}
 
@@ -144,7 +145,7 @@ public final class OrbState {
 			&& mapBackground==other.mapBackground
 			&& classicArt==other.classicArt && ringThickness==other.ringThickness && shape==other.shape
 			&& (classicArt!=null && !customRing || rim==other.rim)
-			&& lit==other.lit && iconTop==other.iconTop;
+			&& lit==other.lit && prayerGlow==other.prayerGlow && iconTop==other.iconTop;
 	}
 
 	private static boolean same(double left,double right) {
@@ -197,6 +198,7 @@ public final class OrbState {
 		b.rim=rim;
 		b.shape=shape;
 		b.lit=lit;
+		b.prayerGlow=prayerGlow;
 		b.iconTop=iconTop;
 		return b;
 	}
@@ -245,8 +247,9 @@ public final class OrbState {
 		private RingThickness ringThickness=RingThickness.NORMAL;
 		private RimStyle rim=RimStyle.DARK;
 		private OrbShape shape=OrbShape.CIRCLE;
-		private boolean lit;
+		private boolean lit,prayerGlow;
 		private boolean iconTop;
+		public Builder prayerGlow(boolean v) { prayerGlow=v; return this; }
 		public Builder lit(boolean v) {
 			lit=v;
 			return this;

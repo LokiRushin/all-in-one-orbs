@@ -126,6 +126,7 @@ final class OrbsTab {
 		var p=card("Prayer",PRAYER);
 		header(p,"PRAYER","Prayer",1);
 		p.add(b.check("showNumber_PRAYER","Number",SuperOrbsConfig::showNumber_PRAYER,null));
+		p.add(b.check("prayerKeepColourWhenOn","Keep colour when on",SuperOrbsConfig::prayerKeepColourWhenOn,null));
 		p.add(b.combo("prayerTextMode","Second line",PrayerTextMode.values(),SuperOrbsConfig::prayerTextMode,null,110));
 		p.add(PanelStyle.subheading("Timers"));
 		p.add(b.check("drainLine","Drain progress ring",SuperOrbsConfig::drainLine,null));

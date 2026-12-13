@@ -110,7 +110,7 @@ public class PanelTest
 					assertEquals(binding.key, d.getRange().max(), binding.max);
 				}
 			}
-			assertEquals(112, seen.size());
+			assertEquals(113, seen.size());
 			for (String key : descriptors.keySet())
 			{
 				if (key.matches("orbEnabled_(WORLD_MAP|XP_ORB)|.*(WorldMap|XpOrb).*Colour.*|.*Colour(WorldMap|XpOrb)"))

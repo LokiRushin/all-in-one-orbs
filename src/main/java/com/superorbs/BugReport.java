@@ -106,6 +106,7 @@ final class BugReport {
 		add(settings,"hpTooltip",config::hpTooltip);
 		add(settings,"drainLine",config::drainLine);
 		add(settings,"regenPotionLine",config::regenPotionLine);
+		add(settings,"prayerKeepColourWhenOn",config::prayerKeepColourWhenOn);
 		add(settings,"steadyFlickHighlight",config::steadyFlickHighlight);
 		add(settings,"flickLine",config::flickLine);
 		add(settings,"flickLineColour",config::flickLineColour);

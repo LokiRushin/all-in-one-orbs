@@ -260,12 +260,14 @@ public final class StateBuilder implements OrbStateSource {
 	private OrbState.Builder prayer(Vitals v,long nowMs) {
 		double f=Fractions.ring(v.prayer,v.prayerMax);
 		boolean on=v.anyPrayerOn;
+		boolean keep=config.prayerKeepColourWhenOn();
 		boolean lit=on || v.prayer > 0 && config.steadyFlickHighlight() && v.steadyQuickPrayer;
-		Lane lane=OuterLane.prayer(config.regenPotionLine() && v.regenPotionActive && !on);
+		Lane lane=OuterLane.prayer(!on && v.regenPotionActive && config.regenPotionLine());
 		// The ring and bar rail retain the last tick's progress through between-tick switches.
 		double ring=config.drainLine() ? clamp01(v.drainProgress) : f;
 		var b=OrbState.builder().fraction(ring).level(f).ringColour(Palette.PRAYER)
-			.discColour(Palette.PRAYER).lit(lit).dimmed(config.dimWhenOff() && !lit).lane(lane);
+			.discColour(Palette.PRAYER).lit(lit).prayerGlow(keep && lit)
+			.dimmed((keep || !lit) && config.dimWhenOff()).lane(lane);
 		if(lane==Lane.REGEN_POTION) b.laneProgress(v.regenPotionProgress);
 		if(config.flickDot() && on && flick.lit(nowMs)) b.flickLit(true);
 		if(config.flickLine() && FlickLineRule.visible(on,v.prayerOffTicks,config.flickLineAlways())) {
@@ -275,7 +277,7 @@ public final class StateBuilder implements OrbStateSource {
 		boolean lowRim=config.lowPrayerRim() && lowPrayer(v.prayer,v.prayerMax,config.lowPrayerAt());
 		if(lowRim) b.breathing(Breathing.RED);
 		prayerCues(b,v,lowRim);
-		boolean status=v.quickPrayersOn || lit && !on || lowRim
+		boolean status=!keep && (v.quickPrayersOn || lit && !on) || lowRim
 			|| config.lowPrayerFlash() && lowPrayer(v.prayer,v.prayerMax,config.lowPrayerAt());
 		OrbColours.apply(config,Orb.PRAYER,b,status ? Palette.PRAYER : null);
 		int combo=trainerCue(b,nowMs);

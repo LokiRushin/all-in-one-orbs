@@ -565,6 +565,10 @@ public interface SuperOrbsConfig extends Config {
 		description="Shows a line to the next point from a prayer regeneration potion while no prayer is active (default on).",position=6,section=prayerSection)
 	default boolean regenPotionLine() { return true; }
 
+	@ConfigItem(keyName="prayerKeepColourWhenOn",name="Keep colour when on",
+		description="The prayer orb keeps its normal colour while a prayer is on. Only the glow shows it is on (default off).",position=17,section=prayerSection)
+	default boolean prayerKeepColourWhenOn() { return false; }
+
 	@ConfigItem(keyName="steadyFlickHighlight",name="Steady highlight while flicking",
 		description="Keeps the prayer orb lit while quick prayers are flicked at least every other tick (default on). It dims within two ticks after you stop.",position=15,section=prayerSection)
 	default boolean steadyFlickHighlight() { return true; }

@@ -367,6 +367,7 @@ public final class OrbPainter {
 		int trackOuter=rad-(classic ? o : rimWidth(scale,s.rim));
 		int inner=classic ? ClassicOrbArt.gaugeRadius(rad) : trackOuter-w;
 		double rc=trackOuter-w/2.0; // ring centre line
+		if(s.prayerGlow) paintHoverGlow(g,s,cx,cy,scale,1);
 		var track=s.customRing ? mix(s.ringColour,BLACK,0.70) : null;
 		var fr=classic && !s.customRing ? null : frame(rad,rad-trackOuter,trackOuter-inner,s.rim,s.shape,track);
 		// Order of importance (spec R4): fill + flash and the number first and each on its own; every other step

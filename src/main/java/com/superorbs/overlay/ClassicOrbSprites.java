@@ -87,7 +87,7 @@ public final class ClassicOrbSprites {
 				}
 			case PRAYER:
 				boolean lit=v.anyPrayerOn || v.prayer > 0 && config.steadyFlickHighlight() && v.steadyQuickPrayer;
-				return lit ? MINIMAP_ORB_PRAYER_ACTIVATED : MINIMAP_ORB_PRAYER;
+				return lit && !config.prayerKeepColourWhenOn() ? MINIMAP_ORB_PRAYER_ACTIVATED : MINIMAP_ORB_PRAYER;
 			case RUN: return v.running ? MINIMAP_ORB_RUN_ACTIVATED : MINIMAP_ORB_RUN;
 			default: return MINIMAP_ORB_SPECIAL;
 		}

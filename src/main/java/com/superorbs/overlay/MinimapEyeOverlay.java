@@ -1,6 +1,7 @@
 package com.superorbs.overlay;
 
 import com.superorbs.SuperOrbsConfig;
+import static com.superorbs.layout.CanvasPlacement.clamp;
 import com.superorbs.nativeorbs.GameParts;
 import com.superorbs.render.*;
 import java.awt.*;
@@ -50,6 +51,28 @@ public final class MinimapEyeOverlay extends Overlay {
 	private Rectangle shownAnchor;
 	/** The canvas size when {@link #shownAnchor} was taken. */
 	private Dimension shownCanvas;
+	public java.util.function.Consumer<Overlay> save;
+	private Point origin;
+
+	// Keep the original RuneLite origin fixed across all mouse events between rendered frames.
+	void begin() {
+		var p=getPreferredLocation();
+		var b=getBounds();
+		origin=p==null ? new Point() : new Point(b.x-p.x,b.y-p.y);
+	}
+
+	void move(Point at,boolean drop) {
+		var b=getBounds();
+		var d=client.getRealDimensions();
+		if(d==null) return;
+		int x=clamp(at.x,d.width,b.width);
+		int y=clamp(at.y,d.height,b.height);
+		if(!drop || getPreferredLocation()!=null || b.x!=x || b.y!=y) {
+			setPreferredLocation(new Point(x-origin.x,y-origin.y));
+			if(drop) save.accept(this);
+		}
+	}
+
 	private boolean pressed;
 	private boolean rightPressed;
 	private boolean clicked;
@@ -110,7 +133,7 @@ public final class MinimapEyeOverlay extends Overlay {
 		this.rings=rings;
 		this.shape=shape;
 		this.toggle=toggle;
-		setPosition(OverlayPosition.DYNAMIC);
+		setPosition(OverlayPosition.DETACHED);
 		setLayer(OverlayLayer.ALWAYS_ON_TOP);
 	}
 
@@ -132,8 +155,14 @@ public final class MinimapEyeOverlay extends Overlay {
 		var next=paintEye(g);
 		synchronized (this) {
 			if(generation==hitGeneration) hit=next;
+			if(generation!=hitGeneration || next==null) {
+				getBounds().setSize(0,0);
+				return null;
+			}
+			getBounds().setBounds(next);
+			getBounds().grow(2,2);
 		}
-		return null;
+		return getBounds().getSize();
 	}
 
 	private Rectangle paintEye(Graphics2D g) {
@@ -167,9 +196,12 @@ public final class MinimapEyeOverlay extends Overlay {
 		var drawnShape=shape.get();
 		int x=anchor.x>=SIZE+4 ? anchor.x-SIZE-4 : anchor.x+anchor.width+4;
 		var box=new Rectangle(x,anchor.y+24,SIZE,SIZE);
-		while(box.y<=anchor.y+anchor.height) {
-			if(free(box,occupied,compass,canvas,drawnShape)) {
-				var eye=(Graphics2D) g.create(box.x,box.y,SIZE,SIZE);
+		boolean moved=getPreferredLocation()!=null;
+		if(moved) box.setLocation(getBounds().x+2,getBounds().y+2);
+		while(moved || box.y<=anchor.y+anchor.height) {
+			if(moved || free(box,occupied,compass,canvas,drawnShape)) {
+				var origin=g.getTransform();
+				var eye=(Graphics2D) g.create(box.x-(int)(origin.getTranslateX()/origin.getScaleX()),box.y-(int)(origin.getTranslateY()/origin.getScaleY()),SIZE,SIZE);
 				try {
 					var mouse=client.getMouseCanvasPosition();
 					if(mouse!=null && box.contains(mouse.getX(),mouse.getY())) {

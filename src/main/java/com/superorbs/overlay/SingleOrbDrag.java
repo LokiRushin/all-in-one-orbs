@@ -57,6 +57,9 @@ public final class SingleOrbDrag extends MouseAdapter {
 	public void onHotkey(Runnable action) { onHotkey=action; }
 
 	private Motion motion;
+	public volatile MinimapEyeOverlay eye;
+	private volatile MinimapEyeOverlay movingEye;
+	public boolean eyeDrag() { return movingEye!=null; }
 	private int attempts;
 	private static final int MAX_ATTEMPTS=3;
 	private Point offset;
@@ -134,6 +137,7 @@ public final class SingleOrbDrag extends MouseAdapter {
 
 	public synchronized void cancel() {
 		motion=null;
+		movingEye=null;
 		minimapMotion=null;
 		reset=null;
 		offset=null;
@@ -150,9 +154,20 @@ public final class SingleOrbDrag extends MouseAdapter {
 		}
 		if(!modifier && !(event.isAltDown() && Keybind.ALT.equals(key.get()))) return event;
 		motion=null;
+		movingEye=null;
 		minimapMotion=null;
 		attempts=0;
 		var pointer=canvasPoint.apply(event.getPoint());
+		var e=eye;
+		if(e!=null && isLeftMouseButton(event) && e.getBounds().contains(pointer)) {
+			movingEye=e;
+			e.begin();
+			offset=e.getBounds().getLocation();
+			offset.translate(-pointer.x,-pointer.y);
+			captured=true;
+			event.consume();
+			return event;
+		}
 		var overlay=pick.apply(pointer);
 		var block=overlay==null ? minimapPick.apply(pointer) : null;
 		if(block!=null && isRightMouseButton(event)) {
@@ -224,7 +239,10 @@ public final class SingleOrbDrag extends MouseAdapter {
 	private void move(MouseEvent event,boolean dropped) {
 		var centre=new Point(canvasPoint.apply(event.getPoint()));
 		centre.translate(offset.x,offset.y);
-		if(minimapMotion!=null && motion==null) {
+		if(movingEye!=null) {
+			if(movingEye==eye) movingEye.move(centre,dropped);
+			if(dropped) movingEye=null;
+		} else if(minimapMotion!=null && motion==null) {
 			minimapMotion=new MinimapMotion(minimapMotion.start,centre,dropped);
 		} else if(motion!=null) { motion=new Motion(motion.overlay,centre,dropped); }
 		event.consume();

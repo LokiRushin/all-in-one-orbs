@@ -153,10 +153,11 @@ public final class StateBuilder implements OrbStateSource {
 			b.railSide(com.superorbs.BarSizes.railSide(config,o)).railGap(com.superorbs.BarSizes.railGap(config,o));
 		}
 		return Optional.of(b.orb(o).look(frameLook).ringThickness(config.ringThickness()).rim(config.rim())
-			.flashBright(flashPhase(o,v,nowMs)==2).build());
+			.flashBright(flashPhase(o,v,nowMs,b)==2).build());
 	}
 
-	private int flashPhase(Orb o,Vitals v,long nowMs) {
+	private long pulseStart=-1;
+	private int flashPhase(Orb o,Vitals v,long nowMs,OrbState.Builder b) {
 		boolean on;
 		boolean low;
 		int value;
@@ -167,8 +168,13 @@ public final class StateBuilder implements OrbStateSource {
 				value=v.hp;
 				break;
 			case PRAYER:
-				on=config.lowPrayerFlash();
 				low=lowPrayer(v.prayer,v.prayerMax,config.lowPrayerAt());
+				boolean pulse=low && !v.warming && config.lowPrayerPulse();
+				if(pulse) {
+					if(pulseStart<0 || nowMs<pulseStart) pulseStart=nowMs;
+					b.pulse(config.reducedMotion() ? 0.7 : 0.35*(1-Math.cos((nowMs-pulseStart)%2000*Math.PI/1000)));
+				} else pulseStart=-1;
+				on=!pulse && !v.warming && config.lowPrayerFlash();
 				value=v.prayer;
 				break;
 			case RUN:
@@ -259,6 +265,12 @@ public final class StateBuilder implements OrbStateSource {
 
 	private OrbState.Builder prayer(Vitals v,long nowMs) {
 		double f=Fractions.ring(v.prayer,v.prayerMax);
+		if(v.warming) {
+			var idle=OrbState.builder().level(0).fraction(0).ringColour(Palette.PRAYER)
+				.discColour(Palette.PRAYER).dimmed(config.dimWhenOff());
+			OrbColours.apply(config,Orb.PRAYER,idle,null);
+			return number(idle,config.showNumber_PRAYER() && v.prayerMax>0,Integer.toString(v.prayer),0);
+		}
 		boolean on=v.anyPrayerOn;
 		boolean keep=config.prayerKeepColourWhenOn();
 		boolean lit=on || v.prayer > 0 && config.steadyFlickHighlight() && v.steadyQuickPrayer;
@@ -278,7 +290,7 @@ public final class StateBuilder implements OrbStateSource {
 		if(lowRim) b.breathing(Breathing.RED);
 		prayerCues(b,v,lowRim);
 		boolean status=!keep && (v.quickPrayersOn || lit && !on) || lowRim
-			|| config.lowPrayerFlash() && lowPrayer(v.prayer,v.prayerMax,config.lowPrayerAt());
+			|| config.lowPrayerFlash() && lowPrayer(v.prayer,v.prayerMax,config.lowPrayerAt()) && !config.lowPrayerPulse();
 		OrbColours.apply(config,Orb.PRAYER,b,status ? Palette.PRAYER : null);
 		int combo=trainerCue(b,nowMs);
 		boolean show=config.showNumber_PRAYER();
@@ -400,7 +412,7 @@ public final class StateBuilder implements OrbStateSource {
 		try {
 			force("prayerBarLine");
 			var v=current();
-			if(v==null) return Double.NaN;
+			if(v==null || v.warming) return Double.NaN;
 			boolean line=config.flickTrainer()
 				|| (config.flickLine() && FlickLineRule.visible(v.anyPrayerOn,v.prayerOffTicks,config.flickLineAlways()));
 			return line ? flick.phase(nowMs) : Double.NaN;

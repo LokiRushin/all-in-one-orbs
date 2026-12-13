@@ -1,6 +1,7 @@
 package com.superorbs;
 
 import static com.superorbs.SuperOrbsConfig.GROUP;
+import static com.superorbs.Failsafe.*;
 import com.google.inject.Provides;
 import com.superorbs.data.*;
 import com.superorbs.layout.*;
@@ -233,33 +234,39 @@ public class SuperOrbsPlugin extends Plugin {
 		}
 	}
 
-	private Overlay outlinedCore;
+	private final List<Overlay> outlined=new ArrayList<>();
 	private void restoreMapOutlines() {
-		restoreOutline(outlinedCore);
-		restoreOutline(minimapHandle);
-		outlinedCore=null;
+		for(var o : outlined) if(o.getBounds() instanceof MapOutline) o.setBounds(((MapOutline)o.getBounds()).layout);
+		outlined.clear();
 	}
 
-	private static void restoreOutline(Overlay o) {
-		if(o!=null && o.getBounds() instanceof MapOutline) o.setBounds(((MapOutline)o.getBounds()).layout);
+	private void outline(Overlay o,Rectangle r) {
+		outlined.add(o);
+		o.setBounds(new MapOutline(o.getBounds(),r));
 	}
 
 	private void outlineMap(MapHit hit) {
-		if(!minimapMovable || hit.mask==null || hit.block==null || minimapHandle==null || overlayManager==null) return;
-		if(!singleDrag.modifierHeld() && !client.isKeyPressed(net.runelite.api.KeyCode.KC_ALT)) return;
-		var visible=new Rectangle(hit.mask);
-		if(DetachedMinimap.CORE_OVERLAYS[0].equals(hit.coreName)) {
+		// RuneLite calls onMouseOver on every overlapping snap corner, even if the eye wins.
+		if(singleDrag.eyeDrag()) overlayManager.anyMatch(o -> {
+			if(o.getName().startsWith("CornerOverlay_")) outline(o,new Rectangle());
+			return false;
+		});
+		boolean hidden=config.hideMinimap();
+		if(minimapHandle==null || overlayManager==null || !hidden && (!minimapMovable || hit.mask==null || hit.block==null)) return;
+		if(!hidden && !singleDrag.modifierHeld() && !client.isKeyPressed(net.runelite.api.KeyCode.KC_ALT)) return;
+		var visible=hidden ? new Rectangle() : new Rectangle(hit.mask);
+		if(!hidden && DetachedMinimap.CORE_OVERLAYS[0].equals(hit.coreName)) {
 			var logout=client.getWidget(InterfaceID.ToplevelPreEoc.STONE10);
 			if(logout!=null && !logout.isHidden()) {
 				var x=logout.getBounds();
 				if(x!=null && x.width<=64 && x.height<=64 && hit.block.intersects(x)) visible.add(x);
 			}
 		}
-		minimapHandle.setBounds(new MapOutline(minimapHandle.getBounds(),visible));
+		outline(minimapHandle,visible);
+		if(hidden) outline(coreShield,visible);
 		overlayManager.anyMatch(o -> {
 			if(!o.isMovable() || !o.getName().equals(hit.coreName)) return false;
-			outlinedCore=o;
-			o.setBounds(new MapOutline(o.getBounds(),visible));
+			outline(o,visible);
 			return true;
 		});
 	}
@@ -294,7 +301,7 @@ public class SuperOrbsPlugin extends Plugin {
 		var c=config;
 		var b=minimapBlock;
 		var cl=client;
-		if(!started || c==null || b==null || cl==null || conflicting!=null || !minimapMovable
+		if(!started || c==null || b==null || cl==null || conflicting!=null || !minimapMovable || c.hideMinimap()
 			|| cl.getGameState()!=GameState.LOGGED_IN || cl.isMenuOpen() || !c.detachedMinimap()) { return null; }
 		var hit=mapHit;
 		if(hit==null || hit.block==null) return null;
@@ -569,7 +576,7 @@ public class SuperOrbsPlugin extends Plugin {
 	/** Remembers whether prayer was low at the last frame, so the notification fires once per crossing. */
 	private final LowPrayerNotice lowPrayerNotice=new LowPrayerNotice();
 	/** Task 9: the prayer orb's "Remind me here" entry (the quick-prayers reminder's regions). */
-	private volatile com.superorbs.prayer.ReminderMenu reminderMenu;
+	private volatile ReminderMenu reminderMenu;
 	/** Task 9: the optional screen cues (quick-prayers tint, regen-potion text); off unless ticked, under the interface. */
 	private final List<Overlay> screenCues=new ArrayList<>();
 	/** Keeps the game's own orbs invisible and clickable under the rings; null until startUp has a client. */
@@ -612,9 +619,9 @@ public class SuperOrbsPlugin extends Plugin {
 	private int xpDropsEnabled=-1;
 	private long xpRetriesThrough;
 	private final Set<Orb> pendingXpRecovery=EnumSet.noneOf(Orb.class);
-	private final Map<Overlay,DefaultKey> defaultKeys=new java.util.IdentityHashMap<>();
+	private final Map<Overlay,DefaultKey> defaultKeys=new IdentityHashMap<>();
 	private final Map<String,CanvasPlacement> canvasPositions=new ConcurrentHashMap<>();
-	private final Map<Overlay,Point> defaults=new java.util.IdentityHashMap<>();
+	private final Map<Overlay,Point> defaults=new IdentityHashMap<>();
 	/** Single rings ("Move orbs as a group" off) never drawn on each other (owner round 1, A1). */
 	private final SingleSettle singleSettle=new SingleSettle();
 	/** Counts BeforeRender frames; the overlays stamp the frame in which each ring painted without an error. */
@@ -623,7 +630,6 @@ public class SuperOrbsPlugin extends Plugin {
 	private volatile long holdOffUntil;
 	private volatile StateBuilder builder;
 	private volatile MinimapToggle minimapToggle;
-	private volatile com.superorbs.overlay.MinimapEyeOverlay minimapEye;
 	/** True while "Hide orbs with the side panel" has the orbs away (set on the client thread, read by the overlays). */
 	private volatile boolean hiddenWithSidePanel;
 	private volatile boolean vanillaFixed;
@@ -634,9 +640,9 @@ public class SuperOrbsPlugin extends Plugin {
 	/** The game-tick clock behind the flick line; fed by onGameTick, read by the state builder each frame. */
 	private final FlickClock flickClock=new FlickClock();
 	/** The time source of that clock: the same milliseconds the overlays pass to the state source. */
-	private java.util.function.LongSupplier clock=OrbPainter::monotonicMillis;
+	private LongSupplier clock=OrbPainter::monotonicMillis;
 	/** Test seam: the milliseconds the tick clock, the overlays and the states see as "now". */
-	void useClock(java.util.function.LongSupplier c) { clock=c; }
+	void useClock(LongSupplier c) { clock=c; }
 
 	private static final OrbStateSource NOTHING=(o,nowMs) -> Optional.empty();
 	/** Reads the game on the client thread and runs the timers; null until startUp has a client. */
@@ -671,7 +677,7 @@ public class SuperOrbsPlugin extends Plugin {
 		var sprites=gameSprites;
 		if(sprites==null || sprite < 0) return null;
 		try { return sprites.get(sprite); } catch(RuntimeException | LinkageError ex) {
-			Failsafe.reportAlone(log,"the "+orb+" sprite",ex);
+			reportAlone(log,"the "+orb+" sprite",ex);
 			return null;
 		}
 	}
@@ -833,7 +839,7 @@ public class SuperOrbsPlugin extends Plugin {
 		settlingLayout=false;
 		started=true;
 		hoverGlow=config==null || config.hoverGlow();
-		if(sidebar!=null) sidebar.start(() -> clientThread.invokeLater(() -> Failsafe.quietly(this::copyBugReport)));
+		if(sidebar!=null) sidebar.start(() -> clientThread.invokeLater(() -> quietly(this::copyBugReport)));
 		mapControls=EnumSet.noneOf(Orb.class);
 		xpDropsEnabled=-1;
 		xpRetriesThrough=0;
@@ -848,7 +854,7 @@ public class SuperOrbsPlugin extends Plugin {
 		canvasPositions.clear();
 		frameNo=0;
 		holdOffUntil=0;
-		Failsafe.resetLog();
+		resetLog();
 		watchdog.reset();
 		distrusted.clear();
 		forgetFaults();
@@ -886,7 +892,7 @@ public class SuperOrbsPlugin extends Plugin {
 		tooltips=client==null ? null : new OrbTooltips(config,client,this::hoverLevel,
 			this::ringDrawnNow,this::tooltipObstacles,this::dangerous,() -> clock.getAsLong(),
 			() -> vitals==null ? null : vitals.snapshot(),new com.superorbs.overlay.QuickPrayerIcons(gameSprites),
-			this::enduranceCharges,() -> Failsafe.force("tooltip"),() -> appliedShape);
+			this::enduranceCharges,() -> force("tooltip"),() -> appliedShape);
 		if(tooltips!=null) {
 			tooltips.usePreview(() -> {
 				var core=runeLiteConfig();
@@ -922,7 +928,7 @@ public class SuperOrbsPlugin extends Plugin {
 		if(mouseManager!=null && clickGuard!=null) mouseManager.registerMouseListener(clickGuard);
 		registerSingleDrag();
 		if(keyManager!=null) keyManager.registerKeyListener(singleDrag.hotkey());
-		reminderMenu=client==null ? null : new com.superorbs.prayer.ReminderMenu(client,
+		reminderMenu=client==null ? null : new ReminderMenu(client,
 			() -> conflicting==null && config.quickPrayerReminder(),
 			config::reminderRegions,v -> configManager.setConfiguration(GROUP,"reminderRegions",v));
 		minimapToggle=new MinimapToggle(client,clientThread,
@@ -953,15 +959,15 @@ public class SuperOrbsPlugin extends Plugin {
 	 */
 	/** Fail alone (review M3): a cue that cannot be set up is left out; the orbs, start-up and settings go on. */
 	private void syncScreenCuesSafely() {
-		try { syncScreenCues(); } catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the screen cues",ex); }
+		try { syncScreenCues(); } catch(RuntimeException | LinkageError ex) { report(log,"the screen cues",ex); }
 	}
 
 	private synchronized void syncScreenCues() {
 		boolean tint=config.reminderTint() && client!=null;
 		boolean text=config.regenPotionBanner();
-		for(Overlay o : screenCues) Failsafe.quietly(() -> overlayManager.remove(o));
+		for(Overlay o : screenCues) quietly(() -> overlayManager.remove(o));
 		screenCues.clear();
-		Failsafe.force("screenCues");
+		force("screenCues");
 		if(tint) {
 			screenCues.add(new com.superorbs.prayer.ReminderTintOverlay(client,() -> {
 				var sb=builder;
@@ -988,27 +994,27 @@ public class SuperOrbsPlugin extends Plugin {
 		gameParts=null;
 		if(n!=null || g!=null) {
 			Runnable undo=() -> {
-				if(n!=null) Failsafe.quietly(n::reset);
-				if(g!=null) Failsafe.quietly(g::restoreAll);
+				if(n!=null) quietly(n::reset);
+				if(g!=null) quietly(g::restoreAll);
 			};
 			// best effort twice: now when this is the client thread, and queued (a half-failed first try is finished there)
-			if(clientThread==null || client==null || client.isClientThread()) Failsafe.quietly(undo);
-			if(clientThread!=null) Failsafe.quietly(() -> clientThread.invokeLater(undo));
+			if(clientThread==null || client==null || client.isClientThread()) quietly(undo);
+			if(clientThread!=null) quietly(() -> clientThread.invokeLater(undo));
 		}
 		reminderMenu=null;
 		var tips=tooltips;
 		tooltips=null;
 		if(tips!=null) {
-			Failsafe.quietly(() -> overlayManager.remove(tips));
-			if(mouseManager!=null) Failsafe.quietly(() -> mouseManager.unregisterMouseListener(tips.presses()));
+			quietly(() -> overlayManager.remove(tips));
+			if(mouseManager!=null) quietly(() -> mouseManager.unregisterMouseListener(tips.presses()));
 		}
-		Failsafe.quietly(this::syncMinimapEye);
-		Failsafe.quietly(this::syncOverheads);
+		quietly(this::syncMinimapEye);
+		quietly(this::syncOverheads);
 		var t=minimapToggle;
 		minimapToggle=null;
-		if(t!=null && keyManager!=null) Failsafe.quietly(() -> keyManager.unregisterKeyListener(t.hotkey()));
-		if(mouseManager!=null) Failsafe.quietly(() -> mouseManager.unregisterMouseListener(singleDrag));
-		if(keyManager!=null) Failsafe.quietly(() -> keyManager.unregisterKeyListener(singleDrag.hotkey()));
+		if(t!=null && keyManager!=null) quietly(() -> keyManager.unregisterKeyListener(t.hotkey()));
+		if(mouseManager!=null) quietly(() -> mouseManager.unregisterMouseListener(singleDrag));
+		if(keyManager!=null) quietly(() -> keyManager.unregisterKeyListener(singleDrag.hotkey()));
 		singleDrag.hotkey().focusLost();
 		singleDrag.cancel();
 		restoreMapOutlines();
@@ -1016,29 +1022,29 @@ public class SuperOrbsPlugin extends Plugin {
 		shownMinimapCover=null;
 		if(coreShieldAdded) {
 			coreShieldAdded=false;
-			Failsafe.quietly(() -> overlayManager.remove(coreShield));
+			quietly(() -> overlayManager.remove(coreShield));
 		}
 		var guard=clickGuard;
 		clickGuard=null;
 		if(guard!=null) {
-			Failsafe.quietly(guard::clear);
-			if(mouseManager!=null) Failsafe.quietly(() -> mouseManager.unregisterMouseListener(guard));
+			quietly(guard::clear);
+			if(mouseManager!=null) quietly(() -> mouseManager.unregisterMouseListener(guard));
 		}
 		hiddenWithSidePanel=false;
 		clearGuard();
 		vitals=null;
 		stateSource=NOTHING;
-		Failsafe.quietly(this::removeOverlays);
-		if(client!=null) Failsafe.quietly(() -> overlayManager.remove(ringPresentation));
-		if(drawManager!=null) Failsafe.quietly(() -> drawManager.unregisterEveryFrameListener(drawComplete));
-		for(Overlay o : screenCues) Failsafe.quietly(() -> overlayManager.remove(o));
+		quietly(this::removeOverlays);
+		if(client!=null) quietly(() -> overlayManager.remove(ringPresentation));
+		if(drawManager!=null) quietly(() -> drawManager.unregisterEveryFrameListener(drawComplete));
+		for(Overlay o : screenCues) quietly(() -> overlayManager.remove(o));
 		screenCues.clear();
-		Failsafe.quietly(this::stopFlickTools);
-		Failsafe.quietly(this::syncMinimapHandle);
+		quietly(this::stopFlickTools);
+		quietly(this::syncMinimapHandle);
 		mapHit=null;
 		capturedMap=null;
 		minimapBlock=null;
-		Failsafe.quietly(OrbPainter::clearCaches);
+		quietly(OrbPainter::clearCaches);
 	}
 
 	@Subscribe(priority=-2)
@@ -1055,11 +1061,11 @@ public class SuperOrbsPlugin extends Plugin {
 		if(v!=null) {
 			// a fresh reading each frame: run on/off, prayers and the spec switch show at once, not a tick later
 			try {
-				Failsafe.force("refresh");
+				force("refresh");
 				v.refresh();
 				notifyLowPrayer(v.snapshot());
 			} catch(RuntimeException | LinkageError ex) {
-				Failsafe.report(log,"the per-frame read",ex);
+				report(log,"the per-frame read",ex);
 				// nothing is drawn from a read that failed (no fresh numbers): the game's orbs come back now, before the
 				// widget work could hide them, so no frame has neither
 				restoreNativeInterface(true);
@@ -1128,7 +1134,7 @@ public class SuperOrbsPlugin extends Plugin {
 
 	/** The optional "Low prayer notification": once when prayer falls low (the flash's rule), again after a re-arm. */
 	private void notifyLowPrayer(Vitals v) {
-		boolean low=v!=null && v.loggedIn && StateBuilder.lowPrayer(v.prayer,v.prayerMax,config.lowPrayerAt());
+		boolean low=v!=null && v.loggedIn && !v.warming && StateBuilder.lowPrayer(v.prayer,v.prayerMax,config.lowPrayerAt());
 		if(lowPrayerNotice.crossed(config.lowPrayerNotify(),low) && notifier!=null) {
 			notifier.notify("Your prayer points are low ("+v.prayer+").");
 		}
@@ -1189,7 +1195,7 @@ public class SuperOrbsPlugin extends Plugin {
 				n.restoreLayout();
 				g.restoreBeforeLayout();
 			} catch(RuntimeException | LinkageError ex) {
-				Failsafe.report(log,"the layout restore",ex);
+				report(log,"the layout restore",ex);
 				handBack();
 			}
 		}
@@ -1221,7 +1227,7 @@ public class SuperOrbsPlugin extends Plugin {
 		if(t!=null) {
 			t.sample();
 			try {
-				Failsafe.force("tick");
+				force("tick");
 				var guard=clickGuard;
 				if(guard!=null) guard.agePress();
 				if(client.isMenuOpen()) {
@@ -1231,7 +1237,7 @@ public class SuperOrbsPlugin extends Plugin {
 				}
 			} catch(RuntimeException | LinkageError ex) {
 				// the menu entry only; the orbs themselves are not involved
-				Failsafe.report(log,"the client tick",ex);
+				report(log,"the client tick",ex);
 			}
 		}
 	}
@@ -1245,18 +1251,18 @@ public class SuperOrbsPlugin extends Plugin {
 	@Subscribe(priority=-2)
 	public void onPostMenuSort(PostMenuSort e) {
 		if(minimapToggle!=null) {
-			try { promoteWedge(); } catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the compass wedges",ex); }
-			try { updateHover(); } catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the hover cue",ex); }
-			try { dropOffFaceOrbEntries(); } catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the off-face menu",ex); }
+			try { promoteWedge(); } catch(RuntimeException | LinkageError ex) { report(log,"the compass wedges",ex); }
+			try { updateHover(); } catch(RuntimeException | LinkageError ex) { report(log,"the hover cue",ex); }
+			try { dropOffFaceOrbEntries(); } catch(RuntimeException | LinkageError ex) { report(log,"the off-face menu",ex); }
 		}
 		if(!client.isMenuOpen()) {
-			try { addReportEntry(false); } catch(RuntimeException | LinkageError ex) { Failsafe.reportAlone(log,"the bug report menu entry",ex); }
+			try { addReportEntry(false); } catch(RuntimeException | LinkageError ex) { reportAlone(log,"the bug report menu entry",ex); }
 		}
 	}
 
 	@Subscribe
 	public void onCommandExecuted(net.runelite.api.events.CommandExecuted e) {
-		if(BugReport.COMMAND.equalsIgnoreCase(e.getCommand())) Failsafe.quietly(this::copyBugReport);
+		if(BugReport.COMMAND.equalsIgnoreCase(e.getCommand())) quietly(this::copyBugReport);
 	}
 
 	/** Builds the report on the client thread, copies it on the Swing thread, then says so in chat. */
@@ -1280,7 +1286,7 @@ public class SuperOrbsPlugin extends Plugin {
 		details.add("Relevant enabled plugins="+(plugins.isEmpty() ? "none" : String.join(", ",plugins)));
 		details.add("Rings drawn="+drawnNow().size()+" | Orbs waiting to retry="+(lastDryFail.isEmpty() ? "none" : lastDryFail)
 			+ " | Conflicting plugin="+(conflicting==null ? "none" : conflicting));
-		var report=BugReport.build(details,BugReport.settings(config),Failsafe.recentWarnings());
+		var report=BugReport.build(details,BugReport.settings(config),recentWarnings());
 		javax.swing.SwingUtilities.invokeLater(() -> {
 			String msg;
 			try {
@@ -1308,7 +1314,7 @@ public class SuperOrbsPlugin extends Plugin {
 		if(!opening && entries.length > 1) return;
 		for(MenuEntry entry : entries) {
 			if(BugReport.MENU_OPTION.equals(entry.getOption())) {
-				entry.onClick(c -> Failsafe.quietly(this::copyBugReport));
+				entry.onClick(c -> quietly(this::copyBugReport));
 				return;
 			}
 		}
@@ -1317,7 +1323,7 @@ public class SuperOrbsPlugin extends Plugin {
 			.setOption(BugReport.MENU_OPTION)
 			.setTarget("")
 			.setType(RUNELITE)
-			.onClick(c -> Failsafe.quietly(this::copyBugReport));
+			.onClick(c -> quietly(this::copyBugReport));
 		if(entries.length==0) {
 			// Leave Cancel as the default when the minimap suppresses all game options at the pointer.
 			menu.createMenuEntry(1).setOption("Cancel").setTarget("").setType(CANCEL);
@@ -1326,14 +1332,14 @@ public class SuperOrbsPlugin extends Plugin {
 
 	@Subscribe
 	public void onMenuOpened(MenuOpened e) {
-		try { addReportEntry(true); } catch(RuntimeException | LinkageError ex) { Failsafe.reportAlone(log,"the bug report menu entry",ex); }
+		try { addReportEntry(true); } catch(RuntimeException | LinkageError ex) { reportAlone(log,"the bug report menu entry",ex); }
 		var t=minimapToggle;
 		if(t!=null) {
-			try { t.onMenuOpened(); } catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the menu entry",ex); }
+			try { t.onMenuOpened(); } catch(RuntimeException | LinkageError ex) { report(log,"the menu entry",ex); }
 		}
 		var m=reminderMenu;
 		if(m!=null) {
-			try { m.onMenuOpened(); } catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the reminder menu entry",ex); }
+			try { m.onMenuOpened(); } catch(RuntimeException | LinkageError ex) { report(log,"the reminder menu entry",ex); }
 		}
 	}
 
@@ -1354,19 +1360,22 @@ public class SuperOrbsPlugin extends Plugin {
 	}
 
 	private synchronized void syncMinimapEye() {
+		var eye=singleDrag.eye;
 		boolean want=started && conflicting==null && client!=null && config.minimapToggleButton();
-		if(want && minimapEye==null) {
-			minimapEye=new com.superorbs.overlay.MinimapEyeOverlay(client,config,this::drawnNow,() -> {
+		if(want && eye==null) {
+			eye=new MinimapEyeOverlay(client,config,this::drawnNow,() -> {
 				var toggle=minimapToggle;
 				if(toggle!=null) toggle.onHotkey();
 			},gameSprites,() -> appliedShape);
-			overlayManager.add(minimapEye);
-			if(mouseManager!=null) mouseManager.registerMouseListener(minimapEye.mouse());
-		} else if(!want && minimapEye!=null) {
-			minimapEye.invalidateHit();
-			if(mouseManager!=null) mouseManager.unregisterMouseListener(minimapEye.mouse());
-			overlayManager.remove(minimapEye);
-			minimapEye=null;
+			eye.save=overlayManager::saveOverlay;
+			singleDrag.eye=eye;
+			overlayManager.add(eye);
+			if(mouseManager!=null) mouseManager.registerMouseListener(eye.mouse());
+		} else if(!want && eye!=null) {
+			eye.invalidateHit();
+			if(mouseManager!=null) mouseManager.unregisterMouseListener(eye.mouse());
+			overlayManager.remove(eye);
+			singleDrag.eye=null;
 		}
 	}
 
@@ -1483,7 +1492,7 @@ public class SuperOrbsPlugin extends Plugin {
 			if(v!=null) v.onGameTick();
 		} catch(RuntimeException | LinkageError ex) {
 			// the next frame reads the game afresh; a half-updated timer shows as unknown, never as a wrong number
-			Failsafe.report(log,"the game tick",ex);
+			report(log,"the game tick",ex);
 		}
 		flickToolsTick();
 		warnAboutMixedOrbOverlays();
@@ -1506,7 +1515,7 @@ public class SuperOrbsPlugin extends Plugin {
 			}
 			return;
 		}
-		var eye=minimapEye;
+		var eye=singleDrag.eye;
 		if(eye!=null) eye.invalidateHit();
 		layoutDepth=0;
 		xpDropsEnabled=-1;
@@ -1527,8 +1536,8 @@ public class SuperOrbsPlugin extends Plugin {
 		// (LOADING): the widgets survive it, and a reset made the game's orbs flash after every region border
 		var n=nativeOrbs;
 		var g=gameParts;
-		if(n!=null && e.getGameState()!=GameState.LOADING) Failsafe.quietly(n::reset);
-		if(g!=null && e.getGameState()!=GameState.LOADING) Failsafe.quietly(g::restoreAll);
+		if(n!=null && e.getGameState()!=GameState.LOADING) quietly(n::reset);
+		if(g!=null && e.getGameState()!=GameState.LOADING) quietly(g::restoreAll);
 		guardCollector(v,e);
 		if(e.getGameState()!=GameState.LOADING) {
 			// Task 10 (review I1): no sound on the login screen, no stale combo or marks after a hop; Fable review m1:
@@ -1537,21 +1546,21 @@ public class SuperOrbsPlugin extends Plugin {
 			coreFlickNoteDue=true;
 			// the minimap note: once per session (Detached minimap is on by default), again only when RuneLite's spot changes
 			hiddenNoteCheck=true;
-			Failsafe.quietly(flickTrainer::reset);
-			Failsafe.quietly(flickClock::reset);
-			Failsafe.quietly(metronome::reset);
+			quietly(flickTrainer::reset);
+			quietly(flickClock::reset);
+			quietly(metronome::reset);
 			// a hop, a logout or a lost connection (not a scene load): forget the away state; the game's flag is not
 			// believed for the first ticks after the way back
 			hiddenWithSidePanel=false;
 			needGrace=true;
 			// M12: a drag that was under way never lands after the way back
-			Failsafe.quietly(singleDrag::cancel);
+			quietly(singleDrag::cancel);
 		}
 	}
 
 	private void guardCollector(VitalsCollector v,GameStateChanged e) {
 		if(v!=null) {
-			try { v.onGameStateChanged(e.getGameState()); } catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the game state change",ex); }
+			try { v.onGameStateChanged(e.getGameState()); } catch(RuntimeException | LinkageError ex) { report(log,"the game state change",ex); }
 		}
 	}
 
@@ -1580,7 +1589,7 @@ public class SuperOrbsPlugin extends Plugin {
 				}
 			}
 		} catch(RuntimeException ex) {
-			Failsafe.report(log,"the conflict check",ex);
+			report(log,"the conflict check",ex);
 			return;
 		}
 		conflicting=found;
@@ -1590,9 +1599,9 @@ public class SuperOrbsPlugin extends Plugin {
 			if(block!=null) block.setWanted(false);
 			var n=nativeOrbs;
 			var g=gameParts;
-			if(n!=null) Failsafe.quietly(n::restoreAll);
-			if(g!=null) Failsafe.quietly(g::restoreAll);
-			Failsafe.noteFallback("all orbs",found+" is on, game widgets left alone");
+			if(n!=null) quietly(n::restoreAll);
+			if(g!=null) quietly(g::restoreAll);
+			noteFallback("all orbs",found+" is on, game widgets left alone");
 		}
 		if((found==null)!=(previous==null)) {
 			syncMinimapHandle();
@@ -1603,7 +1612,7 @@ public class SuperOrbsPlugin extends Plugin {
 			for(String name : enabled) {
 				if(warnedConflicts.add(name)) {
 					log.warn("{} is enabled: All-in-One Orbs is leaving the game's orbs and minimap alone",name);
-					Failsafe.quietly(() -> client.addChatMessage(ChatMessageType.GAMEMESSAGE,"",
+					quietly(() -> client.addChatMessage(ChatMessageType.GAMEMESSAGE,"",
 						"All-in-One Orbs: "+name+" is enabled. This plugin's orb and minimap changes are paused.",null));
 				}
 			}
@@ -1637,7 +1646,7 @@ public class SuperOrbsPlugin extends Plugin {
 				outlineMap(mapHit);
 			}
 		} catch(RuntimeException | LinkageError ex) {
-			Failsafe.report(log,"the widget work",ex);
+			report(log,"the widget work",ex);
 			handBack();
 		} finally {
 			passSizes=null;
@@ -1651,9 +1660,9 @@ public class SuperOrbsPlugin extends Plugin {
 		clearGuard();
 		var n=nativeOrbs;
 		var g=gameParts;
-		if(n!=null) Failsafe.quietly(n::restoreAll);
-		if(g!=null) Failsafe.quietly(g::restoreAll);
-		if(n!=null && preserveDraggedPositions && client.isResized()) Failsafe.quietly(() -> n.retainFallbacks(fallbackPositions()));
+		if(n!=null) quietly(n::restoreAll);
+		if(g!=null) quietly(g::restoreAll);
+		if(n!=null && preserveDraggedPositions && client.isResized()) quietly(() -> n.retainFallbacks(fallbackPositions()));
 	}
 
 	private Map<Orb,Rectangle> fallbackPositions() {
@@ -1983,7 +1992,7 @@ public class SuperOrbsPlugin extends Plugin {
 		if(clientThread==null || client==null || !coveredNoted.add(orb)) return;
 		var name=orb==HP ? "hitpoints" : orb==SPEC ? "special attack"
 			: orb==WORLD_MAP ? "world map" : orb==XP_ORB ? "XP" : orb.name().toLowerCase();
-		Failsafe.quietly(() -> clientThread.invokeLater(() -> client.addChatMessage(ChatMessageType.GAMEMESSAGE,
+		quietly(() -> clientThread.invokeLater(() -> client.addChatMessage(ChatMessageType.GAMEMESSAGE,
 			"","All-in-One Orbs: the "+name+" orb is under another interface there, so that click did nothing."
 				+ " Alt-drag it to a clear spot.",null)));
 	}
@@ -2066,8 +2075,8 @@ public class SuperOrbsPlugin extends Plugin {
 		}
 		if(block!=null && optionOn && block.runeLiteSpotSaved()) noteCoreMinimap();
 		if(frame) {
-			try { keepGuardView(); } catch(RuntimeException | LinkageError ex) { Failsafe.reportAlone(log,"the minimap overlay guard",ex); }
-			try { noteHiddenParts(); } catch(RuntimeException | LinkageError ex) { Failsafe.reportAlone(log,"the hidden minimap note",ex); }
+			try { keepGuardView(); } catch(RuntimeException | LinkageError ex) { reportAlone(log,"the minimap overlay guard",ex); }
+			try { noteHiddenParts(); } catch(RuntimeException | LinkageError ex) { reportAlone(log,"the hidden minimap note",ex); }
 		}
 		boolean fixed=!client.isResized();
 		boolean freeSingles=!builtGrouped;
@@ -2265,7 +2274,7 @@ public class SuperOrbsPlugin extends Plugin {
 				if(frame && !placed && o!=release && lastDryFail.contains(o)) {
 					if(failedSig.putIfAbsent(o,sig)==null) {
 						// Fable review m9: a ring given up for lack of room is in the bug report too
-						Failsafe.noteFallback(o.name(),"no room for its click box beside the other orbs, game orb used");
+						noteFallback(o.name(),"no room for its click box beside the other orbs, game orb used");
 					}
 					dryOk.put(o,0);
 				}
@@ -2384,7 +2393,7 @@ public class SuperOrbsPlugin extends Plugin {
 				retryWait.merge(o,2*RETRY_AFTER_FRAMES,(a,b) -> min(2*a,MAX_HOLD_OFF_FRAMES));
 				if(doubtLogged.add(o+"placement")) {
 					log.warn("The click box of the {} orb could not be put under its ring; the game's orb is used",o);
-					Failsafe.noteFallback(o.name(),"click box could not be placed, game orb used");
+					noteFallback(o.name(),"click box could not be placed, game orb used");
 				}
 			}
 			blocked.addAll(n.unreachable());
@@ -2527,7 +2536,7 @@ public class SuperOrbsPlugin extends Plugin {
 				}
 			}
 			checkMixPlugins=false;
-		} catch(RuntimeException | LinkageError ex) { Failsafe.reportAlone(log,"the orb compatibility message",ex); }
+		} catch(RuntimeException | LinkageError ex) { reportAlone(log,"the orb compatibility message",ex); }
 	}
 
 	/**
@@ -2544,7 +2553,7 @@ public class SuperOrbsPlugin extends Plugin {
 			if(corePrayerActive() && pluginManager!=null && ("PRAYER_ORB".equals(where) || "BOTH".equals(where))) {
 				client.addChatMessage(ChatMessageType.GAMEMESSAGE,"",CORE_FLICK_NOTE,null);
 			}
-		} catch(RuntimeException | LinkageError ex) { Failsafe.reportAlone(log,"the prayer flick note",ex); }
+		} catch(RuntimeException | LinkageError ex) { reportAlone(log,"the prayer flick note",ex); }
 	}
 
 	static final String CORE_FLICK_NOTE="All-in-One Orbs: RuneLite's Prayer plugin draws its flick marker where the"
@@ -2764,7 +2773,7 @@ public class SuperOrbsPlugin extends Plugin {
 		}
 		for(Overlay overlay : overlayView) {
 			if(overlay instanceof SingleOrbOverlay && overlay.isMovable()) {
-				Failsafe.quietly(() -> faceBoxOnce((SingleOrbOverlay) overlay));
+				quietly(() -> faceBoxOnce((SingleOrbOverlay) overlay));
 				if(!groupSeeds.isEmpty() && pendingProfile.get()==null && faceBoxChecked.contains(overlay.getName())) {
 					startWhereTheGroupHadIt(overlay,groupSeeds);
 				}
@@ -2965,7 +2974,7 @@ public class SuperOrbsPlugin extends Plugin {
 		if(why!=null) {
 			if(doubtLogged.add(o+why)) {
 				log.warn("The game's {} orb is not what All-in-One Orbs expects ({}); it is left alone",o,why);
-				Failsafe.noteFallback(o.name(),"game orb not as expected ("+why+"), left alone");
+				noteFallback(o.name(),"game orb not as expected ("+why+"), left alone");
 			}
 			return true;
 		}
@@ -2991,7 +3000,7 @@ public class SuperOrbsPlugin extends Plugin {
 		if(tripped && !was && doubtLogged.add(o+"watchdog")) {
 			log.warn("All-in-One Orbs shows {} for the {} orb but the game's own orb says {}; the game's orb is used",
 				ours,o,n.gameText(o));
-			Failsafe.noteFallback(o.name(),"number check failed (ours "+ours+", game "+n.gameText(o)+"), game orb used");
+			noteFallback(o.name(),"number check failed (ours "+ours+", game "+n.gameText(o)+"), game orb used");
 		}
 		return tripped;
 	}
@@ -3021,9 +3030,9 @@ public class SuperOrbsPlugin extends Plugin {
 			clearGuard();
 			var nativeWidgets=nativeOrbs;
 			if(nativeWidgets!=null) {
-				if(clientThread==null || client.isClientThread()) { Failsafe.quietly(nativeWidgets::restoreAll); } else {
+				if(clientThread==null || client.isClientThread()) { quietly(nativeWidgets::restoreAll); } else {
 					clientThread.invokeLater(() -> {
-						if(nativeOrbs==nativeWidgets && appliedRings.isEmpty()) Failsafe.quietly(nativeWidgets::restoreAll);
+						if(nativeOrbs==nativeWidgets && appliedRings.isEmpty()) quietly(nativeWidgets::restoreAll);
 					});
 				}
 			}
@@ -3141,11 +3150,12 @@ public class SuperOrbsPlugin extends Plugin {
 		o.setPreferredLocation(face.faceWidth==ring.width && face.faceHeight==ring.height
 			? ring.getLocation() : single.defaultLocation(new Point(
 				(int) round(ring.getCenterX()),(int) round(ring.getCenterY()))));
-		Failsafe.quietly(() -> overlayManager.saveOverlay(o));
+		quietly(() -> overlayManager.saveOverlay(o));
 	}
 
 	/** The minimap drag handle exists only while "Detached minimap" is on (otherwise nobody gets an Alt box on it). */
 	/** RuneLite's config group (its own overlays' saved spots live there). */
+	private String rlSetting(String key) { return configManager.getConfiguration(RUNELITE_GROUP,key); }
 	static final String RUNELITE_GROUP="runelite";
 	/**
 	 * Reads where the player moved RuneLite's own minimap (its movable minimap overlays): the block is left there
@@ -3161,7 +3171,7 @@ public class SuperOrbsPlugin extends Plugin {
 		b.setRuneLiteSpots(classic,modern);
 		Point offset=null;
 		try { offset=configManager.getConfiguration(RUNELITE_GROUP,CORNER_KEY,Point.class); } catch(RuntimeException ex) { log.debug("Unreadable minimap corner",ex); return false; }
-		if(offset==null && configManager.getConfiguration(RUNELITE_GROUP,CORNER_KEY)!=null) return false;
+		if(offset==null && rlSetting(CORNER_KEY)!=null) return false;
 		cornerOffset=offset==null || (offset.x==0 && offset.y==0) ? null : offset;
 		b.setCorner(cornerOffset);
 		return true;
@@ -3175,7 +3185,7 @@ public class SuperOrbsPlugin extends Plugin {
 	private void noteCoreMinimap() {
 		if(!coreMinimapNoteDue || client==null || client.getGameState()!=GameState.LOGGED_IN) return;
 		coreMinimapNoteDue=false;
-		try { client.addChatMessage(ChatMessageType.GAMEMESSAGE,"",CORE_MINIMAP_NOTE,null); } catch(RuntimeException | LinkageError ex) { Failsafe.reportAlone(log,"the minimap note",ex); }
+		try { client.addChatMessage(ChatMessageType.GAMEMESSAGE,"",CORE_MINIMAP_NOTE,null); } catch(RuntimeException | LinkageError ex) { reportAlone(log,"the minimap note",ex); }
 	}
 
 	/** The player's own minimap spot (this plugin's Alt-drag), read at start, on a profile switch and on its change. */
@@ -3212,10 +3222,10 @@ public class SuperOrbsPlugin extends Plugin {
 		if(!readRuneLiteMinimapSpots()) return;
 		var offset=cornerOffset;
 		String checked=configManager.getConfiguration(GROUP,CORNER_CHECKED);
-		String handle=configManager.getConfiguration(RUNELITE_GROUP,CORNER_HANDLE+"_preferredLocation");
-		String origin=configManager.getConfiguration(RUNELITE_GROUP,CORNER_HANDLE+"_origin");
-		String x=configManager.getConfiguration(RUNELITE_GROUP,CORNER_HANDLE+"_originX");
-		String y=configManager.getConfiguration(RUNELITE_GROUP,CORNER_HANDLE+"_originY");
+		String handle=rlSetting(CORNER_HANDLE+"_preferredLocation");
+		String origin=rlSetting(CORNER_HANDLE+"_origin");
+		String x=rlSetting(CORNER_HANDLE+"_originX");
+		String y=rlSetting(CORNER_HANDLE+"_originY");
 		boolean manual="MANUAL".equals(origin) && "RIGHT".equals(x) && "TOP".equals(y);
 		if("3".equals(checked)) {
 			if(offset==null && manual && handle!=null && handle.matches("-[0-9]+:0") && !"-90:0".equals(handle)) clearCornerHandle();
@@ -3269,9 +3279,9 @@ public class SuperOrbsPlugin extends Plugin {
 			return null;
 		}
 		return DetachedMinimap.SavedSpot.of(saved,
-			configManager.getConfiguration(RUNELITE_GROUP,overlay+"_origin"),
-			configManager.getConfiguration(RUNELITE_GROUP,overlay+"_originX"),
-			configManager.getConfiguration(RUNELITE_GROUP,overlay+"_originY"));
+			rlSetting(overlay+"_origin"),
+			rlSetting(overlay+"_originX"),
+			rlSetting(overlay+"_originY"));
 	}
 
 	@Subscribe
@@ -3306,7 +3316,7 @@ public class SuperOrbsPlugin extends Plugin {
 						// Migrate loaded spots immediately. Missing spots are checked before the first layout.
 						for(Overlay o : overlayView) {
 							if(o instanceof SingleOrbOverlay && o.isMovable() && o.getPreferredLocation()!=null) {
-								Failsafe.quietly(() -> faceBoxOnce((SingleOrbOverlay) o));
+								quietly(() -> faceBoxOnce((SingleOrbOverlay) o));
 							}
 						}
 					}
@@ -3341,7 +3351,7 @@ public class SuperOrbsPlugin extends Plugin {
 			// second review m5: shutDown and settings changes run on the EDT, where a surface still in use by this
 			// frame must not be disposed; there the images are left to the garbage collector (a BufferedImage
 			// Graphics2D holds no native resource), so only a client-thread removal releases them at once
-			if(now) Failsafe.quietly(release);
+			if(now) quietly(release);
 		}
 		overlays.clear();
 		overlayView=emptyList();
@@ -3522,7 +3532,7 @@ public class SuperOrbsPlugin extends Plugin {
 			var handle="SuperOrbsMinimap";
 			for(String field : new String[] {"_preferredLocation","_preferredPosition","_preferredSize","_origin",
 				"_originX","_originY"}) {
-				if(configManager.getConfiguration(RUNELITE_GROUP,handle+field)!=null) {
+				if(rlSetting(handle+field)!=null) {
 					configManager.unsetConfiguration(RUNELITE_GROUP,handle+field);
 				}
 			}
@@ -3586,7 +3596,7 @@ public class SuperOrbsPlugin extends Plugin {
 
 	// ---- Task 10: flick trainer, metronome, prayer bar (all off by default; each fails alone) ----
 	/** Task 10: prayer clicks and combo of the flick trainer (fed by GameTick and MenuOptionClicked). */
-	private final com.superorbs.prayer.FlickTrainer flickTrainer=new com.superorbs.prayer.FlickTrainer(flickClock,
+	private final FlickTrainer flickTrainer=new FlickTrainer(flickClock,
 		() -> config.flickZoneStartMs(),() -> config.flickZoneEndMs(),() -> config.clickLatencyMs());
 	/** Task 10: tick / tock sounds, armed on GameTick and played from ClientTick (no timer threads). */
 	private final Metronome metronome=new Metronome();
@@ -3619,7 +3629,7 @@ public class SuperOrbsPlugin extends Plugin {
 			if(!config.flickTrainer()) flickTrainer.reset();
 			boolean want=config.prayerBar() && client!=null;
 			if(want && prayerBar==null) {
-				Failsafe.force("prayerBarSetup");
+				force("prayerBarSetup");
 				prayerBar=new PrayerBarOverlay(client,me -> prayerBarAnchor.apply(me),clock,
 					now -> {
 						var sb=builder;
@@ -3632,7 +3642,7 @@ public class SuperOrbsPlugin extends Plugin {
 				prayerBar=null;
 				overlayManager.remove(b);
 			}
-		} catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the flick tools",ex); }
+		} catch(RuntimeException | LinkageError ex) { report(log,"the flick tools",ex); }
 	}
 
 	/** The prayers on now, one bit per prayer and the top bit for quick prayers (only on a tick or a prayer click). */
@@ -3647,10 +3657,10 @@ public class SuperOrbsPlugin extends Plugin {
 	/** GameTick: the trainer scores the tick that ended, the metronome arms its two sounds. */
 	private void flickToolsTick() {
 		try {
-			Failsafe.force("flickTick");
+			force("flickTick");
 			if(config.flickTrainer()) flickTrainer.onTick(activePrayerBits());
 			if(config.metronomeTick() || config.metronomeTock()) { metronome.onTick(clock.getAsLong()); } else { metronome.reset(); }
-		} catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the flick trainer tick",ex); }
+		} catch(RuntimeException | LinkageError ex) { report(log,"the flick trainer tick",ex); }
 	}
 
 	/** ClientTick (every 20 ms, client thread): plays the sounds that are due; volume 0 plays nothing. */
@@ -3658,7 +3668,7 @@ public class SuperOrbsPlugin extends Plugin {
 		try {
 			int due=metronome.poll(clock.getAsLong());
 			if(due==0 || client==null) return;
-			Failsafe.force("metronome");
+			force("metronome");
 			if((due & Metronome.TICK)!=0 && config.metronomeTick()) {
 				int vol=Metronome.volume(config.tickVolume());
 				if(vol > 0) client.playSoundEffect(Metronome.TICK_SOUND,vol);
@@ -3667,7 +3677,7 @@ public class SuperOrbsPlugin extends Plugin {
 				int vol=Metronome.volume(config.tockVolume());
 				if(vol > 0) client.playSoundEffect(Metronome.TOCK_SOUND,vol);
 			}
-		} catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the metronome",ex); }
+		} catch(RuntimeException | LinkageError ex) { report(log,"the metronome",ex); }
 	}
 
 	/**
@@ -3684,7 +3694,7 @@ public class SuperOrbsPlugin extends Plugin {
 				coveredClick(dropped);
 				return;
 			}
-		} catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the click check",ex); }
+		} catch(RuntimeException | LinkageError ex) { report(log,"the click check",ex); }
 		trainerClick(e);
 	}
 
@@ -3700,13 +3710,13 @@ public class SuperOrbsPlugin extends Plugin {
 			int id=e.getParam1();
 			boolean quick=OrbWidgets.isButton(PRAYER,id);
 			if(quick || isPrayerBookPrayer(id)) {
-				Failsafe.force("trainerClick");
+				force("trainerClick");
 				var option=e.getMenuOption();
 				boolean wasOn=option!=null && option.regionMatches(true,0,"Deactivate",0,10);
 				// both quick-prayer buttons (with and without the minimap) are one target
 				flickTrainer.onClick(clock.getAsLong(),quick ? -1 : id,wasOn,activePrayerBits());
 			}
-		} catch(RuntimeException | LinkageError ex) { Failsafe.report(log,"the flick trainer click",ex); }
+		} catch(RuntimeException | LinkageError ex) { report(log,"the flick trainer click",ex); }
 	}
 
 	static boolean isPrayerBookPrayer(int widgetId) {

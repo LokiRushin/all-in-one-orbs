@@ -338,7 +338,7 @@ public class ConfigDescriptionsTest
 		}
 		assertTrue(keys.contains("sidebarButton"));
 		assertTrue(keys.contains("overheadIcons"));
-		assertEquals(166, itemMethods().size());
+		assertEquals(167, itemMethods().size());
 	}
 
 	@Test

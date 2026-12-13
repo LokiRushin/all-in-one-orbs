@@ -35,6 +35,10 @@ public final class VitalsCollector {
 	private static final int SPEC_FULL=1000;
 	private static final int SPEC_STEP=100;
 	private int prayerOffTicks=999;
+	private int validTicks,loginMax;
+	private boolean loginEmpty;
+	private final Set<Prayer> switched=EnumSet.noneOf(Prayer.class);
+	private boolean quickPulse,quickOff;
 	private static final int STAMINA_TICKS_PER_UNIT=10;
 	private static final int LIGHTBEARER_SHIFT=25;
 	/** One stamina dose: 20 steps of 10 ticks (2 minutes). */
@@ -94,6 +98,8 @@ public final class VitalsCollector {
 	private int staminaTicksSinceChange;
 	public VitalsCollector(Client client,IntUnaryOperator prayerBonusOf) {
 		this.client=client;
+		// Enabling the plugin mid-session is not a login.
+		if(client.getGameState()==GameState.LOGGED_IN) validTicks=2;
 		this.prayerBonusOf=prayerBonusOf;
 	}
 
@@ -203,7 +209,21 @@ public final class VitalsCollector {
 		// prayer drain
 		var active=activePrayers();
 		int points=client.getBoostedSkillLevel(Skill.PRAYER);
-		drain.tick(PrayerDrainTable.sum(active),prayerBonus,points);
+		if(validTicks<2) {
+			int max=client.getRealSkillLevel(Skill.PRAYER);
+			if(max!=loginMax || loginEmpty!=(points==0)) validTicks=0;
+			loginMax=max;
+			loginEmpty=points==0;
+			validTicks=points>=0 && max>0 ? validTicks+1 : 0;
+			steadyQuickPrayer=false;
+			lastQuickPrayerStart=-3;
+		}
+		// GameTick sees the final switches. Preserve edges delivered before it.
+		int effect=0;
+		for(var p : active) if(!switched.contains(p)) effect+=PrayerDrainTable.drainEffect(p);
+		drain.tick(quickPulse && switched.isEmpty() ? 0 : effect,prayerBonus,points);
+		switched.clear();
+		quickPulse=quickOff=false;
 		if(justDied && points>=client.getRealSkillLevel(Skill.PRAYER)) {
 			// prayer restored after a death: the hidden counter is exactly 0 (Prayer Drain Timer)
 			drain.deathRestored();
@@ -249,7 +269,9 @@ public final class VitalsCollector {
 	 * Capture quick-prayer pulses between frames and ticks. A Rapid Heal switch also restarts the HP clock.
 	 */
 	public void onVarbitChanged(VarbitChanged e) {
+		for(var p : PRAYERS) if(p.getVarbit()==e.getVarbitId()) switched.add(p);
 		if(e.getVarbitId()==QUICKPRAYER_ACTIVE && client.getGameState()==GameState.LOGGED_IN) {
+			quickPulse|=e.getValue()==1;
 			observeQuickPrayer(e.getValue()==1);
 		} else if(e.getVarbitId()==PRAYER_RAPIDHEAL) {
 			boolean rapidHeal=client.isPrayerActive(RAPID_HEAL);
@@ -259,7 +281,9 @@ public final class VitalsCollector {
 	}
 
 	private void observeQuickPrayer(boolean active) {
+		if(!active && quickPrayerActive) quickOff=true;
 		if(active) {
+			quickPulse|=quickOff;
 			lastQuickPrayerActive=quickPrayerTick;
 			if(!quickPrayerActive && quickPrayerTick!=lastQuickPrayerStart) {
 				// Require separate activations on different ticks. One intervening tick allows lazy flicks.
@@ -309,7 +333,11 @@ public final class VitalsCollector {
 	public void onGameStateChanged(GameState s) {
 		if(s==null) return;
 		switch(s) {
+			case LOGGING_IN:
+				validTicks=0;
+				break;
 			case LOGIN_SCREEN:
+				validTicks=0;
 				quickPrayerOffTicks=0;
 				region=-1;
 				resetTimers();
@@ -320,13 +348,16 @@ public final class VitalsCollector {
 				inventoryDue=true;
 				break;
 			case HOPPING:
+				validTicks=0;
 				resetTimers();
 				hpRegen.restart(-2,false);
 				break;
 			case CONNECTION_LOST:
+				validTicks=0;
 				resetTimers(true);
 				break;
 			case LOGGED_IN:
+				if(quickPrayerTick==0) validTicks=0;
 				// the worn items may not be there yet: read them on the next tick (and on their change event)
 				equipmentDue=true;
 				inventoryDue=true;
@@ -427,6 +458,8 @@ public final class VitalsCollector {
 
 	private void resetTimers(boolean keepHpClock) {
 		prayerOffTicks=999;
+		switched.clear();
+		quickPulse=quickOff=false;
 		quickPrayerTick=0;
 		lastQuickPrayerOnAtTick=-3;
 		lastQuickPrayerActive=-3;
@@ -479,6 +512,7 @@ public final class VitalsCollector {
 		int spec=client.getVarpValue(VarPlayerID.SA_ENERGY)/10;
 		var b=Vitals.builder().frame(frame).hp(hp,hpMax).prayer(points,pointsMax)
 			.run(energy/100,false).runRaw(energy).spec(spec,false);
+		b.warming=validTicks<2;
 		guard("the equipment read",() -> {
 			if(equipmentDue) sampleEquipment();
 		});

@@ -527,8 +527,8 @@ public class MinimapMoveGameToScreenTest
 			{
 				for (Overlay o : new ArrayList<>(managed))
 				{
-					if (o.getLayer() != layer || (o != core && !(o instanceof com.superorbs.overlay.MinimapBlockOverlay)
-						&& !"SuperOrbsCoreMinimapShield".equals(o.getName()) && !o.getName().startsWith("FOREIGN")))
+					if (o.getLayer() != layer || (o != core && !(o instanceof com.superorbs.overlay.MinimapEyeOverlay) && !(o instanceof com.superorbs.overlay.MinimapBlockOverlay)
+						&& !o.getName().startsWith("CornerOverlay_") && !"SuperOrbsCoreMinimapShield".equals(o.getName()) && !o.getName().startsWith("FOREIGN")))
 					{
 						continue;
 					}
@@ -1755,5 +1755,81 @@ public class MinimapMoveGameToScreenTest
 		assertEquals("-910:0", get("runelite", SNAP));
 		assertEquals(new Point(51, 10), minimapAt());
 		p.shutDown();
+	}
+
+	@Test public void hiddenEyeDragNeverStartsRuneLiteCornerDrag() throws Exception
+	{
+		checkEyeDrag(-40);
+	}
+
+	@Test public void savedEyeMovesRightWithoutMovingItsSnapCorner() throws Exception
+	{
+		String key = "MinimapEyeOverlay_";
+		put("runelite", key + "preferredLocation", (153 - W) + ":36");
+		put("runelite", key + "origin", "AUTO");
+		put("runelite", key + "originX", "RIGHT");
+		put("runelite", key + "originY", "TOP");
+		checkEyeDrag(40);
+	}
+
+	private void checkEyeDrag(int dx) throws Exception
+	{
+		start(true);
+		when(cfg.hideMinimap()).thenReturn(true);
+		when(cfg.minimapToggleButton()).thenReturn(true);
+		fire(SuperOrbsConfig.GROUP, "minimapToggleButton");
+		when(client.isKeyPressed(net.runelite.api.KeyCode.KC_ALT)).thenReturn(true);
+		frames();
+		Overlay eye = managed.stream().filter(com.superorbs.overlay.MinimapEyeOverlay.class::isInstance).findFirst().get();
+		Rectangle expected = new Rectangle(eye.getBounds());
+		assertEquals(new Dimension(24, 24), expected.getSize());
+		Point at = new Point(expected.x + 12, expected.y + 12);
+		Point home = minimapAt();
+		Overlay snap = new Overlay()
+		{
+			@Override public String getName() { return "CornerOverlay_TOP_LEFT"; }
+			@Override public Dimension render(Graphics2D g) { return new Dimension(90, 90); }
+		};
+		snap.setLayer(OverlayLayer.UNDER_WIDGETS);
+		snap.getBounds().setBounds(at.x - 45, at.y - 20, 90, 90);
+		managed.add(snap);
+		altPress(at, MouseEvent.BUTTON1);
+		assertTrue(snap.getBounds().contains(at));
+		at.translate(dx / 2, 0);
+		dragTo(at);
+		at.translate(dx / 2, 0);
+		expected.translate(dx, 0);
+		dragTo(at);
+		for (Overlay o : managed)
+		{
+			if (o == eye) assertEquals(expected, o.getBounds());
+			else assertTrue(o.getName() + o.getBounds(), o.getBounds().isEmpty());
+		}
+		assertTrue(dragging == null);
+		release(at);
+		assertEquals(home, minimapAt());
+		assertTrue(snap.getBounds().contains(at));
+		assertEquals(expected, eye.getBounds());
+		assertEquals(eye.getPreferredLocation(), parsePoint(get("runelite", eye.getName() + "_preferredLocation")));
+		if (dx > 0) assertEquals(new Point(193 - W, 36), eye.getPreferredLocation());
+		p.shutDown();
+	}
+
+	@Test public void hiddenMapHasNoCanvasOutline() throws Exception
+	{
+		start(true);
+		frames();
+		when(cfg.hideMinimap()).thenReturn(true);
+		when(client.isKeyPressed(net.runelite.api.KeyCode.KC_ALT)).thenReturn(true);
+		when(map.w.getWidth()).thenReturn(W + 128);
+		when(map.w.getHeight()).thenReturn(H + 128);
+		frame();
+		assertTrue(core.getBounds().isEmpty());
+		when(client.isKeyPressed(net.runelite.api.KeyCode.KC_ALT)).thenReturn(false);
+		frame();
+		assertTrue(core.getBounds().isEmpty());
+		when(cfg.hideMinimap()).thenReturn(false);
+		frame();
+		assertEquals(new Dimension(W + 128, H + 128), core.getBounds().getSize());
 	}
 }

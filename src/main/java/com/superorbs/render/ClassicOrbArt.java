@@ -39,7 +39,18 @@ public final class ClassicOrbArt {
 		if(filled > 0) {
 			var clip=g.getClip();
 			g.clipRect(cx-gauge,cy+gauge-filled,size,filled);
-			g.drawImage(state.customDisc ? tintedFill : fill,cx-gauge,y,size,size,null);
+			var image=state.customDisc ? tintedFill : fill;
+			if(state.pulse>0) {
+				var lit=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);
+				var brush=lit.createGraphics();
+				brush.drawImage(image,0,0,size,size,null);
+				brush.setComposite(AlphaComposite.SrcAtop.derive((float) state.pulse));
+				brush.setColor(Color.WHITE);
+				brush.fillRect(0,0,size,size);
+				brush.dispose();
+				image=lit;
+			}
+			g.drawImage(image,cx-gauge,y,size,size,null);
 			g.setClip(clip);
 		}
 	}

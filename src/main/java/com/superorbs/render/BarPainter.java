@@ -135,6 +135,14 @@ public final class BarPainter {
 		g.fillRect(rail.x,rail.y,rail.width,rail.height);
 		int edge=OrbPainter.outline(scale);
 		rail.grow(-edge,-edge);
+		if(s.railGap==0) {
+			switch(BarGeometry.side(s)) {
+				case RIGHT: rail.x-=edge; rail.width+=edge; break;
+				case LEFT: rail.width+=edge; break;
+				case BOTTOM: rail.y-=edge; rail.height+=edge; break;
+				case TOP: rail.height+=edge; break;
+			}
+		}
 		var track=s.customRing ? OrbPainter.mix(s.ringColour,Color.BLACK,0.70) : Palette.TRACK;
 		g.setColor(track);
 		g.fillRect(rail.x,rail.y,rail.width,rail.height);

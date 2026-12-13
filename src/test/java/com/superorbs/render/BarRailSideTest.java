@@ -174,7 +174,7 @@ public class BarRailSideTest
 				if (i >= 0 && i < length && d >= 0 && d < width)
 				{
 					expected = Color.BLACK.getRGB();
-					if (i >= edge && i < length - edge && d >= edge && d < width - edge)
+					if (i >= edge && i < length - edge && d >= edge && d < width - (gap == 0 ? 0 : edge)) // gap 0: no seam (owner: flush)
 					{
 						boolean filled = upright ? i >= length / 2 : i < length / 2;
 						expected = (filled ? Color.MAGENTA : Palette.TRACK).getRGB();
@@ -186,6 +186,27 @@ public class BarRailSideTest
 						? OrbPainter.discColour(s) : OrbPainter.OUTLINE).getRGB();
 				}
 				assertEquals(at, expected, img.getRGB(f.x + x, f.y + y));
+			}
+		}
+	}
+
+	@Test public void flushTrackTouchesFill()
+	{
+		for (int scale : new int[]{1, 2})
+		for (RailSide side : RailSide.values())
+		{
+			var face = new Rectangle(0, 0, 80, 80);
+			var s = OrbState.builder().orb(Orb.PRAYER).look(OrbLook.BARS).railSide(side).railGap(0)
+				.text("").level(1).fraction(0).discColour(Color.GREEN).build();
+			var img = new BufferedImage(80, 80, BufferedImage.TYPE_INT_ARGB);
+			var g = img.createGraphics();
+			try { BarPainter.paint(g, s, face, scale, 0, true, false); }
+			finally { g.dispose(); }
+			for (int i = scale; i <= 4 * scale; i++)
+			{
+				int x = side == RailSide.LEFT ? i : side == RailSide.RIGHT ? 79 - i : 40;
+				int y = side == RailSide.TOP ? i : side == RailSide.BOTTOM ? 79 - i : 40;
+				assertEquals(side.toString(), (i < 4 * scale ? Palette.TRACK : OrbPainter.discColour(s)).getRGB(), img.getRGB(x,y));
 			}
 		}
 	}

@@ -17,7 +17,7 @@ public final class OrbState {
 	public final Orb orb;
 	public final double fraction;
 	/** How full the disc is, 0..1 (the value: hitpoints, points, energy, stacks); drawn flat from the bottom up. */
-	public final double level;
+	public final double level,pulse;
 	public final Color ringColour;
 	/** The orb colour the disc is drawn from (darkened by the painter); a condition colour while poisoned etc. */
 	public final Color discColour;
@@ -77,6 +77,7 @@ public final class OrbState {
 		orb=b.orb;
 		fraction=b.fraction;
 		level=b.level;
+		pulse=b.pulse;
 		ringColour=b.ringColour;
 		discColour=b.discColour;
 		customRing=b.customRing;
@@ -124,7 +125,7 @@ public final class OrbState {
 	/** Compares freshly read values for raster reuse. The painter's breathing phase is checked by the caller. */
 	public boolean sameVisuals(OrbState other) {
 		return this==other || other!=null && orb==other.orb
-			&& same(fraction,other.fraction) && same(level,other.level)
+			&& same(fraction,other.fraction) && same(level,other.level) && pulse==other.pulse
 			&& Objects.equals(ringColour,other.ringColour) && Objects.equals(discColour,other.discColour)
 			&& customRing==other.customRing && customDisc==other.customDisc
 			&& dimmed==other.dimmed && flashBright==other.flashBright
@@ -158,6 +159,7 @@ public final class OrbState {
 		b.orb=orb;
 		b.fraction=fraction;
 		b.level=level;
+		b.pulse=pulse;
 		b.ringColour=ringColour;
 		b.discColour=discColour;
 		b.customRing=customRing;
@@ -208,7 +210,7 @@ public final class OrbState {
 	public static final class Builder {
 		private Orb orb=Orb.HP;
 		private double fraction;
-		private double level=1.0;
+		private double level=1.0,pulse;
 		private Color ringColour=Palette.HP_HIGH;
 		private Color discColour=Palette.HP_HIGH;
 		private boolean customRing,customDisc;
@@ -250,77 +252,22 @@ public final class OrbState {
 		private boolean lit,prayerGlow;
 		private boolean iconTop;
 		public Builder prayerGlow(boolean v) { prayerGlow=v; return this; }
-		public Builder lit(boolean v) {
-			lit=v;
-			return this;
-		}
-
-		public Builder iconTop(boolean v) {
-			iconTop=v;
-			return this;
-		}
-
-		public Builder look(OrbLook value) {
-			shape=OrbShape.forLook(value);
-			return this;
-		}
-
-		public Builder rim(RimStyle value) {
-			rim=value==null ? RimStyle.DARK : value;
-			return this;
-		}
-
-		public Builder ringThickness(RingThickness value) {
-			ringThickness=value==null ? RingThickness.NORMAL : value;
-			return this;
-		}
-
-		public Builder classicArt(ClassicOrbArt art) {
-			classicArt=art;
-			return this;
-		}
-
+		public Builder lit(boolean v) { lit=v; return this; }
+		public Builder iconTop(boolean v) { iconTop=v; return this; }
+		public Builder look(OrbLook value) { shape=OrbShape.forLook(value); return this; }
+		public Builder rim(RimStyle value) { rim=value==null ? RimStyle.DARK : value; return this; }
+		public Builder ringThickness(RingThickness value) { ringThickness=value==null ? RingThickness.NORMAL : value; return this; }
+		public Builder classicArt(ClassicOrbArt art) { classicArt=art; return this; }
 		/** The game's icon for this orb at the ring's size, or null for none. */
-		public Builder icon(BufferedImage v) {
-			icon=v;
-			return this;
-		}
-
-		public Builder iconRotation(double radians) {
-			iconRotation=radians;
-			return this;
-		}
-
-		public Builder compassDiameter(int diameter) {
-			compassDiameter=diameter;
-			return this;
-		}
-
-		public Builder mapBackground(BufferedImage art) {
-			mapBackground=art;
-			return this;
-		}
-
-		public Builder orb(Orb v) {
-			orb=v;
-			return this;
-		}
-
-		public Builder fraction(double v) {
-			fraction=v;
-			return this;
-		}
-
-		public Builder level(double v) {
-			level=v;
-			return this;
-		}
-
-		public Builder ringColour(Color v) {
-			ringColour=v;
-			return this;
-		}
-
+		public Builder icon(BufferedImage v) { icon=v; return this; }
+		public Builder iconRotation(double radians) { iconRotation=radians; return this; }
+		public Builder compassDiameter(int diameter) { compassDiameter=diameter; return this; }
+		public Builder mapBackground(BufferedImage art) { mapBackground=art; return this; }
+		public Builder orb(Orb v) { orb=v; return this; }
+		public Builder fraction(double v) { fraction=v; return this; }
+		public Builder pulse(double v) { pulse=v; return this; }
+		public Builder level(double v) { level=v; return this; }
+		public Builder ringColour(Color v) { ringColour=v; return this; }
 		public Builder customRingColour(Color colour) {
 			customRing=true;
 			return ringColour(colour);
@@ -331,129 +278,33 @@ public final class OrbState {
 			return discColour(colour);
 		}
 
-		public Builder discColour(Color v) {
-			discColour=v;
-			return this;
-		}
-
-		public Builder flashBright(boolean v) {
-			flashBright=v;
-			return this;
-		}
-
-		public Builder dimmed(boolean v) {
-			dimmed=v;
-			return this;
-		}
-
-		public Builder text(String v) {
-			text=v==null ? "" : v;
-			return this;
-		}
-
+		public Builder discColour(Color v) { discColour=v; return this; }
+		public Builder flashBright(boolean v) { flashBright=v; return this; }
+		public Builder dimmed(boolean v) { dimmed=v; return this; }
+		public Builder text(String v) { text=v==null ? "" : v; return this; }
 		/** Colour of the first text line (second line stays white). */
-		public Builder textColour(Color v) {
-			textColour=v==null ? Color.WHITE : v;
-			return this;
-		}
-
+		public Builder textColour(Color v) { textColour=v==null ? Color.WHITE : v; return this; }
 		/** Draw a black outline on all four sides instead of the single shadow. */
-		public Builder textOutline(boolean v) {
-			textOutline=v;
-			return this;
-		}
-
-		public Builder secondLine(String v) {
-			secondLine=v==null ? "" : v;
-			return this;
-		}
-
-		public Builder lane(Lane v) {
-			lane=v;
-			return this;
-		}
-
-		public Builder laneProgress(double v) {
-			laneProgress=v;
-			return this;
-		}
-
-		public Builder classicRing(boolean show) {
-			classicRing=show;
-			return this;
-		}
-
-		public Builder compassWedges(CompassWedges wedges) {
-			compassWedges=wedges;
-			return this;
-		}
-
-		public Builder compassGameImage(boolean game) {
-			compassGameImage=game;
-			return this;
-		}
-
-		public Builder compassLetters(boolean letters) {
-			compassLetters=letters;
-			return this;
-		}
-
-		public Builder solidBorder(boolean show) {
-			solidBorder=show;
-			return this;
-		}
-
-		public Builder railSide(RailSide side) {
-			railSide=side;
-			return this;
-		}
-
-		public Builder railGap(int pixels) {
-			railGap=pixels;
-			return this;
-		}
-
-		public Builder breathing(Breathing v) {
-			breathing=v;
-			return this;
-		}
-
-		public Builder flickLit(boolean v) {
-			flickLit=v;
-			return this;
-		}
-
-		public Builder costMark(OptionalDouble v) {
-			costMark=v;
-			return this;
-		}
-
-		public Builder costNotch(OptionalDouble v) {
-			costNotch=v;
-			return this;
-		}
-
-		public Builder armedHalo(boolean v) {
-			armedHalo=v;
-			return this;
-		}
-
-		public Builder ghostLevel(OptionalDouble v) {
-			ghostLevel=v;
-			return this;
-		}
-
+		public Builder textOutline(boolean v) { textOutline=v; return this; }
+		public Builder secondLine(String v) { secondLine=v==null ? "" : v; return this; }
+		public Builder lane(Lane v) { lane=v; return this; }
+		public Builder laneProgress(double v) { laneProgress=v; return this; }
+		public Builder classicRing(boolean show) { classicRing=show; return this; }
+		public Builder compassWedges(CompassWedges wedges) { compassWedges=wedges; return this; }
+		public Builder compassGameImage(boolean game) { compassGameImage=game; return this; }
+		public Builder compassLetters(boolean letters) { compassLetters=letters; return this; }
+		public Builder solidBorder(boolean show) { solidBorder=show; return this; }
+		public Builder railSide(RailSide side) { railSide=side; return this; }
+		public Builder railGap(int pixels) { railGap=pixels; return this; }
+		public Builder breathing(Breathing v) { breathing=v; return this; }
+		public Builder flickLit(boolean v) { flickLit=v; return this; }
+		public Builder costMark(OptionalDouble v) { costMark=v; return this; }
+		public Builder costNotch(OptionalDouble v) { costNotch=v; return this; }
+		public Builder armedHalo(boolean v) { armedHalo=v; return this; }
+		public Builder ghostLevel(OptionalDouble v) { ghostLevel=v; return this; }
 		/** Tick progress t in [0,1) for the flick line; NaN or negative draws no line. */
-		public Builder flickLineProgress(double v) {
-			flickLineProgress=v;
-			return this;
-		}
-
-		public Builder flickLineColour(Color v) {
-			flickLineColour=v==null ? Color.WHITE : v;
-			return this;
-		}
-
+		public Builder flickLineProgress(double v) { flickLineProgress=v; return this; }
+		public Builder flickLineColour(Color v) { flickLineColour=v==null ? Color.WHITE : v; return this; }
 		/** Task 10: the flick trainer on the prayer ring (hand 0..1, zone fractions or NaN, click fractions). */
 		public Builder trainer(double hand,double zoneStart,double zoneEnd,double[] clicks) {
 			trainerHand=hand;

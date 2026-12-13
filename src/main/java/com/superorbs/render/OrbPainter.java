@@ -834,6 +834,7 @@ public final class OrbPainter {
 		} catch(RuntimeException | LinkageError e) { report(LOG,"paint.ghost",e); }
 		try {
 			force("paint.ring");
+			if(s.pulse>0) ring=mix(ring,WHITE,s.pulse);
 			double progress=s.solidBorder ? 1 : f;
 			if((s.classicArt==null || s.classicRing || s.customRing) && progress > 0) {
 				int bandInner=s.classicArt==null || s.customRing ? inner : max(inner,trackOuter-o);
@@ -911,7 +912,7 @@ public final class OrbPainter {
 			// the low-value flash: the fill 60 % toward white; the run orb flashes red instead
 			return s.orb==Orb.RUN && !s.customDisc ? FLASH_RED : mix(c,WHITE,0.60);
 		}
-		return c;
+		return s.pulse>0 ? mix(c,WHITE,s.pulse) : c;
 	}
 
 	static Color shadeDisc(Color colour) { return mix(colour,BLACK,0.42); }
@@ -945,6 +946,7 @@ public final class OrbPainter {
 		double level=s.orb.isMapControl() && s.customDisc ? 1
 			: s.solidBorder ? 0 : s.flashBright || s.armedHalo ? 1 : s.level;
 		int steps=levelSteps(level,inner);
+		if(s.pulse>0) return drawDisc(s,base,rad,col,steps);
 		long colours=col.getRGB() & 0xFFFFFFFFL;
 		if(s.customDisc) {
 			int effects=(s.dimmed ? 1 : 0) | (s.flashBright ? 2 : 0) | (s.armedHalo ? 4 : 0);
@@ -957,44 +959,46 @@ public final class OrbPainter {
 			FLAT.clear();
 		}
 		var cached=FLAT.get(key);
-		return cached!=null ? cached : FLAT.computeIfAbsent(key,k -> {
-			REBUILDS.incrementAndGet();
-			int size=2*rad;
-			var img=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);
-			var px=((DataBufferInt) img.getRaster().getDataBuffer()).getData();
-			int n=FLAT_SUB;
-			var empty=emptyColour(s);
-			// y (in sprite pixels from the top) where the fill starts
-			double top=2*inner-steps/(double) FLAT_SUB;
-			double ea=empty.getAlpha()/255.0;
-			double fa=col.getAlpha()/255.0;
-			var cover=coverage(s.shape,base,rad);
-			for(int y=0; y < size; y++) {
-				for(int x=0; x < size; x++) {
-					double sumA=0,sumR=0,sumG=0,sumB=0;
-					int sample=(y*size+x)*n;
-					for(int sy=0; sy < n; sy++) {
-						int cnt=cover[sample+sy];
-						if(cnt==0) continue;
-						boolean filled=y+(sy+0.5)/n>=top;
-						var c=filled ? col : empty;
-						double a=(filled ? fa : ea)*cnt;
-						sumA += a;
-						sumR += a*c.getRed();
-						sumG += a*c.getGreen();
-						sumB += a*c.getBlue();
-					}
-					if(sumA > 0) {
-						int a=(int) round(255.0*sumA/(n*n));
-						int r=(int) round(sumR/sumA);
-						int g=(int) round(sumG/sumA);
-						int bl=(int) round(sumB/sumA);
-						px[y*size+x]=(a << 24) | (r << 16) | (g << 8) | bl;
-					}
+		return cached!=null ? cached : FLAT.computeIfAbsent(key,k -> drawDisc(s,base,rad,col,steps));
+	}
+
+	private static BufferedImage drawDisc(OrbState s,int base,int rad,Color col,int steps) {
+		REBUILDS.incrementAndGet();
+		int size=2*rad;
+		var img=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);
+		var px=((DataBufferInt) img.getRaster().getDataBuffer()).getData();
+		int n=FLAT_SUB;
+		var empty=emptyColour(s);
+		// y (in sprite pixels from the top) where the fill starts
+		double top=2*rad-steps/(double) FLAT_SUB;
+		double ea=empty.getAlpha()/255.0;
+		double fa=col.getAlpha()/255.0;
+		var cover=coverage(s.shape,base,rad);
+		for(int y=0; y < size; y++) {
+			for(int x=0; x < size; x++) {
+				double sumA=0,sumR=0,sumG=0,sumB=0;
+				int sample=(y*size+x)*n;
+				for(int sy=0; sy < n; sy++) {
+					int cnt=cover[sample+sy];
+					if(cnt==0) continue;
+					boolean filled=y+(sy+0.5)/n>=top;
+					var c=filled ? col : empty;
+					double a=(filled ? fa : ea)*cnt;
+					sumA += a;
+					sumR += a*c.getRed();
+					sumG += a*c.getGreen();
+					sumB += a*c.getBlue();
+				}
+				if(sumA > 0) {
+					int a=(int) round(255.0*sumA/(n*n));
+					int r=(int) round(sumR/sumA);
+					int g=(int) round(sumG/sumA);
+					int bl=(int) round(sumB/sumA);
+					px[y*size+x]=(a << 24) | (r << 16) | (g << 8) | bl;
 				}
 			}
-			return img;
-		});
+		}
+		return img;
 	}
 
 	private static final Map<Integer,byte[]> COVER=new ConcurrentHashMap<>();

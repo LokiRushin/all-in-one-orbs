@@ -138,6 +138,7 @@ final class OrbsTab {
 		p.add(PanelStyle.subheading("Warnings"));
 		p.add(b.number("lowPrayerAt","Low prayer at",SuperOrbsConfig::lowPrayerAt,1,99," pts",null));
 		p.add(b.check("lowPrayerFlash","Flash the orb",SuperOrbsConfig::lowPrayerFlash,null));
+		p.add(b.check("lowPrayerPulse","Soft low-prayer pulse",SuperOrbsConfig::lowPrayerPulse,null));
 		p.add(b.check("lowPrayerRim","Pulse the rim",SuperOrbsConfig::lowPrayerRim,null));
 		p.add(b.check("lowPrayerNotify","Notification",SuperOrbsConfig::lowPrayerNotify,null));
 		p.add(b.check("quickPrayerReminder","Quick-prayers-off reminder",SuperOrbsConfig::quickPrayerReminder,null));
@@ -366,6 +367,8 @@ final class OrbsTab {
 			bars.add(b.number("barLength_"+orb,"Length",length,30,400,null,c -> c.look()==OrbLook.BARS));
 			bars.add(b.number("barWidth_"+orb,"Width",width,6,80,null,c -> c.look()==OrbLook.BARS));
 			p.add(bars);
+			p.add(b.number("railGap_"+orb,"Rail gap (0 = flush)",c -> BarSizes.railGap(c,Orb.valueOf(orb)),
+				0,BarSizes.MAX_RAIL_GAP,null,c -> c.look()==OrbLook.BARS));
 			p.add(b.hintWhen("Bar sizes need the Bars look",c -> c.look()!=OrbLook.BARS));
 		}
 	}

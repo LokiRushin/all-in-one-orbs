@@ -41,6 +41,7 @@ public enum Feature {
 	FLICK_DOT("flickDot","prayer","-xx"),
 	DOSE_GHOST("doseGhost","prayer","-xx"),
 	LOW_PRAYER_FLASH("lowPrayerFlash","prayer","xxx"),
+	LOW_PRAYER_PULSE("lowPrayerPulse","prayer","---"),
 	LOW_PRAYER_RIM("lowPrayerRim","prayer","---"),
 	LOW_PRAYER_NOTIFY("lowPrayerNotify","alerts","--x"),
 	QUICK_PRAYER_REMINDER("quickPrayerReminder","alerts","--x"),

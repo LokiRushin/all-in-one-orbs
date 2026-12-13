@@ -18,6 +18,7 @@ public final class Vitals {
 	/** Boosted and real prayer. */
 	public final int prayer;
 	public final int prayerMax;
+	public final boolean warming;
 	/** Run energy 0..100 (the game's 0..10000 divided by 100, as the game's own orb shows it). */
 	public final int runEnergy;
 	/** Run energy as the client reports it, 0..10000 (the run ring shows the hundredths). */
@@ -85,6 +86,7 @@ public final class Vitals {
 		hpMax=b.hpMax;
 		prayer=b.prayer;
 		prayerMax=b.prayerMax;
+		warming=b.warming;
 		runEnergy=b.runEnergy;
 		runEnergyRaw=b.runEnergyRaw>=0 ? b.runEnergyRaw : b.runEnergy*100;
 		running=b.running;
@@ -139,6 +141,7 @@ public final class Vitals {
 		private int hp=99;
 		private int hpMax=99;
 		private int prayer=99;
+		boolean warming;
 		private int prayerMax=99;
 		private int runEnergy=100;
 		private int runEnergyRaw=-1;

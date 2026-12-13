@@ -362,3 +362,7 @@ of the file named. This list gathers those notices in one place.
   Puzzle-Drops (BSD 2-Clause, copyright (c) 2026 Puzzle-Drops, commit 3e27471). The erasing of the game's N
   (`CompassWedges.eraseNorthLetter`) is adapted from its code, here on our copy of the art rather than the game's
   sprite; the wedge maths follows its `quadrantAt`. The rest is ideas only. The licence text is in the file header.
+
+## Support
+
+This plugin is free and always will be. If you enjoy it and want to support my work, you can [buy me a coffee on Ko-fi](https://ko-fi.com/lokirushin) or [sponsor me on GitHub](https://github.com/sponsors/LokiRushin). Thank you!

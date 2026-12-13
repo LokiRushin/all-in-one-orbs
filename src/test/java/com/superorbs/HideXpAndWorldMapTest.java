@@ -82,7 +82,7 @@ public class HideXpAndWorldMapTest
 				&& !detached);
 			game.written.put(key, true);
 			game.configChanged(key, "true");
-			f = ready(game);
+			f = afterToggle(game, what);
 			assertFalse(what + ": our face hidden " + f.canvas, f.drawn(part));
 			assertTrue(what + ": the game's button hidden", button.w.isHidden());
 			// the game shows its button again by itself (a layout script, an interface reload): hidden again
@@ -95,7 +95,7 @@ public class HideXpAndWorldMapTest
 				|| hidden.drawn(part));
 			game.written.put(key, false);
 			game.configChanged(key, "false");
-			f = ready(game);
+			f = afterToggle(game, what);
 			if (ours)
 			{
 				assertTrue(what + ": our face back " + f.canvas, f.drawn(part));
@@ -109,6 +109,18 @@ public class HideXpAndWorldMapTest
 		{
 			game.shutDown();
 		}
+	}
+
+	private static GameToScreen.Frame afterToggle(GameToScreen game, String what)
+	{
+		GameToScreen.Frame frame = null;
+		for (int i = 0; i < 5; i++)
+		{
+			frame = game.frame();
+			assertTrue(what + " frame " + i + ": RUN lost its click target",
+				frame.drawn(Orb.RUN) && frame.canvas.get(Orb.RUN).contains(game.buttonCentre(Orb.RUN)));
+		}
+		return frame;
 	}
 
 	/**
@@ -182,6 +194,92 @@ public class HideXpAndWorldMapTest
 					game.shutDown();
 				}
 			}
+		}
+	}
+
+	private static GameToScreen owner() throws Exception
+	{
+		var keys = OwnerMainGoldenTest.keys("owner-main-live.properties");
+		var game = OwnerMainGoldenTest.game(keys, 1280, 679);
+		new MapControlsGameToScreenTest.Controls(game, false);
+		game.plugin.onProfileChanged(new net.runelite.client.events.ProfileChanged());
+		OwnerMainGoldenTest.runeLiteLoads(game, keys);
+		game.gameState(net.runelite.api.GameState.LOGGED_IN);
+		ready(game);
+		return game;
+	}
+
+	private static void redraw(GameToScreen game)
+	{
+		int id = net.runelite.api.ScriptID.TOPLEVEL_REDRAW;
+		game.plugin.onScriptPreFired(new net.runelite.api.events.ScriptPreFired(id));
+		// The layout script owns the native box until the redraw finishes.
+		game.gameOrb(Orb.RUN)[0].stuck = true;
+		game.plugin.onScriptPostFired(new net.runelite.api.events.ScriptPostFired(id));
+		game.gameOrb(Orb.RUN)[0].stuck = false;
+	}
+
+	private static void globe(GameToScreen game, boolean hide)
+	{
+		game.written.put("hideWorldMap", hide);
+		game.configChanged("hideWorldMap", String.valueOf(hide));
+	}
+
+	@Test
+	public void rapidGlobeChangesKeepRunClickable() throws Exception
+	{
+		for (int delay : new int[]{3, 0})
+		{
+			var game = owner();
+			try
+			{
+				globe(game, false);
+				if (delay > 0)
+				{
+					redraw(game);
+				}
+				ticks(game, delay);
+				globe(game, true);
+				redraw(game);
+				ticks(game, 3);
+				assertTrue(Failsafe.recentWarnings().toString(), Failsafe.recentWarnings().isEmpty());
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	private static void ticks(GameToScreen game, int count)
+	{
+		for (int i = 0; i < count; i++)
+		{
+			var f = game.clientTick().frame();
+			assertTrue("tick " + i + " " + f.canvas, f.drawn(Orb.RUN)
+				&& f.canvas.get(Orb.RUN).contains(game.buttonCentre(Orb.RUN)));
+		}
+	}
+
+	@Test
+	public void runRecoversAfterItsButtonIsReleased() throws Exception
+	{
+		var game = owner();
+		try
+		{
+			redraw(game);
+			assertFalse(game.frame().drawn(Orb.RUN));
+			assertTrue(Failsafe.recentWarnings().stream().anyMatch(w -> w.startsWith("RUN: click box")));
+			game.frameImageWidth = game.frameImageHeight = 32;
+			for (int i = 0; i < SuperOrbsPlugin.QUIET_RETRY_FRAMES + 2 * SuperOrbsPlugin.RETRY_AFTER_FRAMES; i++)
+			{
+				game.frame();
+			}
+			ticks(game, 3);
+		}
+		finally
+		{
+			game.shutDown();
 		}
 	}
 }

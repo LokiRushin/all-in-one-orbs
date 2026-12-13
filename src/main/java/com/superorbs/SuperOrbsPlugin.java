@@ -853,6 +853,7 @@ public class SuperOrbsPlugin extends Plugin {
 		warnedConflicts.clear();
 		canvasPositions.clear();
 		frameNo=0;
+		settingChangeThrough=Long.MIN_VALUE;
 		holdOffUntil=0;
 		resetLog();
 		watchdog.reset();
@@ -2382,7 +2383,7 @@ public class SuperOrbsPlugin extends Plugin {
 			// switched off) is not a placement failure of its own: the default spots make room for that orb's box, and
 			// RuneLite draws them there the next frame. Until then the ring is only skipped, not held back for seconds.
 			if(frame && !faulted.containsAll(faultedNow)) noHoldThrough=frameNo+1;
-			boolean makingRoom=frameNo<=noHoldThrough;
+			boolean makingRoom=frameNo<=noHoldThrough || frameNo<=settingChangeThrough;
 			for(Orb o : n.unreachable()) {
 				if(o==release || o.isMapControl() || n.collidedWithCompass(o) || makingRoom) continue;
 				failedSig.put(o,layoutSignature(n,planned,shape));
@@ -2585,6 +2586,8 @@ public class SuperOrbsPlugin extends Plugin {
 	private final Map<Orb,Long> leftFaultsAt=new EnumMap<>(Orb.class);
 	/** Fable review N1: up to this frame a ring the check after placing refuses is skipped, not held back. */
 	private long noHoldThrough=Long.MIN_VALUE;
+	/** Up to this frame after any of our settings changed, a refused ring is tried again each frame, not held back. */
+	private volatile long settingChangeThrough=Long.MIN_VALUE;
 	/** Fable review N1: no fault, room or skip window outlives a restart, logout or world hop. */
 	private void forgetFaults() {
 		if(!lastKeepClear.isEmpty()) {
@@ -2825,7 +2828,11 @@ public class SuperOrbsPlugin extends Plugin {
 		var shape=OrbShape.forLook(frameLook);
 		double gap=max(0,min(config.gap(),100))*scale;
 		java.util.function.ToIntFunction<Orb> percent=this::sizePercent;
-		List<Rectangle> controls=new ArrayList<>(n.mapObstacles(GameParts.Part.WORLD_MAP,shown));
+		// Until RuneLite supplies the globe's first canvas position its native button is still at home.
+		// Reserve that space without stalling the placement of every other single for a frame.
+		boolean waiting=singles.removeIf(s -> s.anchorOrb()==WORLD_MAP && s.rendered()==null
+			&& s.savedLocation(width,height)==null);
+		List<Rectangle> controls=new ArrayList<>(n.mapObstacles(GameParts.Part.WORLD_MAP,waiting ? emptySet() : shown));
 		controls.addAll(n.mapObstacles(GameParts.Part.XP_ORB,shown));
 		controls.addAll(n.mapObstacles(GameParts.Part.LOGOUT_X,shown));
 		// Fable review N1: the game's orb of a switched-off or faulted orb, shown at home. A faulted ring that sits on its
@@ -3445,6 +3452,11 @@ public class SuperOrbsPlugin extends Plugin {
 		if(!GROUP.equals(e.getGroup())) return;
 		invalidateLayout();
 		var key=e.getKey();
+		// A redraw after a change of any setting can still own the native boxes at script post. Retry each frame for a
+		// while (one frame is under a client tick, the game's script step, at high frame rates: live 2026-12-13, 237 fps),
+		// even if two changes cancel out before hiddenParts is sampled. Not for the spots the plugin stores itself
+		// (SuperOrbs...Anchor): a write of ours must never keep the retry going.
+		if(!key.startsWith("SuperOrbs")) settingChangeThrough=frameNo+RETRY_AFTER_FRAMES;
 		if("resetColours".equals(key) && Boolean.parseBoolean(e.getNewValue())) {
 			resetColours();
 			return;

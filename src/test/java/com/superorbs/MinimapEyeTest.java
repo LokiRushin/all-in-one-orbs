@@ -85,6 +85,33 @@ public class MinimapEyeTest
 		}
 	}
 
+	@Test
+	public void hiddenMinimapKeepsEyeStableAcrossEmptyWidgetFrames()
+	{
+		GameToScreen game = new GameToScreen(Cfg.with("minimapToggleButton", true, "hideMinimap", true));
+		when(game.client.getRealDimensions()).thenReturn(new java.awt.Dimension(480, 160));
+		var map = game.addWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP, 300, 20, 100, 100);
+		when(map.w.getBounds()).thenReturn(new Rectangle(300, 20, 100, 100), new Rectangle(),
+			new Rectangle(301, 20, 100, 100));
+		var eye = game.overlays().stream().filter(MinimapEyeOverlay.class::isInstance)
+			.map(MinimapEyeOverlay.class::cast).findFirst().get();
+		var g = new BufferedImage(480, 160, BufferedImage.TYPE_INT_ARGB).createGraphics();
+		try
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				eye.render(g);
+				assertEquals(new Rectangle(274, 42, 24, 24), eye.getBounds());
+			}
+			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
+		}
+		finally
+		{
+			g.dispose();
+			game.shutDown();
+		}
+	}
+
 	/** Fable review m5: with the minimap hidden, a wider window moves the eye with the top-right corner. */
 	@Test
 	public void theEyeFollowsTheCornerWhenTheWindowWidensWhileTheMinimapIsHidden()

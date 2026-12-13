@@ -49,6 +49,7 @@ public final class MinimapEyeOverlay extends Overlay {
 	private volatile long hitGeneration;
 	/** Where the minimap sat the last time it was shown: the eye keeps that place while the map is hidden, so it never jumps. */
 	private Rectangle shownAnchor;
+	private int anchorId;
 	/** The canvas size when {@link #shownAnchor} was taken. */
 	private Dimension shownCanvas;
 	public java.util.function.Consumer<Overlay> save;
@@ -175,19 +176,22 @@ public final class MinimapEyeOverlay extends Overlay {
 				? ToplevelOsrsStretch.MINIMAP : ToplevelPreEoc.MINIMAP;
 		var map=client.getWidget(id);
 		var canvas=client.getRealDimensions();
-		if(map==null || canvas==null) return null;
-		var anchor=map.getBounds();
-		if(anchor==null || anchor.isEmpty()) return null;
-		if(config.hideMinimap()) {
-			if(shownAnchor!=null && shownCanvas!=null && canvas.width!=shownCanvas.width) {
+		if(canvas==null) return null;
+		var anchor=map==null ? null : map.getBounds();
+		// A hidden widget can briefly lose its bounds. Keep the first usable anchor even on a hidden login.
+		if(config.hideMinimap() && anchorId==id && shownAnchor!=null) {
+			if(canvas.width!=shownCanvas.width) {
 				// Fable review m5: the window changed while the minimap was hidden: the minimap sits in the top-right
 				// corner, so its remembered spot moves with the right edge
 				shownAnchor.translate(canvas.width-shownCanvas.width,0);
 				shownCanvas=new Dimension(canvas);
 			}
-			if(shownAnchor!=null && shownAnchor.x>=0 && canvas.width>=shownAnchor.x+shownAnchor.width
+			if(shownAnchor.x>=0 && canvas.width>=shownAnchor.x+shownAnchor.width
 				&& canvas.height>=shownAnchor.y+shownAnchor.height) { anchor=shownAnchor; }
-		} else {
+		}
+		if(anchor==null || anchor.isEmpty()) return null;
+		if(anchor!=shownAnchor) {
+			anchorId=id;
 			shownAnchor=new Rectangle(anchor);
 			shownCanvas=new Dimension(canvas);
 		}

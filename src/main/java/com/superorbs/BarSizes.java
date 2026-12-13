@@ -64,6 +64,52 @@ public final class BarSizes
 		return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, raw));
 	}
 
+	/** The side of the bar its timer rail sits on (owner 2026-12-12); a missing value is the bar's own side. */
+	public static com.superorbs.model.RailSide railSide(SuperOrbsConfig config, Orb orb)
+	{
+		com.superorbs.model.RailSide side;
+		switch (orb)
+		{
+			case HP:
+				side = config.railSide_HP();
+				break;
+			case PRAYER:
+				side = config.railSide_PRAYER();
+				break;
+			case RUN:
+				side = config.railSide_RUN();
+				break;
+			default:
+				side = config.railSide_SPEC();
+				break;
+		}
+		return side == null ? BarGeometry.defaultSide(orb) : side;
+	}
+
+	public static final int MAX_RAIL_GAP = 10;
+
+	/** Pixels at normal scale between the rail and the bar, kept in range (0: touching). */
+	public static int railGap(SuperOrbsConfig config, Orb orb)
+	{
+		int raw;
+		switch (orb)
+		{
+			case HP:
+				raw = config.railGap_HP();
+				break;
+			case PRAYER:
+				raw = config.railGap_PRAYER();
+				break;
+			case RUN:
+				raw = config.railGap_RUN();
+				break;
+			default:
+				raw = config.railGap_SPEC();
+				break;
+		}
+		return Math.max(0, Math.min(MAX_RAIL_GAP, raw));
+	}
+
 	/** The scale the bars are drawn at: "UI scale" (each bar's own size is its length and width). */
 	public static double scale(SuperOrbsConfig config)
 	{

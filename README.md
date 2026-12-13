@@ -8,7 +8,7 @@ bars, with the same fill, colours and timers.
 | Orb | What the ring shows |
 | --- | --- |
 | Hitpoints | Time to the next hitpoint change. The clock also runs at full health and counts down while a boost wears off. |
-| Prayer | Progress toward losing your next prayer point while a prayer is on. Full and dim with prayers off at the default settings. |
+| Prayer | The ring or bar rail shows estimated progress toward the next prayer point lost. Each game tick counts all prayers active at that tick. Flicks entirely between ticks leave progress unchanged. |
 | Run | Choose the next percent timer, run energy level, or a solid border with an empty centre. Stamina can override either active gauge. |
 | Special attack | Progress to the next 10% of special attack energy. Soulreaper stacks or Rondache charges take precedence when enabled. |
 
@@ -20,14 +20,19 @@ special attack as usual. The game’s buttons and right-click options still work
 
 ## Getting started
 
+Open the quartered ring in the sidebar for Setup, Orbs and Layout. To remove the button, turn off **Show sidebar button** in Layout in the settings list.
+
 Nothing needs setting up. The top of the settings panel holds the four everyday choices:
 
-- **Preset** applies the **Minimal** (default), **PvM** or **Everything** settings. Editing a preset setting in
-  this panel switches to **Custom**. The minimap shortcuts leave the preset label alone.
-- **UI scale** runs from 60 to 200%. Hover a larger status orb to see its marked click area.
+- **Preset** applies the **Minimal** (default), **PvM** or **Everything** feature settings: the hitpoints, prayer,
+  run, special attack and alert helpers. Editing a preset setting in this panel switches to **Custom**. A preset
+  leaves your layout alone: grouping, which orbs show, the hide boxes, the minimap toggles, how the numbers look and
+  **Reduced motion** stay as you set them.
+- **UI scale** runs from 60 to 200%. The whole face of a status orb clicks, at every size.
 - With **Move orbs as a group** off, each orb can have its own size as a share of UI scale: **Hitpoints orb size**,
-  **Prayer orb size**, **Run orb size**, **Special attack orb size**, **Compass orb size** and **World map orb size**
-  (50 to 200%, default 100%; the result stays within 60 to 200%).
+  **Prayer orb size**, **Run orb size**, **Special attack orb size** and **Compass orb size**
+  (50 to 200%, default 100%; the result stays within 60 to 200%). **World map layout size** and **XP layout size**
+  set the space those two game buttons take in the layout; the buttons keep the game's own size.
 - **Arrangement** offers a row, column, 2×2 grid or arc when you group the orbs in resizable mode.
 - **Number colours by level** changes the numbers from green through yellow to red as the orbs empty.
 
@@ -45,17 +50,33 @@ Every setting has a tooltip that says what it does and its default. The sections
 
 | Section | What is in it |
 | --- | --- |
-| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**, **Show world map orb** and **Show XP orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel** and **Detached minimap**. |
-| Look | Choose Rings, Classic, Square, Rounded Square or Bars. Each bar has a length and width setting (**Hitpoints bar length**, **Hitpoints bar width** and the same for prayer, run and special attack). Rings and both square looks support **Ring thickness** and **Rim** (Dark, Silver or None). The square looks draw their own compass, chosen with **Compass face** (Needle, Letters ring, or Game image: the game's or your resource pack's compass art). **Full colour**, **Low colour** and **Smooth fade** for the numbers. **Show percent instead of number**, **Dim when switched off**, **Show orb icons** (Off, Inside or Inside at the top; for orbs and bars) and **Reduced motion**. |
+| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel** and **Detached minimap**. |
+| Look | Choose Rings, Classic, Square, Rounded Square or Bars. Each bar has a length, width, rail side and rail gap setting (**Hitpoints bar length**, **Hitpoints bar width**, **Hitpoints bar rail side**, **Hitpoints bar rail gap** and the same for prayer, run and special attack). Rings and both square looks support **Ring thickness** and **Rim** (Dark, Silver or None). The square looks draw their own compass, chosen with **Compass face** (Needle, Letters ring, or Game image: the game's or your resource pack's compass art). **Full colour**, **Low colour** and **Smooth fade** for the numbers. **Show percent instead of number**, **Dim when switched off**, **Show orb icons** (Off, Inside or Inside at the top; for orbs and bars), **Hover glow** (status orbs and bars only) and **Reduced motion**. |
 | Compass | **Click a wedge to face it** (left-click a quarter of the compass ring), **Wedges follow the compass** (off: north stays at the top, a rim mark shows true north), **Wedge lines** (Always, On hover, Never), **Shade the hovered wedge**, their colours, **All four letters** and the letter colours. |
 | Hitpoints | **Hitpoint regen ring**, **Low hitpoints flash** with **Low hitpoints at**, an optional pulse, the **Next poison/venom hit line**, poison, venom and disease colours, **Colour by health** and the **Hitpoints hover tooltip**. |
 | Prayer | **Drain progress ring**, **Steady highlight while flicking**, **Flick line** (colour, always on), **Flick dot**, **Dose ghost line**, **Regen-potion interval line**, **Prayer time line**, **Low prayer flash** with **Low prayer at**, an optional pulse, the **Prayer hover tooltip**, the **Quick prayer preview** with **Quick prayer preview position**, the **Flick trainer** and the **Prayer bar above player**. |
 | Run | **Run ring**, **Stamina time ring**, **Low run flash** with **Low run at**, an optional pulse and the **Run hover tooltip**. |
 | Special attack | **Spec cost mark**, **Dim below cost**, **Highlight when spec is on**, **Spec regen ring**, **Soulreaper axe soul stacks**, **Rondache charges**, **Hide when no special** and the **Special hover tooltip**. |
-| Colours | Choose separate ring and inner colours for each orb and enable either one. **Always use my colours** gives enabled choices priority over status colours. **Reset colours** switches every custom colour off and keeps the saved picks. |
+| Colours | Choose separate ring and inner colours for each orb and the compass and enable either one (the world map and XP buttons keep the game's colours). **Always use my colours** gives enabled choices priority over status colours. **Reset colours** switches every custom colour off and keeps the saved picks. |
 | Alerts & sounds | **Low prayer notification**, **Quick-prayers-off reminder** with its **Quick-prayers-off screen tint**, the **Regen-potion reminder rim** and **Regen-potion reminder text**, and the **Metronome tick** and **Metronome tock**. |
 | Hide game parts | Hide the minimap, the XP, world map, store and activity adviser orbs, the wiki button, the compass or the logout X (resizable modern). |
 | Fine tuning | Numbers few people change: the reminder delay, the flick trainer's zone and click latency, and the metronome volumes. |
+
+### Overhead prayer icons
+
+In Look, set **Overhead prayer icons** to Clean to remove the round badge and add a one-pixel dark edge
+to the game's prayer symbols. The panel has the same choice under Orbs → All → Overheads. Game is the default.
+Clean affects only your screen, including your character and up to 63 other players with icons in a busy scene.
+Choose Game or disable the plugin to restore the badges on the next frame.
+
+Clean checks the 15 known player icons in standard RuneLite. NPCs, unknown icons and changed sprite art keep
+their game appearance. Resource Packs currently cannot replace these sprites. Clean leaves pixels changed by
+other plugins alone. For see-through icons, use Prayer Transparency's own Clean setting. RuneMod may draw
+overheads separately.
+
+An icon more than about 40% covered may keep its badge. Overlapping icons can leave a round cutout in the
+one behind. Where a badge covered a health bar, hitsplat or a later scene overlay, the scene can show through
+instead. The two narrow arrows can be hard to see against dark ground.
 
 ### Prayer helpers
 
@@ -85,9 +106,12 @@ Every setting has a tooltip that says what it does and its default. The sections
 
 **Look** set to *Bars* turns the status orbs into bars: hitpoints and prayer stand upright, run and special attack
 lie flat. The fill moves continuously, the number sits in the middle, and a slim rail (left of the upright bars, under the flat ones) carries the
-ring's timer (hitpoint regen, prayer drain, the run and spec timers). Poison, venom, disease and low warnings colour
+ring's timer (hitpoint regen, prayer drain, the run and spec timers). Each bar's rail can go on any side with its
+rail side setting, such as **Hitpoints bar rail side** (on the bar's long sides it runs along the bar, on its ends
+across it), and **Hitpoints bar rail gap** sets the space between rail and bar (0 to 10 pixels, 0 makes them touch).
+Each rail has a thin black outline. The rail stays inside the bar's face, so moving it never moves or resizes the bar. Poison, venom, disease and low warnings colour
 the bar as they colour the rings. The prayer bar is dim with no prayer on and lights up, with a thin edge glow,
-while one is on. The compass and world map keep the Square look.
+while one is on. The compass keeps the Square look; the world map and XP buttons are the game's own.
 
 Each bar's size comes from its length and width settings, such as **Prayer bar length** and **Prayer bar width**
 (times **UI scale**). With **Move orbs as a group** off, each bar is its own overlay: hold Alt and drag a bar's edge to resize it, and the new size is saved
@@ -95,11 +119,12 @@ to those settings. In the group, the upright bars stand side by side with the co
 bars are stacked below; **Order** applies within each part. Fixed mode with **Move orbs as a group** on draws the
 Square look instead, because bars on the game's orb spots would overlap the minimap.
 
-Clicks work as on the orbs, on the whole bar: the game's own orb button sits in the middle of the bar and follows
-the mouse while it is on the bar (kept inside it), so a click anywhere on a bar toggles quick prayers, run or the
-special attack, or offers Cure for hitpoints. The button keeps the game's own size and actions: nothing new is added
-to any menu, and every click is the game's own button. A click in the same instant the mouse arrives, before the
-button has followed, does nothing, so it never walks you somewhere. The ring-only
+Clicks work as on the orbs, on the whole bar: the game's own orb button is sized to the bar, so a click anywhere on
+a bar toggles quick prayers, run or the special attack, or offers Cure for hitpoints, from the first click. The
+button keeps the game's own actions: nothing new is added to any menu, and every click is the game's own button. If
+a bar cannot take the game's button at its size (it would cover another orb or a map control), the button sits in
+the middle and follows the mouse instead, and a click in the same instant the mouse arrives does nothing, so it never
+walks you somewhere. The ring-only
 extras (flick line and dot, flick trainer, dose ghost, the poison-hit and regen-potion lines) are not drawn on bars.
 
 ![The bars beside the minimap, the prayer bar lit while a prayer is on](docs/bars.png)
@@ -133,28 +158,39 @@ icons show once, never twice. Nothing shows on the Ruinous Powers book.
 ### Minimap
 
 Set **Minimap toggle key**, use **Hide minimap** or **Show minimap** in a ring's or control's right-click menu, or
-enable the **Minimap eye button** to hide or show the map. In resizable mode, **Detached minimap** lets you Alt-drag the visible map and its buttons as
-one block. Dragged orbs, groups and the detached minimap follow the nearest canvas edge or centre on each axis.
+enable the **Minimap eye button** to hide or show the map. Hiding or showing the map never moves the orbs.
+
+In resizable mode, hold Alt and drag the minimap (or any of its buttons) to put it anywhere; it moves as one block
+with its compass, world map globe and buttons. A drop within a few pixels of a window edge goes flush with that edge,
+and next to one of the orbs or bars it goes flush beside what is painted. An Alt-click without moving changes nothing.
+Alt + right-click the minimap puts it back in the game's place. **Detached minimap** (on by default) switches this
+off; with it off the map stays in the game's place (Alt on the map says so once). A minimap you never moved is left
+completely alone. Rings and bars you have not dragged stay where they are when the minimap moves.
+Dragged orbs, groups and the minimap follow the nearest canvas edge or centre on each axis.
 When the canvas shrinks, they move into view and return to their saved spots when there is room again.
 
-**Show compass orb**, **Show world map orb** and **Show XP orb** are on by default. All three use the current Look,
-Rim and UI scale. They stay available with **Hide minimap** on. In a resizable group, use `COMPASS`, `WORLD_MAP` and
+**Show compass orb** is on by default; the compass uses the current Look, Rim and UI scale. The world map globe and
+the XP drops button always show the game's own art (and your resource pack's), in every look, and move with the orbs
+like the compass. All three stay available with **Hide minimap** on. In a resizable group, use `COMPASS`, `WORLD_MAP` and
 `XP_ORB` in **Order**.
 In single mode each control has its own saved position for the current profile and window mode. Alt-right-click
 returns it to its place by the minimap. **Hide compass**, **Hide world map orb** and **Hide XP orb** hide the corresponding control.
 
 #### Getting the minimap or map orb back
 
-- Right-click the compass, an orb or a bar and pick **Show minimap** or **Show world map orb** (the second appears
-  only while the world map orb is hidden). These entries are on by default (**Right-click Show/Hide minimap**).
-- Or turn off **Hide minimap** or **Hide world map orb** in the plugin settings.
+- Right-click the compass, an orb or a bar and pick **Show minimap**, **Show world map orb** or **Show XP orb** (the
+  last two appear only while that orb is hidden). The XP and world map orb entries are always there; the minimap
+  one can be switched off with **Right-click Show/Hide minimap**.
+- To hide the XP orb or the world map orb, right-click it and pick **Hide XP orb** or **Hide world map orb**. The
+  game's own "Hide" on the XP orb hides the XP drops, not the orb.
+- Or turn off **Hide minimap**, **Hide XP orb** or **Hide world map orb** in the plugin settings.
 - While either is hidden, one chat line per session says this too.
 - Alt-right-click a moved minimap block or control to put it back in its place by the minimap.
 - Turning the plugin off gives the game's own minimap and orbs back.
 
 Left-click the compass to face north (or, with **Click a wedge to face it** on, the way of the wedge you click). Its needle and letters follow the camera, and the game supplies the right-click
 directions. The globe opens the world map. Its menu keeps the floating and fullscreen options the game offers.
-The XP orb shows the game's XP drops art, lit while XP drops are on. A click toggles them and its menu keeps the
+The XP orb is the game's own XP drops button, lit while XP drops are on. A click toggles them and its menu keeps the
 game's options.
 When an orb cannot be placed or drawn, the original game control takes over.
 
@@ -175,8 +211,8 @@ low or you were hit in the last 10 ticks. Do not rely on it in dangerous content
 
 <!-- Screenshot: detached minimap with the rings arranged in an arc. -->
 
-Custom ring colours shade the unfilled ring. The hover glow uses the custom ring colour, or the custom inner colour
-when that is the only one enabled. Custom inner colours shade the disc and tint the Classic fill sprites. For the compass, world map and XP orb, the choices colour the frame and the background
+Custom ring colours shade the unfilled ring. On status orbs and bars, the hover glow uses the custom ring colour, or the custom inner colour
+when that is the only one enabled. Custom inner colours shade the disc and tint the Classic fill sprites. For the compass, the choices colour the frame and the background
 behind the game art. Number colours by level still work, with a contrasting outline on custom inner colours.
 
 Game status colours normally take priority for poison, venom, disease, low-level warnings, stamina, quick prayers
@@ -190,7 +226,8 @@ and the spec-on highlight. With **Always use my colours** enabled, rely on the n
 - The game's own orbs are only hidden while the rings drew correctly and their click areas check out. If drawing or
   placement fails, or the plugin is turned off, the game's own orbs come back. During a drawing failure, a native status
   orb takes the last usable dragged position when its click target fits.
-- A left click inside an orb either reaches the game's button or is blocked, so it never walks you somewhere.
+- The game's own button is sized to the orb's face, so every pixel of the face is the game's click. A left click
+  inside an orb either reaches the game's button or is blocked, so it never walks you somewhere.
   For the square looks, this protection follows the visible base shape. For Rings and Classic, **Stop clicks passing through**
   (on by default) also blocks the empty corners. Our right-click entries are only
   added; the game's own options stay as they are.
@@ -214,6 +251,12 @@ location" when it is set to the prayer orb. This plugin never changes RuneLite's
 plugin's flick marker is set to the prayer orb (it would follow the moved game orb, not the ring), a chat note asks to
 set its "Pray flick location" to Prayer bar or None.
 
+## Changes
+
+- Presets only change feature settings. Picking **Minimal**, **PvM** or **Everything** no longer puts the orbs
+  back together, shows hidden orbs again, resets the hide boxes or the number look, or switches **Reduced motion**
+  off; changing one of those no longer switches the preset to **Custom**.
+
 ## Third-party notices
 
 All adapted code is under the BSD 2-Clause licence; the full licence text with each copyright notice is in the header
@@ -234,6 +277,9 @@ of the file named. This list gathers those notices in one place.
 
 ## Credits
 
+- Clean overhead icons use the capture-before / change-after frame buffer approach from Prayer Transparency
+  by P2GR, BSD 2-Clause, copyright (c) 2026 P2GR. No code was copied.
+
 - `WidgetBoundsExpander` (keeps the game's own orbs clickable under the rings) is adapted from the Interface Layout
   plugin (by wukuna), using its WidgetBoundsExpander, WidgetStateStore and WidgetGeometry, BSD 2-Clause, copyright (c)
   2018 Tomas Slusny, 2025 its-cue, 2025 Richardant, 2016-2017 Adam, 2026 Frederick Campbell, 2026 wukuna. The licence
@@ -253,8 +299,10 @@ of the file named. This list gathers those notices in one place.
   `FreePositionController.moveWidget` and `MinimapClickProtection` do (BSD 2-Clause, copyright (c) 2018 Tomas Slusny,
   2025 its-cue, 2025 Richardant, 2016-2017 Adam, 2026 Frederick Campbell, 2026 wukuna); and skips the minimised
   minimap, as Compact Orbs' `DetachedHandler` does (BSD 2-Clause, copyright (c) 2025 cue). The licence text is in the
-  file header. RuneLite's own movable-minimap overlays are left alone: while you have given RuneLite's minimap a spot
-  of its own (Alt-drag), "Detached minimap" waits and a chat note says to reset that spot (Alt + right-click).
+  file header. RuneLite's own movable-minimap overlays are never removed or rewritten: an Alt-press on the minimap is
+  this plugin's own drag (it comes before RuneLite's overlay handling), so RuneLite never drags its minimap overlay
+  while the orbs have grown it to the whole window. A spot you gave RuneLite's minimap before stays until you Alt-drag
+  the minimap (that spot is then reset, as RuneLite's own Alt + right-click does) or Alt + right-click it.
 - Special attack costs (`SpecCosts`, for the cost mark) come from the game's own spec item data, enum 906, read as
   Compact Orbs' spec tracker does (`getIntValue(id)`; BSD 2-Clause, copyright (c) 2025 cue); Click Minimap Orbs uses
   the same enum (BSD 2-Clause, copyright (c) 2023 Macweese). No code is copied.
@@ -263,8 +311,7 @@ of the file named. This list gathers those notices in one place.
   `TimersAndBuffsPlugin` for the stamina duration (both BSD 2-Clause; copyright (c) Sean Dewar, Abex, Zimaya and Adam
   for `RegenMeterPlugin`, and Seth, Jordan Atwood and winterdaze for `TimersAndBuffsPlugin`, with RuneLite
   contributors), Prayer Regeneration Helper for the 12-tick potion interval (BSD 2-Clause, copyright (c) 2021
-  Supalosa) and Prayer Drain Timer for the drain flick rule (here at tick level: a prayer on for one tick only drains
-  nothing; a flick inside one tick is not seen) and the death restore (BSD 2-Clause, copyright (c) 2018 Raqes, 2026
+  Supalosa) and Prayer Drain Timer for the death restore (BSD 2-Clause, copyright (c) 2018 Raqes, 2026
   JarateKing). No code is copied; the drain effect table (`PrayerDrainTable`) is adapted from Prayer Drain Timer and
   credited in its file header.
 - The spec orb's Soulreaper axe soul stacks and Rondache charges follow the idea and item ids of Soulreaper Axe QoL

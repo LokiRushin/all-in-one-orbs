@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -58,7 +59,12 @@ public class PresetTest
 	{
 		for (Preset p : new Preset[]{Preset.MINIMAL, Preset.PVM, Preset.EVERYTHING})
 		{
-			assertEquals(Feature.values().length + 1, Preset.values(p).size());
+			int owned = 0;
+			for (Feature f : Feature.values())
+			{
+				owned += f.presetOwned() ? 1 : 0;
+			}
+			assertEquals(owned + 1, Preset.values(p).size());
 		}
 	}
 
@@ -73,8 +79,8 @@ public class PresetTest
 		assertEquals("TIME_LEFT", e.get("prayerTextMode"));
 		assertEquals("false", e.get("lowRunRim"));
 		assertEquals("false", p.get("lowRunRim"));
-		assertEquals("false", e.get("hideMinimap"));
-		assertEquals("false", e.get("showPercent"));
+		assertFalse("hide boxes are the player's own", e.containsKey("hideMinimap"));
+		assertFalse("the number look is the player's own", e.containsKey("showPercent"));
 	}
 
 	@Test
@@ -169,10 +175,10 @@ public class PresetTest
 		for (Preset p : new Preset[]{Preset.MINIMAL, Preset.PVM, Preset.EVERYTHING})
 		{
 			Map<String, String> v = Preset.values(p);
-			assertEquals(p.name(), "true", v.get("minimapToggleMenu"));
-			for (String k : new String[]{"hideWithSidePanel", "hideCompass", "hideLogoutX"})
+			// since the side panel a preset leaves layout and hide boxes alone (owner 2026-12-12)
+			for (String k : new String[]{"minimapToggleMenu", "hideWithSidePanel", "hideCompass", "hideLogoutX"})
 			{
-				assertEquals(p.name() + " " + k, "false", v.get(k));
+				assertFalse(p.name() + " " + k, v.containsKey(k));
 			}
 			// the hotkey itself is a value, never owned by a preset
 			assertFalse(v.containsKey("minimapToggleKey"));
@@ -184,15 +190,17 @@ public class PresetTest
 	}
 
 	@Test
-	public void detachedMinimapIsALayoutToggleOffInEveryPreset()
+	public void detachedMinimapIsALayoutToggleNoPresetOwns()
 	{
 		assertEquals("detachedMinimap", Feature.DETACHED_MINIMAP.key());
 		assertEquals("layout", Feature.DETACHED_MINIMAP.section());
 		for (Preset p : new Preset[]{Preset.MINIMAL, Preset.PVM, Preset.EVERYTHING})
 		{
-			assertEquals(p.name(), "false", Preset.values(p).get("detachedMinimap"));
+			assertFalse(p.name(), Preset.values(p).containsKey("detachedMinimap"));
 		}
-		assertFalse("off by default", new SuperOrbsConfig()
+		// owner 2026-12-13 (players could not move the minimap with the default settings): on by default; a minimap
+		// never moved stays the game's own, untouched (DetachedMinimapTest.firstFrameKeepsTheBlockInTheGamesOwnPlace)
+		assertTrue("on by default", new SuperOrbsConfig()
 		{
 		}.detachedMinimap());
 	}
@@ -235,8 +243,50 @@ public class PresetTest
 		assertEquals(keys, Preset.values(Preset.EVERYTHING).keySet());
 		for (Feature f : Feature.values())
 		{
-			assertTrue(f.key(), keys.contains(f.key()));
+			assertEquals(f.key(), f.presetOwned(), keys.contains(f.key()));
 		}
+	}
+
+	/**
+	 * Owner 2026-12-12 (side panel step 1): Minimal, PvM and Everything only change feature settings. Together or
+	 * Separate, which orbs show, the hide boxes, the minimap toggles, the number look and Reduced motion stay as the
+	 * player set them, so a Features click can never undo a layout.
+	 */
+	@Test
+	public void presetsLeaveLayoutShowHideAndMotionAlone()
+	{
+		String[] mine = {"groupOrbs", "orbEnabled_HP", "orbEnabled_PRAYER", "orbEnabled_RUN", "orbEnabled_SPEC",
+			"orbEnabled_COMPASS", "orbEnabled_WORLD_MAP", "orbEnabled_XP_ORB", "noClickThrough", "minimapToggleMenu",
+			"minimapToggleButton", "hideWithSidePanel", "detachedMinimap", "hideMinimap", "hideXpOrb", "hideWorldMap",
+			"hideStore", "hideActivityAdviser", "hideWiki", "hideCompass", "hideLogoutX", "reducedMotion",
+			"dimWhenOff", "showNumber_HP", "showNumber_PRAYER", "showNumber_RUN", "showNumber_SPEC", "showPercent",
+			"numberLevelColours", "arrangement", "order", "gap", "scalePercent", "look"};
+		for (Preset p : new Preset[]{Preset.MINIMAL, Preset.PVM, Preset.EVERYTHING})
+		{
+			Map<String, String> v = Preset.values(p);
+			for (String k : mine)
+			{
+				assertFalse(p + " " + k, v.containsKey(k));
+			}
+			for (String k : v.keySet())
+			{
+				String section = "prayerTextMode".equals(k) ? "prayer" : Feature.valueOf(featureName(k)).section();
+				assertTrue(p + " " + k + " in " + section, Arrays.asList("hitpoints", "prayer", "run", "special", "alerts")
+					.contains(section));
+			}
+		}
+	}
+
+	private static String featureName(String key)
+	{
+		for (Feature f : Feature.values())
+		{
+			if (f.key().equals(key))
+			{
+				return f.name();
+			}
+		}
+		throw new AssertionError(key);
 	}
 
 	/**

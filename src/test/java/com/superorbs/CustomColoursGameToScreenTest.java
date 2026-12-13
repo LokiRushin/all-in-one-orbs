@@ -54,6 +54,10 @@ public class CustomColoursGameToScreenTest
 				GameToScreen.Frame normal = settled(game);
 				for (Orb orb : Orb.values())
 				{
+					if (orb == Orb.WORLD_MAP || orb == Orb.XP_ORB)
+					{
+						continue; // the game's own art: no colour choices (their keys are retired, see WiringMatrixTest)
+					}
 					OrbColours colours = OrbColours.valueOf(orb.name());
 					game.written.put(colours.ringColourKey, RING);
 					game.written.put(colours.innerColourKey, INNER);

@@ -416,7 +416,8 @@ v1 = in the first release; later = after v1; out = not carried, with the reason.
     native orb widgets" rule does not apply (lead ruling, Fable 7b review I1 option B). Ignored during cutscenes;
     a short closed-flag on world hop must not drop the rings (Compact Orbs notes it).
   - **Detached minimap (owner, 2026-12-05: "add detached mini map cause this will hopefully be an approved plugin so its
-    for EVERYONE")**: option `detachedMinimap` (default off, resizable layouts). When on, the game minimap and its
+    for EVERYONE")**: option `detachedMinimap` (default off, resizable layouts; default ON since 2026-12-13, Lubyx's report: with default
+    settings the minimap must Alt-drag like every face, and a never-moved minimap is left completely untouched). When on, the game minimap and its
     cluster (compass, world map orb, XP orb, store, activity adviser, wiki banner, Logout-X; our orbs keep their own
     placement) become one movable block: Alt-drag it anywhere like the orbs; it stays fully clickable (walk-here
     clicks, compass click, the cluster's buttons, right-click menus), never clicks through to the world, and goes
@@ -526,7 +527,7 @@ per-orb scale are not in this release and come back with their own plans).
 | Layout | Right-click Toggle minimap `minimapToggleMenu` (+ hotkey `minimapToggleKey`) | x | x | x |
 | Layout | Minimap eye button `minimapToggleButton` | - | - | - |
 | Layout | Hide orbs with the side panel `hideWithSidePanel` | | | |
-| Layout | Detached minimap `detachedMinimap` | | | |
+| Layout | Detached minimap `detachedMinimap` | x | x | x |
 | Look | Number in hitpoints orb `showNumber_HP` | x | x | x |
 | Look | Number in prayer orb `showNumber_PRAYER` | x | x | x |
 | Look | Number in run orb `showNumber_RUN` | x | x | x |

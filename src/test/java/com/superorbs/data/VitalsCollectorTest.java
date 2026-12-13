@@ -302,17 +302,74 @@ public class VitalsCollectorTest
 		assertTrue(tick().weaponHasSpecial);
 	}
 
-	/** Prayer Drain Timer's flick rule: prayers that only just came on do not drain this tick. */
 	@Test
-	public void drainEffectNeedsAPrayerFromLastTick()
+	public void hundredBetweenTickFlicksHoldTheRail()
 	{
-		Set<Prayer> none = EnumSet.noneOf(Prayer.class);
-		assertEquals(0, VitalsCollector.drainEffect(EnumSet.of(Prayer.PIETY), none));
-		assertEquals(24, VitalsCollector.drainEffect(EnumSet.of(Prayer.PIETY), EnumSet.of(Prayer.PIETY)));
-		// one prayer kept on: everything active drains, the new one too
-		assertEquals(36, VitalsCollector.drainEffect(EnumSet.of(Prayer.PIETY, Prayer.PROTECT_FROM_MELEE),
-			EnumSet.of(Prayer.PROTECT_FROM_MELEE)));
-		assertEquals(0, VitalsCollector.drainEffect(none, EnumSet.of(Prayer.PIETY)));
+		StateBuilder states = new StateBuilder(Cfg.with("drainLine", true), this::now);
+		active.add(Prayer.PROTECT_FROM_MELEE);
+		tick();
+		for (int i = 0; i < 100; i++)
+		{
+			active.clear();
+			tick();
+			assertEquals(0.2, states.state(Orb.PRAYER, i * 600L).get().fraction, 1e-9);
+			active.add(Prayer.PROTECT_FROM_MELEE);
+			assertEquals(0.2, states.state(Orb.PRAYER, i * 600L + 300).get().fraction, 1e-9);
+		}
+	}
+
+	@Test
+	public void oneMissedQuickFlickCountsBothPrayersOnce()
+	{
+		tick();
+		varbits.put(VarbitID.QUICKPRAYER_ACTIVE, 1);
+		active.add(Prayer.PROTECT_FROM_MELEE);
+		active.add(Prayer.PIETY);
+		assertEquals(0, now().drainProgress, 0);
+		assertEquals(36 / 60.0, tick().drainProgress, 1e-9);
+		active.clear();
+		varbits.put(VarbitID.QUICKPRAYER_ACTIVE, 0);
+		assertEquals(36 / 60.0, tick().drainProgress, 1e-9);
+		wear(ItemID.ACB, -1);
+		assertEquals(36 / 70.0, tick().drainProgress, 1e-9);
+	}
+
+	@Test
+	public void continuousPrayerFillsThenCarriesTheExcess()
+	{
+		active.add(Prayer.PROTECT_FROM_MELEE);
+		for (int i = 1; i <= 5; i++)
+		{
+			assertEquals(i / 5.0, tick().drainProgress, 1e-9);
+		}
+		boosted.put(Skill.PRAYER, 98);
+		assertEquals(0.2, tick().drainProgress, 1e-9);
+	}
+
+	@Test
+	public void unexpectedPointLossWhileOffResyncsProgress()
+	{
+		tick();
+		active.add(Prayer.PIETY);
+		tick();
+		assertEquals(0.8, tick().drainProgress, 1e-9);
+		active.clear();
+		boosted.put(Skill.PRAYER, 98);
+		assertEquals(0, tick().drainProgress, 0);
+	}
+
+	@Test
+	public void drainCountsTheCurrentTickIncludingNewPrayers()
+	{
+		tick();
+		active.add(Prayer.PIETY);
+		assertEquals(24 / 60.0, tick().drainProgress, 1e-9);
+		assertEquals(48 / 60.0, tick().drainProgress, 1e-9);
+		active.add(Prayer.PROTECT_FROM_MELEE);
+		boosted.put(Skill.PRAYER, 98);
+		assertEquals((48 + 36 - 60) / 60.0, tick().drainProgress, 1e-9);
+		active.clear();
+		assertEquals(24 / 60.0, tick().drainProgress, 1e-9);
 	}
 
 	private void calibrateDrain()
@@ -831,7 +888,7 @@ public class VitalsCollectorTest
 		double[] piety = drainWith(Prayer.PIETY);
 		assertEquals(piety[0], zeal[0], 0);
 		assertEquals(piety[1], zeal[1], 1e-9);
-		assertEquals(24, VitalsCollector.drainEffect(EnumSet.of(Prayer.ZEAL), EnumSet.of(Prayer.ZEAL)));
+		assertEquals(24, com.superorbs.timer.PrayerDrainTable.sum(EnumSet.of(Prayer.ZEAL)));
 	}
 
 	/**

@@ -56,7 +56,10 @@ public class SquareLookTest
 				assertEquals(look.name(), button, game.buttonBox(Orb.HP));
 				assertEquals("33", game.lastState(Orb.HP).text);
 				assertFalse(game.plugin.clickGuard().wouldReachTheWorld(centre));
-				assertEquals(look == OrbLook.SQUARE, game.plugin.clickGuard().wouldReachTheWorld(corner));
+				// tester 2026-12-12: the button is the face's whole box; a corner is the orb on a Square and consumed
+				// (never the orb, never a walk) where the face is round
+				assertEquals(look != OrbLook.SQUARE, game.plugin.clickGuard().wouldReachTheWorld(corner));
+				assertTrue(button.contains(corner));
 				assertEquals(look == OrbLook.RINGS || look == OrbLook.CLASSIC, game.plugin.clickGuard().wouldReachTheWorld(outside));
 
 				game.mouseAt(corner.x, corner.y, -1);

@@ -354,7 +354,7 @@ public final class OrbPainter
 
 	public static void paintHoverGlow(Graphics2D graphics, OrbState state, int cx, int cy, double scale, int level)
 	{
-		if (level <= 0)
+		if (level <= 0 || state.orb.isMapControl())
 		{
 			return;
 		}
@@ -422,14 +422,8 @@ public final class OrbPainter
 			g.translate(cx, cy);
 			g.clip(shape.outline(rad, rad));
 			g.setColor(new Color(0, 0, 0, 150));
+			// dark only: the white cross it once had read as an unknown "X icon" on the face (tester 2026-12-12)
 			g.fillRect(-rad, -rad, 2 * rad, 2 * rad);
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(new Color(255, 255, 255, 170));
-			g.setStroke(new java.awt.BasicStroke((float) Math.max(1.5, 2 * scale), java.awt.BasicStroke.CAP_ROUND,
-				java.awt.BasicStroke.JOIN_ROUND));
-			int d = (int) Math.round(rad * 0.45);
-			g.drawLine(-d, -d, d, d);
-			g.drawLine(-d, d, d, -d);
 		}
 		finally
 		{
@@ -513,7 +507,10 @@ public final class OrbPainter
 	{
 		if (s.orb.isMapControl())
 		{
-			paintMapControl(g, s, cx, cy, scale);
+			if (s.orb == Orb.COMPASS)
+			{
+				paintCompass(g, s, cx, cy, scale);
+			}
 			return;
 		}
 		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
@@ -666,7 +663,7 @@ public final class OrbPainter
 		}
 	}
 
-	private static void paintMapControl(Graphics2D g, OrbState s, int cx, int cy, double scale)
+	private static void paintCompass(Graphics2D g, OrbState s, int cx, int cy, double scale)
 	{
 		Failsafe.force("paint.fill");
 		int radius = radius(scale);
@@ -716,23 +713,6 @@ public final class OrbPainter
 				art.rotate(s.iconRotation);
 				art.scale((double) artRadius / sourceRadius, (double) artRadius / sourceRadius);
 				art.drawImage(s.icon, -s.icon.getWidth() / 2, -s.icon.getHeight() / 2, null);
-			}
-			else if (s.orb == Orb.XP_ORB && s.xpLetters != null)
-			{
-				paintXpFace(art, s, inner, scale);
-			}
-			else
-			{
-				int side = Math.max(1, (int) Math.round(inner * 1.5));
-				double factor = (double) side / Math.max(s.icon.getWidth(), s.icon.getHeight());
-				if (factor >= 1)
-				{
-					// whole pixels only (owner 2026-12-12: the art looked blurred): a pack's art stays crisp
-					factor = Math.floor(factor);
-				}
-				int width = Math.max(1, (int) Math.round(s.icon.getWidth() * factor));
-				int height = Math.max(1, (int) Math.round(s.icon.getHeight() * factor));
-				art.drawImage(s.icon, -width / 2, -height / 2, width, height, null);
 			}
 		}
 		finally
@@ -1146,34 +1126,6 @@ public final class OrbPainter
 			}
 			t.setColor(fill);
 			t.fill(letter);
-		}
-		finally
-		{
-			t.dispose();
-		}
-	}
-
-	/**
-	 * The XP control's own face (owner 2026-12-12: the game's round button scaled into the tile looked "jank"): the
-	 * compass face's fill with "XP" in the compass letters' font, dimmed while XP drops are off. Graphics are centred and
-	 * clipped to the shape.
-	 */
-	private static void paintXpFace(Graphics2D g, OrbState s, int inner, double scale)
-	{
-		if (!s.customDisc)
-		{
-			g.setColor(NEEDLE_FACE);
-			g.fillRect(-inner, -inner, 2 * inner, 2 * inner);
-		}
-		CompassKit kit = compassKit(scale, inner);
-		Graphics2D t = (Graphics2D) g.create();
-		try
-		{
-			if (s.dimmed || !s.xpOn)
-			{
-				t.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
-			}
-			paintCrisp(t, crispGlyph(t, kit.crisp, "XP", 0, 0), kit.crispEdge, s.xpLetters);
 		}
 		finally
 		{

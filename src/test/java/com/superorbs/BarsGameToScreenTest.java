@@ -192,10 +192,10 @@ public class BarsGameToScreenTest
 						g.plugin.clickGuard().wouldReachTheWorld(live));
 					g.mouseAt(live.x, live.y, buttonId(o));
 					assertEquals(o + " hover on the live spot", 2, g.plugin.hoverLevel(o));
-					// the whole bar clicks: at the bar's end the button follows the pointer by the next frame
+					// the whole bar clicks (tester 2026-12-12: the button is the bar itself, from the first frame)
 					Point end = BarGeometry.vertical(o) ? new Point((int) face.getCenterX(), face.y + 3)
 						: new Point(face.x + 3, (int) face.getCenterY());
-					assertFalse(btn.contains(end));
+					assertTrue(btn.contains(end));
 					g.mouseAt(end.x, end.y, 0);
 					assertEquals(o + " hover on the bar", 1, g.plugin.hoverLevel(o));
 					g.frame();
@@ -267,10 +267,12 @@ public class BarsGameToScreenTest
 					g.plugin.clickGuard().mouseReleased(release(p.x, p.y));
 				}
 				assertTrue("no fallback: " + Failsafe.recentWarnings(), Failsafe.recentWarnings().isEmpty());
-				// a press that comes before the button has followed (same tick) is taken, never a walk
+				// tester 2026-12-12: the button is the whole bar, so even a press in the instant the mouse arrives (no
+				// frame in between) is the game's own click
 				Point other = spots[0];
 				g.mouseAt(other.x, other.y, 0);
-				assertTrue(o + " too-early press taken", g.plugin.clickGuard().mousePressed(press(other.x, other.y)).isConsumed());
+				assertTrue(o + " the whole bar is the button", button(g, o).contains(other));
+				assertFalse(o + " first press reaches the game", g.plugin.clickGuard().mousePressed(press(other.x, other.y)).isConsumed());
 				g.plugin.clickGuard().mouseReleased(release(other.x, other.y));
 				g.mouseAt(5, 780, 0);
 				g.frame();
@@ -339,7 +341,8 @@ public class BarsGameToScreenTest
 			assertTrue("a separate bar can be resized by RuneLite", prayer.isResizable());
 			assertTrue("thin bars can be made", prayer.getMinimumSize() <= 8);
 			Dimension face = BarGeometry.face(Orb.PRAYER, 140, 26, 1.0);
-			prayer.setPreferredSize(BarGeometry.box(face, 1.0));
+			// RuneLite resizes its box, which is the face (owner live 2026-12-12)
+			prayer.setPreferredSize(face);
 			GameToScreen.Frame f = g.frame();
 			assertEquals("drawn at the new size while it is resized", face, f.canvas.get(Orb.PRAYER).getSize());
 			for (int i = 0; i < SuperOrbsPlugin.RESIZE_SETTLE_FRAMES + 2; i++)
@@ -672,6 +675,19 @@ public class BarsGameToScreenTest
 				assertNull("the edge band resizes it", g.plugin.pickSingleOrb(nearTop));
 			}
 			assertNull("beside the face: RuneLite's", g.plugin.pickSingleOrb(new Point(box.x, box.y)));
+			// RuneLite's box is the face now (owner live 2026-12-12): a press 2 px inside a long side still moves the
+			// bar (a 20 px bar keeps its whole width for moving), 2 px inside an end resizes its length
+			assertEquals("2 px inside the long side moves it", prayer, g.plugin.pickSingleOrb(
+				new Point(face.x + 2, (int) face.getCenterY())));
+			assertNull("2 px inside the end resizes it", g.plugin.pickSingleOrb(
+				new Point((int) face.getCenterX(), face.y + 2)));
+			// a thin bar: still movable from its middle, its ends still resize
+			g.written.put("barWidth_PRAYER", 6);
+			f = settle(g);
+			face = f.canvas.get(Orb.PRAYER);
+			assertEquals("a thin bar moves " + face, prayer, g.plugin.pickSingleOrb(
+				new Point((int) face.getCenterX(), (int) face.getCenterY())));
+			assertNull("a thin bar's end resizes", g.plugin.pickSingleOrb(new Point((int) face.getCenterX(), face.y + 1)));
 		}
 		finally
 		{

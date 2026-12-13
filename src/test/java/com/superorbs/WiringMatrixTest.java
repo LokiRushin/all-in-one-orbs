@@ -44,11 +44,11 @@ public class WiringMatrixTest
 		COVERED.put(Feature.MINIMAP_TOGGLE_MENU, "NativeOrbsWiringTest#menuEntryIsAbsentWithTheTickBoxOff");
 		COVERED.put(Feature.MINIMAP_TOGGLE_BUTTON, "MinimapEyeTest#optionalEyeTogglesOnlyTheMinimapAndConsumesItsOwnClick");
 		COVERED.put(Feature.HIDE_WITH_SIDE_PANEL, "NativeOrbsWiringTest#sidePanelClosedHidesTheRingsAndTheGameOrbBoxesAndOpenPlacesThemAgain");
-		COVERED.put(Feature.DETACHED_MINIMAP, "DetachedMinimapWiringTest#offByDefaultRegistersNothing");
-		String mapControls = "MapControlsGameToScreenTest#everyLookAndRimPaintsBothControlsAndKeepsTheirNativeOperationsWithMinimapHidden";
+		COVERED.put(Feature.DETACHED_MINIMAP, "DetachedMinimapWiringTest#onByDefaultTheHandleIsThereAndTheMinimapUntouched");
+		String mapControls = "MapControlsGameToScreenTest#everyLookAndRimPaintsOnlyTheCompassAndKeepsTheirNativeOperationsWithMinimapHidden";
 		COVERED.put(Feature.ORB_ENABLED_COMPASS, mapControls);
 		COVERED.put(Feature.ORB_ENABLED_WORLD_MAP, mapControls);
-		COVERED.put(Feature.ORB_ENABLED_XP_ORB, "MapControlsGameToScreenTest#xpOrbIsARingWithTheGameButtonUnderIt");
+		COVERED.put(Feature.ORB_ENABLED_XP_ORB, "MapControlsGameToScreenTest#xpUsesTheGameButtonInEveryLook");
 		for (Feature f : new Feature[] {Feature.HIDE_MINIMAP, Feature.HIDE_XP_ORB, Feature.HIDE_WORLD_MAP, Feature.HIDE_STORE,
 			Feature.HIDE_ACTIVITY_ADVISER, Feature.HIDE_WIKI, Feature.HIDE_COMPASS, Feature.HIDE_LOGOUT_X})
 		{
@@ -56,8 +56,16 @@ public class WiringMatrixTest
 		}
 	}
 
-	/** Items read only by user input (a key press), which a frame never does. */
-	private static final Set<String> READ_ON_INPUT = new HashSet<>(java.util.Arrays.asList("minimapToggleKey"));
+	/** Settings read outside the game frame. PanelTest covers sidebar registration on the EDT. */
+	private static final Set<String> READ_OUTSIDE_FRAME = new HashSet<>(java.util.Arrays.asList("minimapToggleKey", "sidebarButton"));
+
+	/**
+	 * Retired keys: the world map and XP buttons show the game's own art, so their colours mean nothing. The keys stay
+	 * (hidden) so old configs load; they must stay hidden and unread.
+	 */
+	private static final Set<String> RETIRED = new HashSet<>(java.util.Arrays.asList(
+		"customWorldMapRingColour", "ringColourWorldMap", "customWorldMapInnerColour", "innerColourWorldMap",
+		"customXpOrbRingColour", "ringColourXpOrb", "customXpOrbInnerColour", "innerColourXpOrb"));
 
 	/** OrbState fields / constants the game cannot produce yet, with their task. */
 	private static final Map<String, String> PLANNED_STATE = new LinkedHashMap<>();
@@ -315,7 +323,15 @@ public class WiringMatrixTest
 			}
 			String key = ci.keyName();
 			boolean read = m.reads.contains(me.getName());
-			if (!read && !PLANNED_IN_CODE.containsKey(key) && !READ_ON_INPUT.contains(key)
+			if (RETIRED.contains(key))
+			{
+				if (read || !ci.hidden())
+				{
+					bad.add(key + " is retired: it must be hidden and never read (read=" + read + ")");
+				}
+				continue;
+			}
+			if (!read && !PLANNED_IN_CODE.containsKey(key) && !READ_OUTSIDE_FRAME.contains(key)
 				&& !COVERED.containsKey(featureOf(key)))
 			{
 				bad.add(key + " is never read by the plugin in a start-up, tick or frame");

@@ -52,7 +52,7 @@ public final class BarPainter
 		g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
 		g.setStroke(PIXEL_STROKE);
 		g.setComposite(AlphaComposite.SrcOver);
-		Rectangle body = BarGeometry.body(s.orb, face, scale);
+		Rectangle body = BarGeometry.body(s, face, scale);
 		int o = s.rim == RimStyle.NONE ? 0 : OrbPainter.outline(scale);
 		RuntimeException essential = null;
 		try
@@ -194,19 +194,24 @@ public final class BarPainter
 	/** The timing rail: its dark track and the ring's progress along it, from the same end as the fill. */
 	private static void paintRail(Graphics2D g, OrbState s, Rectangle face, double scale)
 	{
-		Rectangle rail = BarGeometry.rail(s.orb, face, scale);
+		Rectangle rail = BarGeometry.rail(s, face, scale);
 		if (rail == null || s.solidBorder)
 		{
 			return;
 		}
+		g.setColor(Color.BLACK);
+		g.fillRect(rail.x, rail.y, rail.width, rail.height);
+		int edge = OrbPainter.outline(scale);
+		rail.grow(-edge, -edge);
 		Color track = s.customRing ? OrbPainter.mix(s.ringColour, Color.BLACK, 0.70) : Palette.TRACK;
 		g.setColor(track);
 		g.fillRect(rail.x, rail.y, rail.width, rail.height);
 		double f = Double.isNaN(s.fraction) ? 0 : Math.max(0, Math.min(1, s.fraction));
 		Color ring = s.dimmed ? OrbPainter.mix(s.ringColour, Color.BLACK, 0.45) : s.ringColour;
 		g.setColor(new Color(ring.getRGB() | 0xFF000000));
-		if (BarGeometry.vertical(s.orb))
+		if (rail.height > rail.width)
 		{
+			// an upright rail fills from the bottom, a flat one from the left (as the fills do)
 			int h = (int) Math.round(f * rail.height);
 			g.fillRect(rail.x, rail.y + rail.height - h, rail.width, h);
 		}
@@ -338,7 +343,7 @@ public final class BarPainter
 
 	/**
 	 * Settings audit 2026-12-12: the outer lane timer (poison hit, regen potion) on a bar: a thin line along the inside
-	 * of the body's edge away from the rail, growing from the end the fill starts at, in the ring's lane colour. Inside
+	 * of the body's long edge away from the rail, growing from the end the fill starts at, in the ring's lane colour. Inside
 	 * the face, so a bar touching this one is never painted on.
 	 */
 	private static void paintLane(Graphics2D g, OrbState s, Rectangle body, int o, double scale)
@@ -353,22 +358,27 @@ public final class BarPainter
 			return;
 		}
 		Color c = s.lane == com.superorbs.model.Lane.REGEN_POTION ? OrbPainter.REGEN_CUE : s.discColour;
-		int w = BarGeometry.railWidth(scale);
+		int w = BarGeometry.trackWidth(scale);
 		Rectangle in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
 		if (in.width <= w || in.height <= w)
 		{
 			return;
 		}
 		g.setColor(new Color(c.getRGB() | 0xFF000000));
+		// along the long side away from the rail (the right of an upright bar, the top of a flat one, unless the rail
+		// is there)
+		com.superorbs.model.RailSide rail = BarGeometry.side(s);
 		if (BarGeometry.vertical(s.orb))
 		{
 			int h = (int) Math.round(p * in.height);
-			g.fillRect(in.x + in.width - w, in.y + in.height - h, w, h);
+			int x = rail == com.superorbs.model.RailSide.RIGHT ? in.x : in.x + in.width - w;
+			g.fillRect(x, in.y + in.height - h, w, h);
 		}
 		else
 		{
 			int len = (int) Math.round(p * in.width);
-			g.fillRect(in.x, in.y, len, w);
+			int y = rail == com.superorbs.model.RailSide.TOP ? in.y + in.height - w : in.y;
+			g.fillRect(in.x, y, len, w);
 		}
 	}
 
@@ -468,7 +478,7 @@ public final class BarPainter
 		return new Rectangle(body.x + inset, (int) Math.round(body.getCenterY()) - h / 2, w, h);
 	}
 
-	/** Hover level 3: another interface is over the bar: veiled dark and crossed, under the number. */
+	/** Hover level 3: another interface is over the bar: veiled dark, under the number. */
 	private static void paintCoveredVeil(Graphics2D graphics, Rectangle body, double scale)
 	{
 		Graphics2D g = (Graphics2D) graphics.create();
@@ -476,15 +486,8 @@ public final class BarPainter
 		{
 			g.clip(body);
 			g.setColor(new Color(0, 0, 0, 150));
+			// dark only: no cross (it read as an unknown "X icon", tester 2026-12-12)
 			g.fillRect(body.x, body.y, body.width, body.height);
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(new Color(255, 255, 255, 170));
-			g.setStroke(new BasicStroke((float) Math.max(1.5, 2 * scale), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			int d = (int) Math.round(Math.min(body.width, body.height) * 0.4);
-			int cx = (int) Math.round(body.getCenterX());
-			int cy = (int) Math.round(body.getCenterY());
-			g.drawLine(cx - d, cy - d, cx + d, cy + d);
-			g.drawLine(cx - d, cy + d, cx + d, cy - d);
 		}
 		finally
 		{
@@ -537,7 +540,7 @@ public final class BarPainter
 	/** Where the number is drawn (its glyph box, outline excluded), in the same coordinates as the face. */
 	public static Rectangle numberBounds(OrbState s, Rectangle face, double scale)
 	{
-		Rectangle body = BarGeometry.body(s.orb, face, scale);
+		Rectangle body = BarGeometry.body(s, face, scale);
 		Rectangle b1 = OrbPainter.shapedBounds(OrbPainter.gameFont(scale), s.text);
 		int cx = (int) Math.round(body.getCenterX());
 		int cy = (int) Math.round(body.getCenterY());

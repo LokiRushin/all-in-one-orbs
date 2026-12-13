@@ -181,7 +181,7 @@ public class DetachedMinimapWiringTest
 		p.updateNativeWidgets();
 		assertEquals(new Point(789, 0), handle().getPreferredLocation());
 		assertEquals(map.homeRelX, map.relX);
-		assertTrue("nothing clicks through to the world", mask.noClickThrough);
+		assertFalse("never moved: the game's own minimap, its own click flag", mask.noClickThrough);
 		dragTo(100, 200);
 		assertDetached();
 	}
@@ -303,10 +303,10 @@ public class DetachedMinimapWiringTest
 	}
 
 	@Test
-	public void offByDefaultRegistersNothing() throws Exception
+	public void onByDefaultTheHandleIsThereAndTheMinimapUntouched() throws Exception
 	{
 		SuperOrbsConfig real = mock(SuperOrbsConfig.class, org.mockito.Mockito.CALLS_REAL_METHODS);
-		assertFalse(real.detachedMinimap());
+		assertTrue("owner 2026-12-13: players move the minimap with the default settings", real.detachedMinimap());
 		OverlayManager om2 = mock(OverlayManager.class);
 		SuperOrbsPlugin q = new SuperOrbsPlugin();
 		set(q, "config", real);
@@ -314,9 +314,15 @@ public class DetachedMinimapWiringTest
 		set(q, "configManager", cm);
 		set(q, "client", client);
 		q.startUp();
-		verify(om2, never()).add(any(MinimapBlockOverlay.class));
+		verify(om2, times(1)).add(any(MinimapBlockOverlay.class));
 		q.updateNativeWidgets();
 		assertHome();
+		int before = com.superorbs.nativeorbs.WidgetWrites.count();
+		q.updateNativeWidgets();
+		q.updateNativeWidgets();
+		assertHome();
+		assertEquals("never moved: the game's minimap gets no widget writes", before,
+			com.superorbs.nativeorbs.WidgetWrites.count());
 		verify(om2, never()).removeIf(any());
 	}
 

@@ -36,7 +36,7 @@ tasks.withType(JavaCompile).configureEach {
 test {
 	systemProperty 'java.awt.headless', 'true'
 	systemProperty 'superorbs.testHooks', 'true'
-	['soak.ticks', 'soak.from', 'soak.to', 'compass.dump'].each { name ->
+	['soak.ticks', 'soak.from', 'soak.to', 'compass.dump', 'superorbs.sprites'].each { name ->
 		def value = System.getProperty(name)
 		if (value != null)
 		{

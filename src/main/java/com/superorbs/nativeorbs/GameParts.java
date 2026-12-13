@@ -188,6 +188,12 @@ public class GameParts
 		return visibleBounds(client, Part.WORLD_MAP, Collections.emptySet());
 	}
 
+	/** This part's visible game widgets (none while hidden). */
+	public static List<Rectangle> visibleBoundsOf(Client client, Part part)
+	{
+		return visibleBounds(client, part, Collections.emptySet());
+	}
+
 	/** The compass graphic and click area can have different positions and sizes. */
 	public static List<Rectangle> compassBounds(Client client)
 	{

@@ -156,7 +156,10 @@ public class FixRound3Test
 						double nx = Math.max(b.x, Math.min(ring.getCenterX(), b.x + b.width));
 						double ny = Math.max(b.y, Math.min(ring.getCenterY(), b.y + b.height));
 						double d = Math.hypot(nx - ring.getCenterX(), ny - ring.getCenterY());
-						assertTrue(a + " scale " + scale + ": ring " + o + " lies over the button of " + p, d >= reach);
+						// tester 2026-12-12: a button that is its own face may meet another ring's painted outer
+						// bands (faces never overlap); only the other ring's face must stay off it
+						int limit = b.equals(f.canvas.get(p)) ? ring.width / 2 : reach;
+						assertTrue(a + " scale " + scale + ": ring " + o + " lies over the button of " + p, d >= limit);
 					}
 				}
 			}

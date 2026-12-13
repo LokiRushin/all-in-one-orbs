@@ -282,11 +282,12 @@ public class DetachedMinimapLiveProfileTest
 		assertEquals("the handle has the block's size (Alt shows its box)", new Dimension(211, 207), b.getSize());
 		assertEquals("starts where the player sees the minimap: no jump", new Point(789, 0), b.getLocation());
 		assertMinimapAt(new Point(789, 0));
-		assertTrue("nothing clicks through to the world", mask.noClickThrough);
+		assertFalse("never moved: the game's own click flag", mask.noClickThrough);
 		// Alt-drag from the middle of the minimap
 		handle().setPreferredLocation(new Point(100, 300));
 		frames();
 		assertMinimapAt(new Point(100, 300));
+		assertTrue("moved: nothing clicks through to the world", mask.noClickThrough);
 	}
 
 	/**

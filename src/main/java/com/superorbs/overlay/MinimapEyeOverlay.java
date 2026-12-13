@@ -63,12 +63,23 @@ public final class MinimapEyeOverlay extends Overlay
 	/** The canvas size when {@link #shownAnchor} was taken. */
 	private Dimension shownCanvas;
 	private boolean pressed;
+	private boolean rightPressed;
 	private boolean clicked;
+	/** Compact Orbs parity (tester 2026-12-12): the eye dims while the mouse is over it. */
+	static final float HOVER_ALPHA = 0.6f;
 	private final MouseListener mouse = new MouseAdapter()
 	{
 		@Override
 		public MouseEvent mousePressed(MouseEvent event)
 		{
+			if (SwingUtilities.isRightMouseButton(event) && !event.isAltDown() && !client.isMenuOpen() && inside(event))
+			{
+				// tester 2026-12-12: a right-click here opened the game's menu of the world under the eye, and the eye
+				// steps away while a menu is open, so it seemed to vanish; the eye has no menu, the press is its own
+				rightPressed = true;
+				event.consume();
+				return event;
+			}
 			if (SwingUtilities.isLeftMouseButton(event))
 			{
 				clicked = false;
@@ -84,6 +95,12 @@ public final class MinimapEyeOverlay extends Overlay
 		@Override
 		public MouseEvent mouseReleased(MouseEvent event)
 		{
+			if (rightPressed && SwingUtilities.isRightMouseButton(event))
+			{
+				rightPressed = false;
+				event.consume();
+				return event;
+			}
 			if (pressed && SwingUtilities.isLeftMouseButton(event))
 			{
 				pressed = false;
@@ -219,6 +236,11 @@ public final class MinimapEyeOverlay extends Overlay
 				Graphics2D eye = (Graphics2D) g.create(box.x, box.y, SIZE, SIZE);
 				try
 				{
+					net.runelite.api.Point mouse = client.getMouseCanvasPosition();
+					if (mouse != null && box.contains(mouse.getX(), mouse.getY()))
+					{
+						eye.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, HOVER_ALPHA));
+					}
 					java.awt.image.BufferedImage sprite = gameEye(config.hideMinimap());
 					if (sprite != null)
 					{

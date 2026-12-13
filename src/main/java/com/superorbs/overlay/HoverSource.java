@@ -7,4 +7,16 @@ import com.superorbs.model.Orb;
 public interface HoverSource
 {
 	int level(Orb o);
+
+	/** False while the orb's whole face is the game's button: no smaller live spot to mark. */
+	default boolean marksLiveSpot(Orb o)
+	{
+		return true;
+	}
+
+	/** The glow round a hovered orb (the "Hover glow" setting); the covered shade is drawn either way. */
+	default boolean glows()
+	{
+		return true;
+	}
 }

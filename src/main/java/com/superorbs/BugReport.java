@@ -84,6 +84,7 @@ final class BugReport
 		add(settings, "minimapToggleButton", config::minimapToggleButton);
 		add(settings, "hideWithSidePanel", config::hideWithSidePanel);
 		add(settings, "detachedMinimap", config::detachedMinimap);
+		add(settings, "sidebarButton", config::sidebarButton);
 		add(settings, "dimWhenOff", config::dimWhenOff);
 		add(settings, "showNumber_HP", config::showNumber_HP);
 		add(settings, "showNumber_PRAYER", config::showNumber_PRAYER);

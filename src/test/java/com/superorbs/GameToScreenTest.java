@@ -187,10 +187,13 @@ public class GameToScreenTest
 	public void prayerOnIsBrightOffIsDimWithAFullRing()
 	{
 		GameToScreen off = game();
-		Frame f = off.prayer(43, 99).frame();
+		off.prayer(43, 99).frame();
+		assertEquals(0, off.lastState(Orb.PRAYER).fraction, 0);
+		off.pray(Prayer.PROTECT_FROM_MELEE).ticks(5);
+		Frame f = off.pray().frame();
 		OrbState s = off.lastState(Orb.PRAYER);
 		assertTrue(s.dimmed);
-		assertEquals("a full ring while off", 1.0, s.fraction, 1e-9);
+		assertEquals("five active ticks stay visible while off", 1.0, s.fraction, 1e-9);
 		assertTrue("the ring is dimmed too", near(f.px(Orb.PRAYER, 0, RING_Y), (0x12 * 55 / 100 << 16) | (0xD8 * 55 / 100 << 8) | (0xFF * 55 / 100), 14));
 		GameToScreen on = game();
 		Frame g2 = on.prayer(43, 99).pray(Prayer.PIETY).frame();

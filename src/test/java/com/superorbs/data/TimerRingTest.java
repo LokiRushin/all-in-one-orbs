@@ -80,10 +80,10 @@ public class TimerRingTest
 	}
 
 	@Test
-	public void prayerOffIsAFullDimmedRing()
+	public void prayerOffHoldsProgressAndDims()
 	{
 		OrbState off = st(v().prayer(43, 99).drain(0.4, OptionalInt.empty(), OptionalInt.empty()).build(), Orb.PRAYER);
-		assertEquals(1.0, off.fraction, 1e-9);
+		assertEquals(0.4, off.fraction, 1e-9);
 		assertTrue(off.dimmed);
 	}
 

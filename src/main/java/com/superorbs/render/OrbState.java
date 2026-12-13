@@ -40,14 +40,14 @@ public final class OrbState
 	public final double laneProgress;
 	public final boolean classicRing;
 	public final boolean solidBorder;
+	/** A bar's timer rail side (null: the bar's own, {@link BarGeometry#defaultSide}). */
+	public final com.superorbs.model.RailSide railSide;
+	/** Clear pixels between a bar's rail and its body at normal scale (negative: the default, 1). */
+	public final int railGap;
 	/** The compass in the square looks: the N E S W ring face instead of the needle. */
 	public final boolean compassLetters;
 	/** The square looks show the game's (or a resource pack's) compass art instead of their own face. */
 	public final boolean compassGameImage;
-	/** The XP control's own "XP" lettering in this colour (null: the game's or a resource pack's art is drawn). */
-	public final java.awt.Color xpLetters;
-	/** XP drops are on: the lettering at full strength (dimmed while off, as the game's button darkens). */
-	public final boolean xpOn;
 	/** The compass ring's click wedges and letters (Compass Quadrants features); null = none. */
 	public final CompassWedges compassWedges;
 	public final Breathing breathing;
@@ -102,10 +102,10 @@ public final class OrbState
 		laneProgress = b.laneProgress;
 		classicRing = b.classicRing;
 		solidBorder = b.solidBorder;
+		railSide = b.railSide;
+		railGap = b.railGap;
 		compassLetters = b.compassLetters;
 		compassGameImage = b.compassGameImage;
-		xpLetters = b.xpLetters;
-		xpOn = b.xpOn;
 		compassWedges = b.compassWedges;
 		breathing = b.breathing;
 		flickLit = b.flickLit;
@@ -143,8 +143,8 @@ public final class OrbState
 			&& java.util.Objects.equals(textColour, other.textColour) && textOutline == other.textOutline
 			&& lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing
 			&& solidBorder == other.solidBorder && compassLetters == other.compassLetters
+			&& railSide == other.railSide && railGap == other.railGap
 			&& compassGameImage == other.compassGameImage
-			&& java.util.Objects.equals(xpLetters, other.xpLetters) && xpOn == other.xpOn
 			&& java.util.Objects.equals(compassWedges, other.compassWedges)
 			&& breathing == other.breathing && flickLit == other.flickLit
 			&& costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo
@@ -185,10 +185,10 @@ public final class OrbState
 		b.laneProgress = laneProgress;
 		b.classicRing = classicRing;
 		b.solidBorder = solidBorder;
+		b.railSide = railSide;
+		b.railGap = railGap;
 		b.compassLetters = compassLetters;
 		b.compassGameImage = compassGameImage;
-		b.xpLetters = xpLetters;
-		b.xpOn = xpOn;
 		b.compassWedges = compassWedges;
 		b.breathing = breathing;
 		b.flickLit = flickLit;
@@ -238,10 +238,10 @@ public final class OrbState
 		private double laneProgress;
 		private boolean classicRing;
 		private boolean solidBorder;
+		private com.superorbs.model.RailSide railSide;
+		private int railGap = -1;
 		private boolean compassLetters;
 		private boolean compassGameImage;
-		private java.awt.Color xpLetters;
-		private boolean xpOn;
 		private CompassWedges compassWedges;
 		private Breathing breathing = Breathing.NONE;
 		private boolean flickLit;
@@ -440,13 +440,6 @@ public final class OrbState
 			return this;
 		}
 
-		public Builder xpLetters(java.awt.Color colour, boolean on)
-		{
-			xpLetters = colour;
-			xpOn = on;
-			return this;
-		}
-
 		public Builder compassLetters(boolean letters)
 		{
 			compassLetters = letters;
@@ -456,6 +449,18 @@ public final class OrbState
 		public Builder solidBorder(boolean show)
 		{
 			solidBorder = show;
+			return this;
+		}
+
+		public Builder railSide(com.superorbs.model.RailSide side)
+		{
+			railSide = side;
+			return this;
+		}
+
+		public Builder railGap(int pixels)
+		{
+			railGap = pixels;
 			return this;
 		}
 

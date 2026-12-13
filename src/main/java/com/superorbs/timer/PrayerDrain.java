@@ -13,6 +13,8 @@ public final class PrayerDrain
 {
 	private static final int BASE_RESISTANCE = 60;
 
+	// Keep the displayed estimate separate from the earliest possible warning.
+	private int counted;
 	private int lo;
 	private int hi;
 	private int lastPoints = -1;
@@ -40,22 +42,30 @@ public final class PrayerDrain
 
 		if (points <= 0)
 		{
-			// nothing left to count down
-			lo = 0;
-			hi = 0;
-			calibrated = true;
-			lastPoints = points;
-			return;
-		}
-		if (lastPoints < 0)
-		{
-			// first observation: no previous value to compare with
+			deathRestored();
 			lastPoints = points;
 			return;
 		}
 
-		int drop = lastPoints - points;
+		int drop = lastPoints < 0 ? 0 : lastPoints - points;
 		lastPoints = points;
+		int total = counted + drainEffect;
+		if (drop > 0)
+		{
+			// Carry a plausible remainder. An unexpected loss invalidates the estimate.
+			int remainder = total - drop * r;
+			counted = remainder > 0 && remainder <= r ? remainder : 0;
+			if (drainEffect == 0 || drop > 1)
+			{
+				lo = hi = counted;
+				calibrated = true;
+				return;
+			}
+		}
+		else if (drainEffect > 0)
+		{
+			counted = Math.min(total, r);
+		}
 		if (drainEffect <= 0)
 		{
 			return;
@@ -78,7 +88,7 @@ public final class PrayerDrain
 			hi = newHi - r;
 			calibrated = true;
 		}
-		else if (drop <= 0)
+		else
 		{
 			// no drain: the counter is still at most r
 			hi = Math.min(hi, r);
@@ -87,12 +97,12 @@ public final class PrayerDrain
 				lo = 0;
 			}
 		}
-		// a bigger drop is an external drain (Fight Caves bats and the like): leave the counter alone
 	}
 
 	/** Prayer was restored after death: the counter is exactly 0. */
 	public void deathRestored()
 	{
+		counted = 0;
 		lo = 0;
 		hi = 0;
 		calibrated = true;
@@ -100,6 +110,7 @@ public final class PrayerDrain
 
 	public void reset()
 	{
+		counted = 0;
 		lo = 0;
 		hi = BASE_RESISTANCE;
 		lastPoints = -1;
@@ -121,8 +132,7 @@ public final class PrayerDrain
 
 	/**
 	 * Ticks until the next point is lost if the prayers on now (drain effect {@code effectNow}) stay on; empty until
-	 * calibrated or when nothing is on. The counter is the one counted with the flick rule; only the rate shown is
-	 * today's, so a prayer switched on or an overhead swapped shows a time on the same tick, never "?" again.
+	 * calibrated or when nothing is on. Only the rate uses live switches, so a prayer switched on or an overhead swapped shows a time on the same tick, never "?" again.
 	 */
 	public OptionalInt ticksToNextPoint(int effectNow)
 	{
@@ -151,10 +161,9 @@ public final class PrayerDrain
 		return OptionalInt.of((int) Math.round(0.6 * ticks));
 	}
 
-	/** Fraction toward the next point. Before calibration, use only the drain counted so far. */
+	/** Fraction toward the next point. Use observed ticks even before countdown calibration. */
 	public double progress()
 	{
-		int counted = calibrated ? hi : lo;
 		return Math.max(0.0, Math.min(1.0, (double) counted / lastResistance));
 	}
 }

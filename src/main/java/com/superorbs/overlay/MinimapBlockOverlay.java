@@ -85,6 +85,9 @@ public class MinimapBlockOverlay extends Overlay implements DetachedMinimap.Hand
 		// drawn after RuneLite's own minimap overlay (under the widgets): on equal size the later one is picked to drag
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
 		setMovable(true);
+		// owner 2026-12-13: this plugin's own Alt-drag moves the block. RuneLite's snap corners would drop the handle's
+		// spot on a release in a corner (preferred position instead of location) and the block jumped back home.
+		setSnappable(false);
 	}
 
 	@Override

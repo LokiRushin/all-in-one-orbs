@@ -13,7 +13,10 @@ public final class CanvasPlacement
 {
 	private final ConfigManager config;
 	private final Overlay overlay;
-	private final AtomicInteger pending = new AtomicInteger(1);
+	/** What the next refresh reloads: the profile (our drag anchor and all) and / or RuneLite's saved spot. */
+	private static final int PROFILE = 1;
+	private static final int SAVED = 2;
+	private final AtomicInteger pending = new AtomicInteger(PROFILE);
 	private Point saved;
 	private SavedSpot runeLiteSpot;
 	private Anchor anchor;
@@ -22,6 +25,14 @@ public final class CanvasPlacement
 	private int resolvedWidth;
 	private int resolvedHeight;
 	private Point resolved;
+	/**
+	 * Set for an overlay whose RuneLite box is its face (a single ring or bar, owner live 2026-12-12): spots saved
+	 * before that were the painted box's corner, this far up and left of the face; they are read as such.
+	 */
+	private java.util.function.Supplier<Point> legacyInset;
+	private boolean anchorIsFace;
+	private boolean dragIsFace;
+	private Point resolvedInset;
 
 	public CanvasPlacement(ConfigManager config, Overlay overlay)
 	{
@@ -29,14 +40,21 @@ public final class CanvasPlacement
 		this.overlay = overlay;
 	}
 
+	public CanvasPlacement legacyInset(java.util.function.Supplier<Point> inset)
+	{
+		legacyInset = inset;
+		return this;
+	}
+
 	public void savedPositionChanged()
 	{
-		pending.set(2);
+		// a profile load still waiting (1) is kept: both are done at the next refresh
+		pending.accumulateAndGet(SAVED, (was, add) -> was | add);
 	}
 
 	public void profileChanged()
 	{
-		pending.set(1);
+		pending.accumulateAndGet(PROFILE, (was, add) -> was | add);
 	}
 
 	/** Reload the profile or the result of RuneLite saving a drag. Resizing never writes a position. */
@@ -52,9 +70,11 @@ public final class CanvasPlacement
 			return;
 		}
 		resolvedWidth = -1;
-		if (update == 1)
+		if ((update & PROFILE) != 0)
 		{
-			dragAnchor = Anchor.parse(config.getConfiguration(SuperOrbsConfig.GROUP, dragKey()));
+			String drag = config.getConfiguration(SuperOrbsConfig.GROUP, dragKey());
+			dragIsFace = drag != null && drag.endsWith(FACE);
+			dragAnchor = Anchor.parse(dragIsFace ? drag.substring(0, drag.length() - FACE.length()) : drag);
 		}
 		String name = overlay.getName();
 		String key = name + "CanvasAnchor";
@@ -65,6 +85,7 @@ public final class CanvasPlacement
 		saved = provision;
 		runeLiteSpot = SavedSpot.of(saved, mode, x, y);
 		anchor = null;
+		anchorIsFace = true;
 		if (runeLiteSpot == null)
 		{
 			source = null;
@@ -76,15 +97,19 @@ public final class CanvasPlacement
 		String stored = config.getConfiguration(SuperOrbsConfig.GROUP, key);
 		if (stored != null && stored.startsWith(signature + "/"))
 		{
-			anchor = Anchor.parse(stored.substring(signature.length() + 1));
+			String a = stored.substring(signature.length() + 1);
+			anchorIsFace = a.endsWith(FACE);
+			anchor = Anchor.parse(anchorIsFace ? a.substring(0, a.length() - FACE.length()) : a);
 		}
-		if (update == 2 && changed && anchor == null && (mode == null || "AUTO".equals(mode)))
+		if ((update & SAVED) != 0 && changed && anchor == null && (mode == null || "AUTO".equals(mode)))
 		{
 			Point at = runeLiteSpot.at(new Dimension(width, height));
 			if (at != null)
 			{
 				anchor = Anchor.nearest(at, overlay.getBounds().getSize(), width, height);
-				config.setConfiguration(SuperOrbsConfig.GROUP, key, signature + "/" + anchor.encode());
+				anchorIsFace = true;
+				config.setConfiguration(SuperOrbsConfig.GROUP, key, signature + "/" + anchor.encode()
+					+ (legacyInset != null ? FACE : ""));
 			}
 		}
 	}
@@ -96,14 +121,26 @@ public final class CanvasPlacement
 		{
 			return null;
 		}
-		if (resolvedWidth != width || resolvedHeight != height)
+		Point in = legacyInset == null ? null : legacyInset.get();
+		if (resolvedWidth != width || resolvedHeight != height || !java.util.Objects.equals(in, resolvedInset))
 		{
+			resolvedInset = in;
 			Anchor position = dragAnchor == null ? anchor : dragAnchor;
 			resolved = position != null ? position.at(width, height) : runeLiteSpot.at(new Dimension(width, height));
+			boolean face = dragAnchor != null ? dragIsFace : position == null || anchorIsFace;
+			if (resolved != null && in != null && !face)
+			{
+				resolved = new Point(resolved.x + in.x, resolved.y + in.y);
+			}
 			resolvedWidth = width;
 			resolvedHeight = height;
 		}
 		return resolved;
+	}
+
+	public boolean hasLegacyDrag()
+	{
+		return dragAnchor != null && !dragIsFace;
 	}
 
 	public boolean hasDrag()
@@ -114,10 +151,35 @@ public final class CanvasPlacement
 	public void saveDrag(Point at, Dimension size, int width, int height)
 	{
 		dragAnchor = Anchor.nearest(at, size, width, height);
+		dragIsFace = true;
 		resolvedWidth = -1;
 		if (config != null)
 		{
-			config.setConfiguration(SuperOrbsConfig.GROUP, dragKey(), dragAnchor.encode());
+			config.setConfiguration(SuperOrbsConfig.GROUP, dragKey(), dragAnchor.encode()
+				+ (legacyInset != null ? FACE : ""));
+		}
+	}
+
+	public void saveResize(java.awt.Rectangle face, int width, int height)
+	{
+		Point at = face.getLocation();
+		saveDrag(at, face.getSize(), width, height);
+		if (config == null)
+		{
+			return;
+		}
+		String name = overlay.getName();
+		String mode = config.getConfiguration("runelite", name + "_origin");
+		String x = config.getConfiguration("runelite", name + "_originX");
+		String y = config.getConfiguration("runelite", name + "_originY");
+		Point origin = SavedSpot.of(new Point(), mode, x, y).at(new Dimension(width, height));
+		if (origin != null)
+		{
+			Point pref = new Point(at.x - origin.x, at.y - origin.y);
+			overlay.setPreferredLocation(pref);
+			String signature = pref.x + "," + pref.y + "," + mode + "," + x + "," + y;
+			config.setConfiguration(SuperOrbsConfig.GROUP, name + "CanvasAnchor",
+				signature + "/" + dragAnchor.encode() + FACE);
 		}
 	}
 
@@ -130,6 +192,41 @@ public final class CanvasPlacement
 			config.unsetConfiguration(SuperOrbsConfig.GROUP, dragKey());
 		}
 	}
+
+	/**
+	 * RuneLite's spot of this overlay is moved once from the painted box's corner to the face's (by {@code inset}): a
+	 * canvas anchor stored for the old spot is carried over to the new one, moved by the same inset, so the face keeps
+	 * its pixels at every canvas size.
+	 */
+	public void legacySpotMoved(Point was, Point now, Point inset)
+	{
+		if (config == null || was == null || now == null || inset == null)
+		{
+			return;
+		}
+		String name = overlay.getName();
+		String mode = config.getConfiguration("runelite", name + "_origin");
+		String x = config.getConfiguration("runelite", name + "_originX");
+		String y = config.getConfiguration("runelite", name + "_originY");
+		String tail = "," + mode + "," + x + "," + y;
+		String key = name + "CanvasAnchor";
+		String stored = config.getConfiguration(SuperOrbsConfig.GROUP, key);
+		String old = was.x + "," + was.y + tail + "/";
+		if (stored == null || !stored.startsWith(old) || stored.endsWith(FACE))
+		{
+			return;
+		}
+		Anchor a = Anchor.parse(stored.substring(old.length()));
+		if (a == null)
+		{
+			return;
+		}
+		Anchor moved = new Anchor(a.x, a.y, a.dx + inset.x, a.dy + inset.y);
+		config.setConfiguration(SuperOrbsConfig.GROUP, key, now.x + "," + now.y + tail + "/" + moved.encode() + FACE);
+	}
+
+	/** Marks a spot saved as the face's own corner (see {@link #legacyInset}). */
+	private static final String FACE = ",F";
 
 	private String dragKey()
 	{

@@ -33,9 +33,22 @@ public class MinimapToggle
 	static final String SHOW = "Show minimap";
 	static final String HIDE = "Hide minimap";
 	static final String SHOW_WORLD_MAP = "Show world map orb";
+	/**
+	 * Owner live 2026-12-12 ("when I click hide on the XP orb it doesn't hide"): the game's own Hide there hides the XP
+	 * drops. Our entries on the XP orb and the world map orb (ours or the game's) hide the orb itself; the compass
+	 * and the rings offer the Show entries while one is hidden.
+	 */
+	static final String HIDE_WORLD_MAP = "Hide world map orb";
+	static final String HIDE_XP = "Hide XP orb";
+	static final String SHOW_XP = "Show XP orb";
 	private BooleanSupplier minimapHidden = () -> false;
 	private BooleanSupplier worldMapHidden = () -> false;
 	private Runnable showWorldMap = () -> { };
+	private Runnable hideWorldMap = () -> { };
+	private Supplier<Collection<Rectangle>> worldMapAreas = java.util.Collections::emptyList;
+	private BooleanSupplier xpHidden = () -> false;
+	private java.util.function.Consumer<Boolean> setXpHidden = b -> { };
+	private Supplier<Collection<Rectangle>> xpAreas = java.util.Collections::emptyList;
 
 	/** Whether the minimap is hidden now: the entry reads "Show minimap", else "Hide minimap". */
 	public void minimapHidden(BooleanSupplier hidden)
@@ -49,6 +62,22 @@ public class MinimapToggle
 		worldMapHidden = hidden;
 		showWorldMap = show;
 	}
+	/** "Hide world map orb" on the world map orb: {@code areas} are its face and the game's globe where shown. */
+	public void hideWorldMap(Runnable hide, Supplier<Collection<Rectangle>> areas)
+	{
+		hideWorldMap = hide;
+		worldMapAreas = areas;
+	}
+
+	/** "Hide XP orb" on the XP orb ({@code areas}: its face and the game's button), "Show XP orb" while hidden. */
+	public void xpOrb(BooleanSupplier hidden, java.util.function.Consumer<Boolean> setHidden,
+		Supplier<Collection<Rectangle>> areas)
+	{
+		xpHidden = hidden;
+		setXpHidden = setHidden;
+		xpAreas = areas;
+	}
+
 	private static final String PRESS_ENTER = "press enter to chat";
 
 	private final Client client;
@@ -242,7 +271,12 @@ public class MinimapToggle
 	/** Adds the toggle after the game has made its left-click decision. */
 	public void onMenuOpened()
 	{
-		if (!menuEnabled.getAsBoolean() || !overRing())
+		// "Right-click Show/Hide minimap" is about the minimap entry; the XP and world map orbs' own Hide / Show
+		// entries are there either way (owner live 2026-12-12: that setting off, his XP orb offered no Hide)
+		boolean minimapEntry = menuEnabled.getAsBoolean();
+		boolean onXp = over(xpAreas.get());
+		boolean onWorldMap = over(worldMapAreas.get());
+		if (!overRing() && !onXp && !onWorldMap)
 		{
 			return;
 		}
@@ -251,16 +285,50 @@ public class MinimapToggle
 		{
 			add(menu, SHOW_WORLD_MAP, showWorldMap);
 		}
-		add(menu, minimapHidden.getAsBoolean() ? SHOW : HIDE, flip);
+		else if (onWorldMap)
+		{
+			add(menu, HIDE_WORLD_MAP, hideWorldMap);
+		}
+		if (xpHidden.getAsBoolean())
+		{
+			add(menu, SHOW_XP, () -> setXpHidden.accept(false));
+		}
+		else if (onXp)
+		{
+			add(menu, HIDE_XP, () -> setXpHidden.accept(true));
+		}
+		if (minimapEntry)
+		{
+			add(menu, minimapHidden.getAsBoolean() ? SHOW : HIDE, flip);
+		}
+	}
+
+	/** The mouse is inside one of these (a face or a game button). */
+	private boolean over(Collection<Rectangle> areas)
+	{
+		Point m = client.getMouseCanvasPosition();
+		if (m == null || areas == null)
+		{
+			return false;
+		}
+		for (Rectangle r : areas)
+		{
+			if (r != null && r.contains(m.getX(), m.getY()))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void add(Menu menu, String option, Runnable action)
 	{
 		MenuEntry[] entries = menu.getMenuEntries();
+		boolean minimapEntry = SHOW.equals(option) || HIDE.equals(option);
 		for (MenuEntry entry : entries)
 		{
 			String o = entry.getOption();
-			if (option.equals(o) || (!SHOW_WORLD_MAP.equals(option) && (SHOW.equals(o) || HIDE.equals(o))))
+			if (option.equals(o) || (minimapEntry && (SHOW.equals(o) || HIDE.equals(o))))
 			{
 				return;
 			}

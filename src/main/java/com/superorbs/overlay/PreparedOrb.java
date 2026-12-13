@@ -51,6 +51,9 @@ final class PreparedOrb
 	private boolean lastReducedMotion;
 	private boolean lastLabelStrip;
 	private int lastHover;
+	/** The "Hover glow" setting as the last preparation read it. */
+	private boolean glows = true;
+	private boolean lastMarkSpot = true;
 	private long readyFrame = -1;
 	private long retryAt;
 	private volatile long drawnFrame = -1;
@@ -104,9 +107,12 @@ final class PreparedOrb
 			Failsafe.force("paint");
 			OrbState st = state.get();
 			int hoverLevel = 0;
+			boolean markSpot = true;
 			try
 			{
 				hoverLevel = hover.level(orb);
+				markSpot = hover.marksLiveSpot(orb);
+				glows = hover.glows();
 			}
 			catch (RuntimeException | LinkageError failure)
 			{
@@ -116,7 +122,7 @@ final class PreparedOrb
 			Map<Orb, Rectangle> labelPlan = st.secondLine.isEmpty() || bar != null ? null : plan;
 			// Fable review O6: with reduced motion the rim does not breathe (its alpha is fixed), so the picture is still
 			boolean still = st.breathing == OrbState.Breathing.NONE || reducedMotion;
-			if (still && lastScale == scale && lastHover == hoverLevel && lastReducedMotion == reducedMotion
+			if (still && lastScale == scale && lastHover == hoverLevel && lastMarkSpot == markSpot && lastReducedMotion == reducedMotion
 				&& lastLabelStrip == labelStrip && st.sameVisuals(lastState)
 				&& java.util.Objects.equals(labelPlan, lastLabelPlan) && java.util.Objects.equals(bar, lastBarFace)
 				&& !Failsafe.forcing())
@@ -174,12 +180,13 @@ final class PreparedOrb
 				}
 				else if (hoverLevel == 3)
 				{
-					if (orb.isMapControl())
+					// the world map and XP buttons are the game's own art: no plugin pixels on them, the veil included
+					if (orb == Orb.COMPASS)
 					{
 						OrbPainter.paintCoveredVeil(pixels, pad, pad, scale, st.shape);
 					}
 				}
-				else if (!orb.isMapControl())
+				else if (!orb.isMapControl() && markSpot)
 				{
 					OrbPainter.paintLiveSpot(pixels, pad, pad, scale, hoverLevel, st.shape);
 				}
@@ -194,6 +201,7 @@ final class PreparedOrb
 			lastReducedMotion = reducedMotion;
 			lastLabelStrip = labelStrip;
 			lastHover = hoverLevel;
+			lastMarkSpot = markSpot;
 			lastLabelPlan = labelPlan;
 			lastBarFace = bar;
 			readyFrame = frame;
@@ -239,6 +247,12 @@ final class PreparedOrb
 		return true;
 	}
 
+	/** The hover level for the glow: none on a plain hover with "Hover glow" off (a covered orb keeps its cue). */
+	private int glowLevel()
+	{
+		return lastHover == 3 || glows ? lastHover : 0;
+	}
+
 	boolean present(Graphics2D graphics, Rectangle target, long frame, int originX, int originY)
 	{
 		if (target == null || readyFrame != frame)
@@ -252,7 +266,7 @@ final class PreparedOrb
 				Rectangle face = new Rectangle(target.x - originX, target.y - originY, target.width, target.height);
 				try
 				{
-					com.superorbs.render.BarPainter.paintHoverGlow(graphics, preparedState, face, lastScale, lastHover);
+					com.superorbs.render.BarPainter.paintHoverGlow(graphics, preparedState, face, lastScale, glowLevel());
 				}
 				catch (RuntimeException | LinkageError failure)
 				{
@@ -269,7 +283,7 @@ final class PreparedOrb
 			int cy = target.y + target.height / 2 - originY;
 			try
 			{
-				OrbPainter.paintHoverGlow(graphics, preparedState, cx, cy, lastScale, lastHover);
+				OrbPainter.paintHoverGlow(graphics, preparedState, cx, cy, lastScale, glowLevel());
 			}
 			catch (RuntimeException | LinkageError failure)
 			{

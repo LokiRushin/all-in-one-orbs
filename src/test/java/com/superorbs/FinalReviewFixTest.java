@@ -275,7 +275,8 @@ public class FinalReviewFixTest
 		g.frame();
 		Frame on = g.frame();
 		int glowAt = ring.width / 2 + 2;
-		assertTrue("mark drawn", on.px(Orb.HP, -25, 0) != markPixel);
+		// tester 2026-12-12: the whole face is the game's button, so there is no smaller spot to mark
+		assertEquals("no mark", markPixel, on.px(Orb.HP, -25, 0));
 		assertEquals("the orb itself is untouched", bandPixel, on.px(Orb.HP, ring.width / 2 - 5, 0));
 		assertTrue("soft glow outside", on.px(Orb.HP, glowAt, 0) != base.px(Orb.HP, glowAt, 0));
 		// a thin halo (owner 2026-12-12): nothing past 4 px x scale beyond the ring
@@ -290,16 +291,17 @@ public class FinalReviewFixTest
 		// on the live spot but the game's option is not there (a menu of the world): no light
 		mouseAt(g, cx, cy, net.runelite.api.MenuAction.WALK);
 		assertEquals(1, g.plugin.hoverLevel(Orb.HP));
-		// on the band (not the spot) even with a game option in the menu (another widget under it): not lit
+		// on the band with the game's option in the menu: lit too (tester 2026-12-12: the band is the game's button)
 		mouseAt(g, ring.x + 6, cy, net.runelite.api.MenuAction.CC_OP);
-		assertEquals(1, g.plugin.hoverLevel(Orb.HP));
+		assertEquals(2, g.plugin.hoverLevel(Orb.HP));
 		// mouse away: nothing
 		mouseAt(g, 5, 780, net.runelite.api.MenuAction.WALK);
 		assertEquals(0, g.plugin.hoverLevel(Orb.HP));
 		assertEquals("pixels as before", markPixel, g.frame().px(Orb.HP, -25, 0));
-		// a click on the live spot is never consumed; on the band it is
+		// a click on the live spot is never consumed, nor on the band (the game's button there too)
 		assertFalse(g.plugin.clickGuard().wouldReachTheWorld(new Point(cx, cy)));
-		assertTrue(g.plugin.clickGuard().wouldReachTheWorld(new Point(ring.x + 6, cy)));
+		assertFalse(g.plugin.clickGuard().wouldReachTheWorld(new Point(ring.x + 6, cy)));
+		assertTrue(g.buttonBox(Orb.HP).contains(new Point(ring.x + 6, cy)));
 	}
 
 	@Test

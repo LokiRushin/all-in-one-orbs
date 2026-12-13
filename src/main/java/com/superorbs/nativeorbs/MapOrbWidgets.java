@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.runelite.api.Client;
-import net.runelite.api.SpriteID;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
@@ -21,7 +20,7 @@ import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetSizeMode;
 import net.runelite.api.widgets.WidgetType;
 
-/** Moves the original map actions. The overlay paints the frame and the art at the requested UI scale. */
+/** Moves the original map actions. Only the compass has overlay art. */
 final class MapOrbWidgets
 {
 	private static final int COMPASS_CONTENT = 1339;
@@ -223,18 +222,7 @@ final class MapOrbWidgets
 		{
 			return -1;
 		}
-		if (orb == Orb.COMPASS)
-		{
-			return net.runelite.api.gameval.SpriteID.COMPASS;
-		}
-		if (orb == Orb.XP_ORB)
-		{
-			// the game's own on/off art, from the setting itself (the widget's sprite also has hover variants)
-			return client.getVarbitValue(VarbitID.XPDROPS_ENABLED) == 1 ? SpriteID.MINIMAP_ORB_XP_ACTIVATED
-				: SpriteID.MINIMAP_ORB_XP;
-		}
-		int sprite = c.art.getSpriteId();
-		return sprite > 0 ? sprite : SpriteID.MINIMAP_ORB_WORLD_MAP_PLANET;
+		return orb == Orb.COMPASS ? net.runelite.api.gameval.SpriteID.COMPASS : -1;
 	}
 
 	List<Dimension> buttonSizes(Orb orb, int radius, OrbShape shape)
@@ -283,9 +271,30 @@ final class MapOrbWidgets
 		}
 		Rectangle target = NativeOrbs.clickBoxesAt(disc, sizes).get(0);
 		Widget w = c.button;
-		expander.allowCanvasPosition(w);
-		Placement saved = new Placement(c, orb == Orb.XP_ORB);
+		Placement saved = new Placement(c);
 		placed.put(orb, saved);
+		if (orb != Orb.COMPASS)
+		{
+			// Keep the layout slot for snapping. The game's widgets retain their own sizes and sprites.
+			for (Widget part : saved.homes.keySet())
+			{
+				expander.allowCanvasPosition(part);
+			}
+			for (Widget part : saved.homes.keySet())
+			{
+				Rectangle bounds = WidgetGeometry.bounds(part);
+				bounds.setLocation(disc.x + disc.width / 2 - bounds.width / 2, disc.y + disc.height / 2 - bounds.height / 2);
+				force(part, bounds.getLocation());
+				if (part.isHidden() || !bounds.equals(WidgetGeometry.bounds(part)) || !insideParents(part, bounds))
+				{
+					restore(orb, true);
+					return false;
+				}
+			}
+			WidgetWrites.write(w).setNoClickThrough(true);
+			return true;
+		}
+		expander.allowCanvasPosition(w);
 		WidgetWrites.write(w).setWidthMode(WidgetSizeMode.ABSOLUTE);
 		WidgetWrites.write(w).setHeightMode(WidgetSizeMode.ABSOLUTE);
 		WidgetWrites.write(w).setOriginalWidth(target.width);
@@ -297,15 +306,7 @@ final class MapOrbWidgets
 			return false;
 		}
 		saved.art.hidePaint(w);
-		if (saved.backing != null)
-		{
-			saved.backing.hidePaint(w);
-		}
-		if (saved.box != null)
-		{
-			saved.box.hidePaint(w);
-		}
-		if (orb == Orb.COMPASS && !compassFrame.suppress(c.art, client.getWidget(MINIMAPS[compassLayout]), SURROUNDS[compassLayout]))
+		if (!compassFrame.suppress(c.art, client.getWidget(MINIMAPS[compassLayout]), SURROUNDS[compassLayout]))
 		{
 			restore(orb, true);
 			return false;
@@ -357,28 +358,26 @@ final class MapOrbWidgets
 			return;
 		}
 		Widget w = p.control.button;
-		// I3: every step best effort, so a throw in the paint restore never leaves the click target shrunk
+		Failsafe.quietly(() -> WidgetWrites.write(w).setNoClickThrough(p.noClickThrough));
+		if (orb != Orb.COMPASS)
+		{
+			p.homes.forEach((part, home) -> Failsafe.quietly(() -> restorePosition(part, home, keepCanvasHome)));
+			return;
+		}
 		Failsafe.quietly(p.art::restorePaint);
-		if (orb == Orb.COMPASS)
-		{
-			Failsafe.quietly(compassFrame::restore);
-		}
-		if (p.box != null)
-		{
-			Failsafe.quietly(p.box::restorePaint);
-		}
-		if (p.backing != null)
-		{
-			Failsafe.quietly(p.backing::restorePaint);
-		}
+		Failsafe.quietly(compassFrame::restore);
 		Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalWidth(p.width));
 		Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalHeight(p.height));
 		Failsafe.quietly(() -> WidgetWrites.write(w).setWidthMode(p.widthMode));
 		Failsafe.quietly(() -> WidgetWrites.write(w).setHeightMode(p.heightMode));
-		Failsafe.quietly(() -> WidgetWrites.write(w).setNoClickThrough(p.noClickThrough));
+		restorePosition(w, p.canvasHome, keepCanvasHome);
+	}
+
+	private static void restorePosition(Widget w, Point home, boolean keepCanvasHome)
+	{
 		if (keepCanvasHome)
 		{
-			Failsafe.quietly(() -> force(w, p.canvasHome));
+			Failsafe.quietly(() -> force(w, home));
 		}
 		else
 		{
@@ -393,9 +392,10 @@ final class MapOrbWidgets
 		final int width, height, widthMode, heightMode;
 		final boolean noClickThrough;
 		final Point canvasHome;
-		final Paint art, backing, box;
+		final Paint art;
+		final Map<Widget, Point> homes = new java.util.LinkedHashMap<>();
 
-		Placement(Control control, boolean keepSprite)
+		Placement(Control control)
 		{
 			this.control = control;
 			Widget w = control.button;
@@ -405,10 +405,15 @@ final class MapOrbWidgets
 			heightMode = w.getHeightMode();
 			noClickThrough = w.getNoClickThrough();
 			canvasHome = WidgetGeometry.location(w);
-			art = new Paint(control.art, keepSprite);
-			backing = control.backing == null ? null : new Paint(control.backing, false);
-			box = control.box == null || control.box == control.art || control.box.getSpriteId() <= 0
-				? null : new Paint(control.box, false);
+			art = new Paint(control.art);
+			// A globe can have a parent box and a separate backing. Move parents first.
+			for (Widget part : new Widget[]{control.box, control.backing, control.art})
+			{
+				if (part != null)
+				{
+					homes.put(part, WidgetGeometry.location(part));
+				}
+			}
 		}
 	}
 
@@ -417,17 +422,11 @@ final class MapOrbWidgets
 		final Widget widget;
 		final boolean hidden;
 		final int opacity, content, sprite;
-		/**
-		 * The game changes this art itself (the XP button's on/off and hover sprites): it is only made see-through,
-		 * so putting it back never writes an old sprite over the game's current one.
-		 */
-		final boolean keepSprite;
 		boolean changed;
 
-		Paint(Widget widget, boolean keepSprite)
+		Paint(Widget widget)
 		{
 			this.widget = widget;
-			this.keepSprite = keepSprite;
 			hidden = widget.isSelfHidden();
 			opacity = widget.getOpacity();
 			content = widget.getContentType();
@@ -446,7 +445,7 @@ final class MapOrbWidgets
 					{
 						WidgetWrites.write(widget).setContentType(0);
 					}
-					if (widget.getType() == WidgetType.GRAPHIC && !keepSprite)
+					if (widget.getType() == WidgetType.GRAPHIC)
 					{
 						WidgetWrites.write(widget).setSpriteId(-1);
 					}
@@ -462,10 +461,7 @@ final class MapOrbWidgets
 			if (changed)
 			{
 				Failsafe.quietly(() -> WidgetWrites.write(widget).setContentType(content));
-				if (!keepSprite)
-				{
-					Failsafe.quietly(() -> WidgetWrites.write(widget).setSpriteId(sprite));
-				}
+				Failsafe.quietly(() -> WidgetWrites.write(widget).setSpriteId(sprite));
 				Failsafe.quietly(() -> WidgetWrites.write(widget).setOpacity(opacity));
 				Failsafe.quietly(() -> WidgetWrites.write(widget).setHidden(hidden));
 			}

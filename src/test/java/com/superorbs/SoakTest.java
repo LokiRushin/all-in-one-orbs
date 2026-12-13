@@ -377,7 +377,9 @@ public class SoakTest
 						Rectangle bounds = f.canvas.get(other);
 						otherRing |= other != o && bounds != null && bounds.contains(point);
 					}
-					boolean consumed = owned[i] && !(g.buttonVisible(o) && button.contains(point));
+					boolean onButton = g.buttonVisible(o) && button.contains(point);
+					// tester 2026-12-12: the button is the face's whole box; on it but off the face is consumed
+					boolean consumed = owned[i] ? !onButton : onButton;
 					if (!otherRing && guard.wouldReachTheWorld(point) != consumed)
 					{
 						bad.put(o, when + ": " + o + " incorrect square corner guard at " + point + ", button " + button);

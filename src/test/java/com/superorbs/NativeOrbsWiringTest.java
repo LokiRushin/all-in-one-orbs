@@ -104,8 +104,10 @@ public class NativeOrbsWiringTest
 	private OrbGroupOverlay overlay()
 	{
 		org.mockito.ArgumentCaptor<Overlay> cap = org.mockito.ArgumentCaptor.forClass(Overlay.class);
-		// The ring, its presentation fallback and the hover box.
-		verify(om, org.mockito.Mockito.times(3)).add(cap.capture());
+		// The ring, its presentation fallback, the hover box, the shield over RuneLite's grown minimap overlay and the
+		// minimap's drag handle (Detached minimap is on by default since 2026-12-13).
+		verify(om, org.mockito.Mockito.times(5)).add(cap.capture());
+		assertEquals(1, cap.getAllValues().stream().filter(o -> o instanceof com.superorbs.overlay.MinimapBlockOverlay).count());
 		assertEquals(1, cap.getAllValues().stream().filter(o -> o instanceof OrbGroupOverlay).count());
 		assertEquals(1, cap.getAllValues().stream().filter(o -> o instanceof com.superorbs.overlay.OrbTooltips).count());
 		return (OrbGroupOverlay) cap.getAllValues().stream().filter(o -> o instanceof OrbGroupOverlay).findFirst().get();
@@ -925,7 +927,8 @@ public class NativeOrbsWiringTest
 		menuPlugin.startUp();
 		onlyHpHasAState(menuPlugin);
 		org.mockito.ArgumentCaptor<Overlay> cap = org.mockito.ArgumentCaptor.forClass(Overlay.class);
-		verify(om, org.mockito.Mockito.times(3)).add(cap.capture());
+		verify(om, org.mockito.Mockito.times(5)).add(cap.capture());
+		assertEquals(1, cap.getAllValues().stream().filter(o -> o instanceof com.superorbs.overlay.MinimapBlockOverlay).count());
 		assertEquals(1, cap.getAllValues().stream().filter(o -> o instanceof com.superorbs.overlay.OrbTooltips).count());
 		menuOverlay = (OrbGroupOverlay) cap.getAllValues().stream().filter(o -> o instanceof OrbGroupOverlay).findFirst().get();
 		drawHpRing(menuPlugin, menuOverlay);

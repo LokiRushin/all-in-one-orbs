@@ -128,10 +128,15 @@ public class NativeOrbs
 			Rectangle pb = WidgetGeometry.bounds(box.getParent());
 			Rectangle bb = WidgetGeometry.bounds(box);
 			Rectangle btn = WidgetGeometry.bounds(pair[1]);
-			int x = home.x - pb.x - (btn.x - bb.x + btn.width / 2);
-			int y = home.y - pb.y - (btn.y - bb.y + btn.height / 2);
-			if (x < 0 || y < 0 || x > box.getParent().getWidth() - box.getWidth()
-				|| y > box.getParent().getHeight() - box.getHeight())
+			int[] grown = grownBoxes.get(box);
+			int offX = grown != null ? grown[6] : btn.x - bb.x + btn.width / 2;
+			int offY = grown != null ? grown[7] : btn.y - bb.y + btn.height / 2;
+			int boxW = grown != null ? grown[4] : box.getWidth();
+			int boxH = grown != null ? grown[5] : box.getHeight();
+			int x = home.x - pb.x - offX;
+			int y = home.y - pb.y - offY;
+			if (x < 0 || y < 0 || x > box.getParent().getWidth() - boxW
+				|| y > box.getParent().getHeight() - boxH)
 			{
 				return false;
 			}
@@ -178,9 +183,14 @@ public class NativeOrbs
 			{
 				return "the button is not inside the box";
 			}
-			if (Math.abs(box.getWidth() - BOX_W) > BOX_SLACK || Math.abs(box.getHeight() - BOX_H) > BOX_SLACK)
+			int[] grownFrom = grownBoxes.get(box);
+			// a box we made face-sized counts at the game's size; one the game sized again counts as it is
+			boolean ours = grownFrom != null && box.getWidth() == grownFrom[8] && box.getHeight() == grownFrom[9];
+			int boxW = ours ? grownFrom[4] : box.getWidth();
+			int boxH = ours ? grownFrom[5] : box.getHeight();
+			if (Math.abs(boxW - BOX_W) > BOX_SLACK || Math.abs(boxH - BOX_H) > BOX_SLACK)
 			{
-				return "the box is " + box.getWidth() + " x " + box.getHeight();
+				return "the box is " + boxW + " x " + boxH;
 			}
 			if (!WidgetGeometry.bounds(box).contains(WidgetGeometry.bounds(button)))
 			{
@@ -392,7 +402,7 @@ public class NativeOrbs
 			{
 				if (!pair[0].isHidden())
 				{
-					Rectangle box = WidgetGeometry.bounds(pair[0]);
+					Rectangle box = gameBoxBounds(pair[0], pair[1]);
 					if (!box.isEmpty())
 					{
 						out.add(box);
@@ -424,7 +434,7 @@ public class NativeOrbs
 				{
 					continue;
 				}
-				Rectangle box = WidgetGeometry.bounds(pair[0]);
+				Rectangle box = gameBoxBounds(pair[0], pair[1]);
 				if (box.isEmpty())
 				{
 					continue;
@@ -554,6 +564,7 @@ public class NativeOrbs
 		}
 		planning = false;
 		planningGlobe.clear();
+		chooseFullFaces(ringBounds, enabled);
 		boolean resized = client.isResized() || freeSingles;
 		for (Orb o : Orb.STATUS_ORBS)
 		{
@@ -663,6 +674,8 @@ public class NativeOrbs
 		int height = logicalSize == null ? client.getCanvasHeight() : logicalSize.height;
 		java.util.List<Rectangle> worldMap = mapObstacles(GameParts.Part.WORLD_MAP, mapOrbs.placed());
 		java.util.List<Rectangle> compass = nativeCompassBounds();
+		checkedGlobe = worldMap;
+		checkedCompass = compass;
 		java.util.List<Rectangle> accepted = new java.util.ArrayList<>();
 		Map<Orb, java.util.List<Rectangle>> visibleTargets = new EnumMap<>(Orb.class);
 		Set<Orb> eligibleToBlock = EnumSet.noneOf(Orb.class);
@@ -1145,6 +1158,11 @@ public class NativeOrbs
 	/** Reserve room for the outer painted bands around controls that keep their own click areas. */
 	private boolean guardReachesAny(Rectangle ring, java.util.List<Rectangle> controls)
 	{
+		return guardReachesAny(shape, ring, controls);
+	}
+
+	public static boolean guardReachesAny(OrbShape shape, Rectangle ring, java.util.List<Rectangle> controls)
+	{
 		int reach = OrbPainter.outerReach(ring.width / 2);
 		for (Rectangle control : controls)
 		{
@@ -1202,7 +1220,7 @@ public class NativeOrbs
 		java.util.List<java.awt.Dimension> out = new java.util.ArrayList<>();
 		for (Widget[] pair : pairs(o))
 		{
-			Rectangle btn = WidgetGeometry.bounds(pair[1]);
+			java.awt.Dimension btn = gameSize(pair[1]);
 			out.add(buttonSize(btn.width, btn.height, ring));
 		}
 		return out;
@@ -1218,7 +1236,7 @@ public class NativeOrbs
 		java.util.List<java.awt.Dimension> out = new java.util.ArrayList<>();
 		for (Widget[] pair : pairs(o))
 		{
-			Rectangle btn = WidgetGeometry.bounds(pair[1]);
+			java.awt.Dimension btn = gameSize(pair[1]);
 			out.add(buttonSize(btn.width, btn.height, radius));
 		}
 		return out;
@@ -1274,8 +1292,10 @@ public class NativeOrbs
 			// the button is made no bigger than the ring's bounding square when it is placed
 			int w = Math.min(d.width, ring.width);
 			int h = Math.min(d.height, ring.height);
-			out.add(new Rectangle((int) Math.round(ring.getCenterX()) - w / 2,
-				(int) Math.round(ring.getCenterY()) - h / 2, w, h));
+			// centred, kept inside the ring (as the game's button is placed)
+			int x = Math.max(ring.x, Math.min(ring.x + ring.width - w, (int) Math.round(ring.getCenterX()) - w / 2));
+			int y = Math.max(ring.y, Math.min(ring.y + ring.height - h, (int) Math.round(ring.getCenterY()) - h / 2));
+			out.add(new Rectangle(x, y, w, h));
 		}
 		return out;
 	}
@@ -1441,8 +1461,10 @@ public class NativeOrbs
 		Point p = shape == OrbShape.BAR && !o.isMapControl() ? pointerSpots.get(o) : null;
 		if (p == null)
 		{
-			return new Point(cx, cy);
+			p = new Point(cx, cy);
 		}
+		// kept inside the ring: an odd-sized face's rounded centre would put the button 1 px past it (owner, live
+		// 2026-12-12: a bar flush with the right canvas edge was handed back, its button 1 px off the canvas)
 		int x = Math.max(ring.x + width / 2, Math.min(ring.x + ring.width - (width - width / 2), p.x));
 		int y = Math.max(ring.y + height / 2, Math.min(ring.y + ring.height - (height - height / 2), p.y));
 		return new Point(x, y);
@@ -1472,6 +1494,29 @@ public class NativeOrbs
 			expander.allowCanvasPosition(box);
 		}
 		Rectangle pb = WidgetGeometry.bounds(parent);
+		if (fullFace.contains(o))
+		{
+			// tester 2026-12-12 (clips E, G): the button covers the whole face, so every pixel of it is the game's own
+			// orb from the first click; the box grows with it so the button is never clipped
+			fitFace(button, box, ring);
+			Rectangle bb = WidgetGeometry.bounds(box);
+			Rectangle btn = WidgetGeometry.bounds(button);
+			int x = ring.x - pb.x - (btn.x - bb.x);
+			int y = ring.y - pb.y - (btn.y - bb.y);
+			if (resized ? x >= 0 && y >= 0
+				: x >= 0 && y >= 0 && x <= parent.getWidth() - box.getWidth() && y <= parent.getHeight() - box.getHeight())
+			{
+				layout.move(box, x, y);
+				return true;
+			}
+			// no room for the grown box (fixed mode near the container's edge): the game's own size, as before
+			restoreButtons(java.util.Collections.singleton(box));
+			fullFace.remove(o);
+		}
+		else if (grownBoxes.containsKey(box))
+		{
+			restoreButtons(java.util.Collections.singleton(box));
+		}
 		Rectangle bb = WidgetGeometry.bounds(box);
 		Rectangle btn = WidgetGeometry.bounds(button);
 		shrinkButton(button, box, bb, btn, ring);
@@ -1503,6 +1548,175 @@ public class NativeOrbs
 	}
 
 	/**
+	 * Boxes grown to hold a face-sized button: box -> {width, height, widthMode, heightMode, game width, game height,
+	 * the game button's centre in the box (x, y), the size we gave it (width, height)}.
+	 */
+	private final Map<Widget, int[]> grownBoxes = new IdentityHashMap<>();
+	/** Status orbs whose button covers the whole face this pass (see {@link #chooseFullFaces}). */
+	private final Set<Orb> fullFace = EnumSet.noneOf(Orb.class);
+
+	/**
+	 * The box as the game sizes it, around its button's centre: a box we grew for a face-sized button counts at its
+	 * game size, so nothing planned around the game's boxes moves because of the growth.
+	 */
+	private Rectangle gameBoxBounds(Widget box, Widget button)
+	{
+		Rectangle b = WidgetGeometry.bounds(box);
+		int[] st = grownBoxes.get(box);
+		if (st == null)
+		{
+			return b;
+		}
+		Rectangle btn = WidgetGeometry.bounds(button);
+		return new Rectangle(btn.x + btn.width / 2 - st[6], btn.y + btn.height / 2 - st[7], st[4], st[5]);
+	}
+
+	/** The game's own pixel size of each button we resized, read before our first write. */
+	private final Map<Widget, java.awt.Dimension> gameButtonSize = new IdentityHashMap<>();
+
+	/** The button as the game sizes it (planning keeps using that size, whatever we made of it). */
+	private java.awt.Dimension gameSize(Widget button)
+	{
+		java.awt.Dimension d = gameButtonSize.get(button);
+		if (d != null)
+		{
+			return d;
+		}
+		Rectangle b = WidgetGeometry.bounds(button);
+		return new java.awt.Dimension(b.width, b.height);
+	}
+
+	/** True when this orb's game button covers its whole face (every face pixel clicks it). */
+	public boolean coversWholeFace(Orb o)
+	{
+		return fullFace.contains(o);
+	}
+
+	/**
+	 * Which faces get a face-sized button: those that lie on the canvas, touch no other face and keep clear of the
+	 * game's compass and world map. The planning and the check after placing keep using the game's own button size,
+	 * so no spot or placement changes; a face that is not clear keeps today's button.
+	 */
+	/** The globe and compass bounds the last check read (see {@link #chooseFullFaces}). */
+	private java.util.List<Rectangle> checkedGlobe;
+	private java.util.List<Rectangle> checkedCompass;
+
+	private void chooseFullFaces(Map<Orb, Rectangle> rings, Set<Orb> enabled)
+	{
+		fullFace.clear();
+		java.awt.Dimension logicalSize = client.getRealDimensions();
+		int width = logicalSize == null ? client.getCanvasWidth() : logicalSize.width;
+		int height = logicalSize == null ? client.getCanvasHeight() : logicalSize.height;
+		// the controls this pass gives a ring of ours are no obstacle (in a full pass they are still at home here)
+		Set<Orb> replacing = EnumSet.noneOf(Orb.class);
+		replacing.addAll(mapOrbs.placed());
+		for (Orb o : Orb.MAP_CONTROLS)
+		{
+			if (rings.get(o) != null && enabled.contains(o))
+			{
+				replacing.add(o);
+			}
+		}
+		// the last check's reads of the globe and compass (one frame old at most: the check after this placing reads them
+		// again and hands back anything they now cover); read here only before the first check
+		java.util.List<Rectangle> blocked = new java.util.ArrayList<>();
+		if (checkedGlobe != null && checkedCompass != null)
+		{
+			blocked.addAll(checkedGlobe);
+			blocked.addAll(checkedCompass);
+		}
+		else
+		{
+			blocked.addAll(mapObstacles(GameParts.Part.WORLD_MAP, replacing));
+			blocked.addAll(mapObstacles(GameParts.Part.COMPASS, replacing));
+		}
+		for (Orb o : Orb.STATUS_ORBS)
+		{
+			Rectangle face = rings.get(o);
+			if (face == null || !enabled.contains(o) || face.isEmpty() || face.x < 0 || face.y < 0
+				|| (width > 0 && face.getMaxX() > width) || (height > 0 && face.getMaxY() > height)
+				|| intersectsAny(face, blocked))
+			{
+				continue;
+			}
+			boolean clear = true;
+			for (Map.Entry<Orb, Rectangle> other : rings.entrySet())
+			{
+				if (other.getKey() != o && other.getValue() != null && enabled.contains(other.getKey())
+					&& other.getValue().intersects(face))
+				{
+					clear = false;
+					break;
+				}
+			}
+			if (clear)
+			{
+				fullFace.add(o);
+			}
+		}
+	}
+
+	/**
+	 * The button and its box made exactly the face's size. Writes only
+	 * what differs, so a steady frame writes nothing. Taken back by {@link #restoreButtons}.
+	 */
+	private void fitFace(Widget button, Widget box, Rectangle face)
+	{
+		int[] was = grownBoxes.get(box);
+		// the box is exactly the face: it never reaches past the face onto a neighbour (the game box is 57 x 34)
+		int boxW = face.width;
+		int boxH = face.height;
+		if (was != null && (box.getWidth() != was[8] || box.getHeight() != was[9]))
+		{
+			// the game sized the box again behind our back: what it made of it is the game size now
+			was[4] = box.getWidth();
+			was[5] = box.getHeight();
+		}
+		if (was == null)
+		{
+			Rectangle bb0 = WidgetGeometry.bounds(box);
+			Rectangle btn0 = WidgetGeometry.bounds(button);
+			was = new int[] {box.getOriginalWidth(), box.getOriginalHeight(), box.getWidthMode(), box.getHeightMode(),
+				box.getWidth(), box.getHeight(), btn0.x - bb0.x + btn0.width / 2, btn0.y - bb0.y + btn0.height / 2, boxW, boxH};
+			grownBoxes.put(box, was);
+		}
+		was[8] = boxW;
+		was[9] = boxH;
+		if (box.getWidth() != boxW || box.getHeight() != boxH || box.getWidthMode() != net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE
+			|| box.getHeightMode() != net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE)
+		{
+			WidgetWrites.write(box).setWidthMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
+			WidgetWrites.write(box).setHeightMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
+			WidgetWrites.write(box).setOriginalWidth(boxW);
+			WidgetWrites.write(box).setOriginalHeight(boxH);
+			WidgetWrites.write(box).revalidate();
+		}
+		int relX = (boxW - face.width) / 2;
+		int relY = (boxH - face.height) / 2;
+		Rectangle bb = WidgetGeometry.bounds(box);
+		Rectangle btn = WidgetGeometry.bounds(button);
+		if (btn.width == face.width && btn.height == face.height && btn.x - bb.x == relX && btn.y - bb.y == relY
+			&& button.getWidthMode() == net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE
+			&& button.getHeightMode() == net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE)
+		{
+			return;
+		}
+		if (!shrunk.containsKey(button))
+		{
+			Rectangle game = WidgetGeometry.bounds(button);
+			gameButtonSize.put(button, new java.awt.Dimension(game.width, game.height));
+		}
+		shrunk.putIfAbsent(button, new int[] {button.getOriginalWidth(), button.getOriginalHeight(), button.getWidthMode(), button.getHeightMode()});
+		shrunkBox.put(button, box);
+		WidgetWrites.write(button).setWidthMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
+		WidgetWrites.write(button).setHeightMode(net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE);
+		WidgetWrites.write(button).setOriginalWidth(face.width);
+		WidgetWrites.write(button).setOriginalHeight(face.height);
+		WidgetWrites.write(button).setForcedPosition(relX, relY);
+		WidgetWrites.write(button).revalidate();
+	}
+
+	/**
 	 * The game's click button is wider than our ring at small sizes (50 x 26 whatever the size): it is made no bigger
 	 * than the ring's bounding square, keeping its centre, so nothing beside the ring acts as the orb. Taken back by
 	 * {@link #restoreLayout}.
@@ -1515,6 +1729,10 @@ public class NativeOrbs
 		if (w == btn.width && h == btn.height)
 		{
 			return;
+		}
+		if (!shrunk.containsKey(button))
+		{
+			gameButtonSize.put(button, new java.awt.Dimension(btn.width, btn.height));
 		}
 		shrunk.putIfAbsent(button, new int[] {button.getOriginalWidth(), button.getOriginalHeight(), button.getWidthMode(), button.getHeightMode()});
 		shrunkBox.put(button, box);
@@ -1554,6 +1772,26 @@ public class NativeOrbs
 	/** @param only the boxes whose buttons to give back (null: every shrunk button) */
 	private void restoreButtons(java.util.Collection<Widget> only)
 	{
+		// boxes first: a button sized relative to its box (mode MINUS) is computed against the box's own size
+		for (Map.Entry<Widget, int[]> e : new java.util.ArrayList<>(grownBoxes.entrySet()))
+		{
+			Widget box = e.getKey();
+			if (only != null && !only.contains(box))
+			{
+				continue;
+			}
+			int[] st = e.getValue();
+			grownBoxes.remove(box);
+			if (box.getWidth() != st[8] || box.getHeight() != st[9])
+			{
+				continue; // the game sized it again itself: that is the game's size, never masked by an old one
+			}
+			Failsafe.quietly(() -> WidgetWrites.write(box).setWidthMode(st[2]));
+			Failsafe.quietly(() -> WidgetWrites.write(box).setHeightMode(st[3]));
+			Failsafe.quietly(() -> WidgetWrites.write(box).setOriginalWidth(st[0]));
+			Failsafe.quietly(() -> WidgetWrites.write(box).setOriginalHeight(st[1]));
+			Failsafe.quietly(() -> WidgetWrites.write(box).revalidate());
+		}
 		for (Map.Entry<Widget, int[]> e : new java.util.ArrayList<>(shrunk.entrySet()))
 		{
 			Widget b = e.getKey();
@@ -1571,6 +1809,7 @@ public class NativeOrbs
 			Failsafe.quietly(() -> WidgetWrites.write(b).revalidate());
 			shrunk.remove(b);
 			shrunkBox.remove(b);
+			gameButtonSize.remove(b);
 		}
 	}
 
@@ -1747,6 +1986,11 @@ public class NativeOrbs
 		originalNoClickThrough.clear();
 		shrunk.clear();
 		shrunkBox.clear();
+		grownBoxes.clear();
+		gameButtonSize.clear();
+		fullFace.clear();
+		checkedGlobe = null;
+		checkedCompass = null;
 	}
 
 	/** restoreAll plus forgetting the remembered home places (logout, hop, shutdown). */

@@ -198,8 +198,12 @@ public final class ClickGuard implements MouseListener
 		Collection<Rectangle> now = drawnNow.get();
 		boolean inOuter = false;
 		boolean onFace = false;
+		boolean onShape = false;
+		boolean inSquare = false;
 		for (Rectangle r : concat(rings, now))
 		{
+			onShape |= sn.shape.containsPixel(r, p.x, p.y, r.width / 2.0);
+			inSquare |= r.contains(p);
 			if (sn.shape == OrbShape.CIRCLE)
 			{
 				onFace |= r.contains(p); // retain the native rectangular live spot for Rings and Classic
@@ -210,10 +214,6 @@ public final class ClickGuard implements MouseListener
 				onFace |= sn.shape.containsPixel(r, p.x, p.y, r.width / 2.0);
 			}
 		}
-		if (sn.shape != OrbShape.CIRCLE && !onFace)
-		{
-			return false;
-		}
 		boolean onTarget = false;
 		for (Rectangle t : sn.targets)
 		{
@@ -222,6 +222,16 @@ public final class ClickGuard implements MouseListener
 				onTarget = true;
 				break;
 			}
+		}
+		if (onTarget && inSquare && !onShape)
+		{
+			// tester 2026-12-12: a face's button covers its whole bounding box; its corners off the painted face (a
+			// ring's, a rounded square's) are never the orb
+			return true;
+		}
+		if (sn.shape != OrbShape.CIRCLE && !onFace)
+		{
+			return false;
 		}
 		if (sn.shape != OrbShape.CIRCLE)
 		{

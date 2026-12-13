@@ -104,10 +104,9 @@ public class NativeOrbsTest
 				verify(f.w, never()).setHidden(anyBoolean());
 			}
 		}
-		// the prayer box does not lie over the HP ring: it blocks clicks; the HP box lies over the prayer ring (40 px
-		// to its right) and so keeps the game's own flag: it would swallow that ring's clicks
+		// each box is its own face (tester 2026-12-12), so neither lies over the other ring: both block clicks
 		assertTrue(orbs.get(Orb.PRAYER)[0].noClickThrough);
-		assertFalse(orbs.get(Orb.HP)[0].noClickThrough);
+		assertTrue(orbs.get(Orb.HP)[0].noClickThrough);
 		// RUN was not given a ring but is enabled? no: apply(rings) = only HP and PRAYER enabled; RUN untouched
 		verify(orbs.get(Orb.RUN)[0].w, never()).setOpacity(anyInt());
 	}
@@ -119,11 +118,10 @@ public class NativeOrbsTest
 		n.apply(rings(Orb.HP));
 		Fake box = orbs.get(Orb.HP)[0];
 		Fake button = orbs.get(Orb.HP)[1];
-		// the BUTTON centre lands on the ring centre (300,300); the box itself is not resized
-		assertEquals(300, button.canvasX() + 15);
-		assertEquals(300, button.canvasY() + 15);
-		assertEquals(57, box.width);
-		assertEquals(30, button.width);
+		// tester 2026-12-12: the button (and its box) is the whole face, so every pixel of it is the game's orb
+		assertEquals(rings(Orb.HP).get(Orb.HP), new Rectangle(button.canvasX(), button.canvasY(), button.width, button.height));
+		assertEquals(32, box.width);
+		assertEquals(32, button.width);
 	}
 
 	@Test
@@ -173,7 +171,7 @@ public class NativeOrbsTest
 		assertEquals(20, hp.canvasY());
 		assertEquals(0, hp.opacity);
 		// the still-moved ones are on their rings
-		assertEquals(300, orbs.get(Orb.PRAYER)[1].canvasX() + 15);
+		assertEquals(300, orbs.get(Orb.PRAYER)[1].canvasX() + 16); // the button is the 32 px face
 	}
 
 	@Test
@@ -188,7 +186,7 @@ public class NativeOrbsTest
 		assertFalse(spec.noClickThrough);
 		// it had a ring, then loses it (hide spec without special): home again, still invisible
 		n.apply(rings(Orb.HP, Orb.PRAYER, Orb.SPEC), EnumSet.of(Orb.HP, Orb.PRAYER, Orb.SPEC));
-		assertEquals(300 + 80, orbs.get(Orb.SPEC)[1].canvasX() + 15);
+		assertEquals(300 + 80, orbs.get(Orb.SPEC)[1].canvasX() + 16); // the button is the 32 px face
 		n.apply(rings(Orb.HP, Orb.PRAYER), EnumSet.of(Orb.HP, Orb.PRAYER, Orb.SPEC));
 		assertEquals(810, spec.canvasX());
 		assertEquals(20 + 36 * 3, spec.canvasY());
@@ -226,8 +224,8 @@ public class NativeOrbsTest
 		r.put(Orb.HP, new Rectangle(900 - 16, 90 - 16, 32, 32));
 		n.apply(r);
 		Fake button = orbs.get(Orb.HP)[1];
-		assertEquals(900, button.canvasX() + 15);
-		assertEquals(90, button.canvasY() + 15);
+		// tester 2026-12-12: the button is the whole 32 px face
+		assertEquals(new Rectangle(900 - 16, 90 - 16, 32, 32), new Rectangle(button.canvasX(), button.canvasY(), button.width, button.height));
 		verify(container.w, never()).setOriginalWidth(anyInt());
 		verify(container.w, never()).setForcedPosition(anyInt(), anyInt());
 	}
@@ -309,8 +307,8 @@ public class NativeOrbsTest
 		NativeOrbs n = new NativeOrbs(client);
 		n.apply(rings(Orb.PRAYER));
 		Fake button = orbs.get(Orb.PRAYER)[1];
-		assertEquals(300, button.canvasX() + 15);
-		assertEquals(300, button.canvasY() + 15);
+		assertEquals(300, button.canvasX() + 16);
+		assertEquals(300, button.canvasY() + 16);
 		assertEquals(255, orbs.get(Orb.PRAYER)[0].opacity);
 	}
 

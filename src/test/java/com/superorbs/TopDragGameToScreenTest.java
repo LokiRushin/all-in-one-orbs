@@ -5,7 +5,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.superorbs.data.Cfg;
@@ -19,9 +18,7 @@ import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
-import java.lang.reflect.Constructor;
 import net.runelite.api.gameval.InterfaceID;
-import net.runelite.client.config.RuneLiteConfig;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.stretchedmode.StretchedModePlugin;
 import net.runelite.client.plugins.stretchedmode.TranslateMouseListener;
@@ -63,7 +60,7 @@ public class TopDragGameToScreenTest
 		int scale = displayScale * 100;
 		int pad = OrbPainter.pad(displayScale);
 		int radius = OrbPainter.radius(displayScale);
-		MouseManager mouse = mouseManager();
+		MouseManager mouse = GameToScreen.mouseManager();
 		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "groupOrbs", false, "look", look,
 			"scalePercent", scale, "orbEnabled_HP", false, "orbEnabled_PRAYER", false, "orbEnabled_SPEC", false), g ->
 		{
@@ -156,7 +153,7 @@ public class TopDragGameToScreenTest
 	@Test
 	public void stretchCanBeTurnedOnAfterTheOrbsHaveRegistered() throws ReflectiveOperationException
 	{
-		MouseManager mouse = mouseManager();
+		MouseManager mouse = GameToScreen.mouseManager();
 		Dimension logical = new Dimension(1000, 800);
 		Dimension display = new Dimension(1920, 1080);
 		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "groupOrbs", false), g ->
@@ -201,7 +198,7 @@ public class TopDragGameToScreenTest
 	public void aMovedRingNeverCoversTheOpenMenu() throws ReflectiveOperationException
 	{
 		Dimension logical = new Dimension(1000, 600);
-		MouseManager mouse = mouseManager();
+		MouseManager mouse = GameToScreen.mouseManager();
 		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "groupOrbs", false,
 			"orbEnabled_HP", false, "orbEnabled_PRAYER", false, "orbEnabled_SPEC", false), g ->
 		{
@@ -258,13 +255,6 @@ public class TopDragGameToScreenTest
 		{
 			game.shutDown();
 		}
-	}
-
-	private static MouseManager mouseManager() throws ReflectiveOperationException
-	{
-		Constructor<MouseManager> constructor = MouseManager.class.getDeclaredConstructor(RuneLiteConfig.class);
-		constructor.setAccessible(true);
-		return constructor.newInstance(mock(RuneLiteConfig.class));
 	}
 
 	private static Point centre(GameToScreen.Frame frame, String context)

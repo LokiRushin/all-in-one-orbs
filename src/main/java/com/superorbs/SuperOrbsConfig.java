@@ -32,7 +32,7 @@ public interface SuperOrbsConfig extends Config
 	@ConfigSection(name = "Layout", description = "Which orbs show and how they sit: grouping, order, spacing, click behaviour, minimap toggle, side panel and detached minimap.", position = 10, closedByDefault = true)
 	String layoutSection = "layout";
 
-	@ConfigSection(name = "Look", description = "Orb shape, outlines, icons, number colours, dimming, extra text and motion.", position = 20, closedByDefault = true)
+	@ConfigSection(name = "Look", description = "Orb shape, outlines, icons, number colours, dimming, extra text, motion and the overhead prayer icons.", position = 20, closedByDefault = true)
 	String lookSection = "look";
 
 	@ConfigSection(name = "Compass", description = "Click a wedge of the compass to face that way, the wedge lines and shade, and all four letters.", position = 25, closedByDefault = true)
@@ -62,7 +62,7 @@ public interface SuperOrbsConfig extends Config
 	@ConfigSection(name = "Fine tuning", description = "Numbers few people change: the reminder delay, the flick trainer's timing and the metronome volumes.", position = 100, closedByDefault = true)
 	String fineTuningSection = "finetuning";
 
-	@ConfigItem(keyName = "preset", name = "Preset", description = "Applies the Minimal (default), PvM or Everything tick boxes. Editing a preset tick box in this panel switches to Custom.", position = 0)
+	@ConfigItem(keyName = "preset", name = "Preset", description = "Applies the Minimal (default), PvM or Everything feature tick boxes; your layout stays. Editing one in this panel switches to Custom.", position = 0)
 	default Preset preset()
 	{
 		return Preset.MINIMAL;
@@ -108,7 +108,7 @@ public interface SuperOrbsConfig extends Config
 	@ConfigItem(
 		keyName = "scalePercent",
 		name = "UI scale",
-		description = "Changes orb size from 60 to 200% (default 100%). Hover an enlarged status orb to see its click area.",
+		description = "Changes orb size from 60 to 200% (default 100%). The whole face of a status orb clicks.",
 		position = 1
 	)
 	@Units(Units.PERCENT)
@@ -379,8 +379,8 @@ public interface SuperOrbsConfig extends Config
 		return 100;
 	}
 
-	@ConfigItem(keyName = "size_WORLD_MAP", name = "World map orb size",
-		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
+	@ConfigItem(keyName = "size_WORLD_MAP", name = "World map layout size",
+		description = "Space kept for the game's button, as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
 		position = 7, section = layoutSection)
 	@Units(Units.PERCENT)
 	@Range(min = 50, max = 200)
@@ -389,8 +389,8 @@ public interface SuperOrbsConfig extends Config
 		return 100;
 	}
 
-	@ConfigItem(keyName = "size_XP_ORB", name = "XP orb size",
-		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
+	@ConfigItem(keyName = "size_XP_ORB", name = "XP layout size",
+		description = "Space kept for the game's button, as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
 		position = 8, section = layoutSection)
 	@Units(Units.PERCENT)
 	@Range(min = 50, max = 200)
@@ -407,16 +407,16 @@ public interface SuperOrbsConfig extends Config
 		return true;
 	}
 
-	@ConfigItem(keyName = "orbEnabled_WORLD_MAP", name = "Show world map orb",
-		description = "Moves and styles the world map button with the other orbs (default on). Switch off for the game's button.",
+	@ConfigItem(hidden = true, keyName = "orbEnabled_WORLD_MAP", name = "Show world map orb",
+		description = "Kept for old settings: on moves the game's button with the orbs, off leaves it in the game's place.",
 		position = 21, section = layoutSection)
 	default boolean orbEnabled_WORLD_MAP()
 	{
 		return true;
 	}
 
-	@ConfigItem(keyName = "orbEnabled_XP_ORB", name = "Show XP orb",
-		description = "Moves and styles the XP drops button with the other orbs (default on). Switch off for the game's button.",
+	@ConfigItem(hidden = true, keyName = "orbEnabled_XP_ORB", name = "Show XP orb",
+		description = "Kept for old settings: on moves the game's button with the orbs, off leaves it in the game's place.",
 		position = 22, section = layoutSection)
 	default boolean orbEnabled_XP_ORB()
 	{
@@ -450,7 +450,7 @@ public interface SuperOrbsConfig extends Config
 	@ConfigItem(
 		keyName = "minimapToggleMenu",
 		name = "Right-click Show/Hide minimap",
-		description = "Adds Show or Hide minimap, and Show world map orb while it is hidden, to each ring's and control's right-click menu (default on).",
+		description = "Adds Show or Hide minimap to each ring's and control's right-click menu (default on).",
 		position = 15,
 		section = layoutSection
 	)
@@ -482,13 +482,13 @@ public interface SuperOrbsConfig extends Config
 	@ConfigItem(
 		keyName = "detachedMinimap",
 		name = "Detached minimap",
-		description = "Alt-drag the visible minimap and its buttons as one block in resizable mode (default off).",
+		description = "Alt-drag the minimap and its buttons anywhere in resizable mode; Alt + right-click puts it back (default on).",
 		position = 18,
 		section = layoutSection
 	)
 	default boolean detachedMinimap()
 	{
-		return false;
+		return true;
 	}
 
 	@ConfigItem(
@@ -580,7 +580,7 @@ public interface SuperOrbsConfig extends Config
 	}
 
 	@ConfigItem(keyName = "rim", name = "Rim",
-		description = "Dark (default), Silver or None for Rings, both square looks, and the compass and world map in every look.",
+		description = "Dark (default), Silver or None for Rings, both square looks, and the compass in every look.",
 		position = 14, section = lookSection)
 	default com.superorbs.model.RimStyle rim()
 	{
@@ -673,6 +673,94 @@ public interface SuperOrbsConfig extends Config
 	default int barWidth_SPEC()
 	{
 		return 16;
+	}
+
+	@ConfigItem(keyName = "railSide_HP", name = "Hitpoints bar rail side",
+		description = "Side of the hitpoints bar's timer rail in Bars: Left and Right run along it, Top and Bottom across its ends (default Left).",
+		position = 24, section = lookSection)
+	default com.superorbs.model.RailSide railSide_HP()
+	{
+		return com.superorbs.model.RailSide.LEFT;
+	}
+
+	@ConfigItem(keyName = "railGap_HP", name = "Hitpoints bar rail gap",
+		description = "Clear space between the hitpoints bar's timer rail and the bar in Bars, 0 to 10 pixels at normal scale (default 1); 0 makes them touch.",
+		position = 25, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 0, max = 10)
+	default int railGap_HP()
+	{
+		return 1;
+	}
+
+	@ConfigItem(keyName = "railSide_PRAYER", name = "Prayer bar rail side",
+		description = "Side of the prayer bar's timer rail in Bars: Left and Right run along it, Top and Bottom across its ends (default Left).",
+		position = 26, section = lookSection)
+	default com.superorbs.model.RailSide railSide_PRAYER()
+	{
+		return com.superorbs.model.RailSide.LEFT;
+	}
+
+	@ConfigItem(keyName = "railGap_PRAYER", name = "Prayer bar rail gap",
+		description = "Clear space between the prayer bar's timer rail and the bar in Bars, 0 to 10 pixels at normal scale (default 1); 0 makes them touch.",
+		position = 27, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 0, max = 10)
+	default int railGap_PRAYER()
+	{
+		return 1;
+	}
+
+	@ConfigItem(keyName = "railSide_RUN", name = "Run bar rail side",
+		description = "Side of the run bar's timer rail in Bars: Top and Bottom run along it, Left and Right across its ends (default Bottom).",
+		position = 28, section = lookSection)
+	default com.superorbs.model.RailSide railSide_RUN()
+	{
+		return com.superorbs.model.RailSide.BOTTOM;
+	}
+
+	@ConfigItem(keyName = "railGap_RUN", name = "Run bar rail gap",
+		description = "Clear space between the run bar's timer rail and the bar in Bars, 0 to 10 pixels at normal scale (default 1); 0 makes them touch.",
+		position = 29, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 0, max = 10)
+	default int railGap_RUN()
+	{
+		return 1;
+	}
+
+	@ConfigItem(keyName = "railSide_SPEC", name = "Special attack bar rail side",
+		description = "Side of the special attack bar's timer rail in Bars: Top and Bottom run along it, Left and Right across its ends (default Bottom).",
+		position = 30, section = lookSection)
+	default com.superorbs.model.RailSide railSide_SPEC()
+	{
+		return com.superorbs.model.RailSide.BOTTOM;
+	}
+
+	@ConfigItem(keyName = "railGap_SPEC", name = "Special attack bar rail gap",
+		description = "Clear space between the special attack bar's timer rail and the bar in Bars, 0 to 10 pixels at normal scale (default 1); 0 makes them touch.",
+		position = 31, section = lookSection)
+	@Units(Units.PIXELS)
+	@Range(min = 0, max = 10)
+	default int railGap_SPEC()
+	{
+		return 1;
+	}
+
+	@ConfigItem(keyName = "hoverGlow", name = "Hover glow",
+		description = "Glows around status orbs and bars under the mouse (default on). The covered shade stays when off.",
+		position = 32, section = lookSection)
+	default boolean hoverGlow()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "overheadIcons", name = "Overhead prayer icons",
+		description = "Game (default) or Clean: the same symbol over every player's head without the round badge. Other players see no change.",
+		position = 33, section = lookSection)
+	default com.superorbs.model.OverheadStyle overheadIcons()
+	{
+		return com.superorbs.model.OverheadStyle.GAME;
 	}
 
 	@ConfigItem(
@@ -1011,10 +1099,10 @@ public interface SuperOrbsConfig extends Config
 		return new Color(0x686256);
 	}
 
-	@ConfigItem(
+	@ConfigItem(hidden = true,
 		keyName = "customWorldMapRingColour",
 		name = "Custom World map ring colour",
-		description = "Use your chosen colour for the World map frame (default off, game colour).",
+		description = "Kept for old settings only; the world map and XP buttons show the game's own art.",
 		position = 21,
 		section = coloursSection
 	)
@@ -1023,10 +1111,10 @@ public interface SuperOrbsConfig extends Config
 		return false;
 	}
 
-	@ConfigItem(
+	@ConfigItem(hidden = true,
 		keyName = "ringColourWorldMap",
 		name = "World map ring colour",
-		description = "Choose the colour of the World map frame (default #686256). Needs 'Custom World map ring colour' on.",
+		description = "Kept for old settings only; the world map and XP buttons show the game's own art.",
 		position = 22,
 		section = coloursSection
 	)
@@ -1035,10 +1123,10 @@ public interface SuperOrbsConfig extends Config
 		return new Color(0x686256);
 	}
 
-	@ConfigItem(
+	@ConfigItem(hidden = true,
 		keyName = "customWorldMapInnerColour",
 		name = "Custom World map inner colour",
-		description = "Use your chosen colour for the World map background behind the game art (default off, game colour).",
+		description = "Kept for old settings only; the world map and XP buttons show the game's own art.",
 		position = 23,
 		section = coloursSection
 	)
@@ -1047,10 +1135,10 @@ public interface SuperOrbsConfig extends Config
 		return false;
 	}
 
-	@ConfigItem(
+	@ConfigItem(hidden = true,
 		keyName = "innerColourWorldMap",
 		name = "World map inner colour",
-		description = "Choose the colour of the World map background behind the game art (default #686256). Needs 'Custom World map inner colour' on.",
+		description = "Kept for old settings only; the world map and XP buttons show the game's own art.",
 		position = 24,
 		section = coloursSection
 	)
@@ -1059,10 +1147,10 @@ public interface SuperOrbsConfig extends Config
 		return new Color(0x686256);
 	}
 
-	@ConfigItem(
+	@ConfigItem(hidden = true,
 		keyName = "customXpOrbRingColour",
 		name = "Custom XP orb ring colour",
-		description = "Use your chosen colour for the XP orb frame (default off, game colour).",
+		description = "Kept for old settings only; the world map and XP buttons show the game's own art.",
 		position = 25,
 		section = coloursSection
 	)
@@ -1071,10 +1159,10 @@ public interface SuperOrbsConfig extends Config
 		return false;
 	}
 
-	@ConfigItem(
+	@ConfigItem(hidden = true,
 		keyName = "ringColourXpOrb",
 		name = "XP orb ring colour",
-		description = "Choose the colour of the XP orb frame (default #686256). Needs 'Custom XP orb ring colour' on.",
+		description = "Kept for old settings only; the world map and XP buttons show the game's own art.",
 		position = 26,
 		section = coloursSection
 	)
@@ -1083,10 +1171,10 @@ public interface SuperOrbsConfig extends Config
 		return new Color(0x686256);
 	}
 
-	@ConfigItem(
+	@ConfigItem(hidden = true,
 		keyName = "customXpOrbInnerColour",
 		name = "Custom XP orb inner colour",
-		description = "Use your chosen colour for the XP orb background behind the game art (default off, game colour).",
+		description = "Kept for old settings only; the world map and XP buttons show the game's own art.",
 		position = 27,
 		section = coloursSection
 	)
@@ -1095,10 +1183,10 @@ public interface SuperOrbsConfig extends Config
 		return false;
 	}
 
-	@ConfigItem(
+	@ConfigItem(hidden = true,
 		keyName = "innerColourXpOrb",
 		name = "XP orb inner colour",
-		description = "Choose the colour of the XP orb background behind the game art (default #686256). Needs 'Custom XP orb inner colour' on.",
+		description = "Kept for old settings only; the world map and XP buttons show the game's own art.",
 		position = 28,
 		section = coloursSection
 	)
@@ -1218,7 +1306,7 @@ public interface SuperOrbsConfig extends Config
 	@ConfigItem(
 		keyName = "drainLine",
 		name = "Drain progress ring",
-		description = "In Rings and square looks, tracks the next point lost and stays full with prayers off (default on). Switch off to show your points.",
+		description = "Ring and bar rail count ticks with active prayers and hold while off (default on). Switch off to show your points.",
 		position = 0,
 		section = prayerSection
 	)
@@ -1816,5 +1904,13 @@ public interface SuperOrbsConfig extends Config
 	default Color compassNorthMarkColour()
 	{
 		return new Color(0xFFFF0000, true);
+	}
+
+	@ConfigItem(keyName = "sidebarButton", name = "Show sidebar button",
+		description = "Opens the orbs panel from RuneLite's sidebar (default on). Turning this off keeps the settings list and Alt-drag available.",
+		position = 23, section = layoutSection)
+	default boolean sidebarButton()
+	{
+		return true;
 	}
 }

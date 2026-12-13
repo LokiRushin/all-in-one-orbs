@@ -196,9 +196,10 @@ public class ClickBoxMatrixTest
 		Frame f = g.frame();
 		Rectangle ring = f.rects.get(Orb.HP);
 		Rectangle btn = button(g, Orb.HP);
-		// a point of the ring outside the 26 px circle (the ring is 64 px at 200 %)
-		Point miss = new Point(ring.x + 4, (int) ring.getCenterY());
-		assertFalse(btn.contains(miss));
+		// tester 2026-12-12: the whole face is the game's button now; a corner of its box off the ring is what the
+		// guard still takes
+		assertTrue("the face is on the button", btn.contains(new Point(ring.x + 4, (int) ring.getCenterY())));
+		Point miss = new Point(ring.x + 1, ring.y + 1);
 		ClickGuard guard = g.plugin.clickGuard();
 		assertTrue(guard.wouldReachTheWorld(miss));
 		MouseEvent left = press(MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK, miss);

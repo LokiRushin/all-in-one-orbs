@@ -61,7 +61,9 @@ public class SquareLiveLayoutTest
 					if (look != OrbLook.RINGS)
 					{
 						int top = frame.canvas.get(Orb.SPEC).y;
-						assertTrue(game.plugin.clickGuard().wouldReachTheWorld(new Point(spec.x, top)));
+						// tester 2026-12-12: the face's top row is the game's button now (it was only consumed)
+						assertTrue(game.buttonBox(Orb.SPEC).contains(spec.x, top));
+						assertFalse(game.plugin.clickGuard().wouldReachTheWorld(new Point(spec.x, top)));
 						assertFalse(game.plugin.clickGuard().wouldReachTheWorld(new Point(spec.x, top - 1)));
 					}
 				}
@@ -176,9 +178,9 @@ public class SquareLiveLayoutTest
 			game.gameState(GameState.LOGGED_IN);
 			assertEquals(SAVED.get(Orb.RUN), centre(game.frame(), Orb.RUN));
 			assertEquals(new Point(512, 328), compass.w.getBounds().getLocation());
-			assertTrue(box.w.getBounds().intersects(compass.w.getBounds()));
+			// the box is the face since the tester's report (2026-12-12): it no longer even reaches the compass
 			assertFalse(game.buttonBox(Orb.RUN).intersects(compass.w.getBounds()));
-			assertFalse(box.noClickThrough);
+			assertFalse(box.w.getBounds().intersects(compass.w.getBounds()));
 			assertCompassClickPasses(game, compass.canvasX(), 340);
 		}
 		finally

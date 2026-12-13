@@ -18,7 +18,7 @@ public enum Feature
 	MINIMAP_TOGGLE_MENU("minimapToggleMenu", "layout", "xxx"),
 	MINIMAP_TOGGLE_BUTTON("minimapToggleButton", "layout", "---"),
 	HIDE_WITH_SIDE_PANEL("hideWithSidePanel", "layout", "---"),
-	DETACHED_MINIMAP("detachedMinimap", "layout", "---"),
+	DETACHED_MINIMAP("detachedMinimap", "layout", "xxx"),
 	DIM_WHEN_OFF("dimWhenOff", "look", "xxx"),
 	SHOW_NUMBER_HP("showNumber_HP", "look", "xxx"),
 	SHOW_NUMBER_PRAYER("showNumber_PRAYER", "look", "xxx"),
@@ -95,6 +95,26 @@ public enum Feature
 	public String section()
 	{
 		return section;
+	}
+
+	/**
+	 * Whether Minimal / PvM / Everything write this tick box. Since the side panel (owner 2026-12-12) a preset only
+	 * means "which features the orbs have": the feature sections (Hitpoints, Prayer, Run, Special attack, Alerts and
+	 * sounds) are owned; placement (Together/Separate), which orbs show, the hide boxes, the minimap toggles, the number
+	 * look and Reduced motion are the player's own and a preset click never changes them.
+	 */
+	public boolean presetOwned()
+	{
+		switch (section)
+		{
+			case "layout":
+			case "hide":
+			case "look":
+			case "":
+				return false;
+			default:
+				return true;
+		}
 	}
 
 	public boolean defaultIn(Preset p)

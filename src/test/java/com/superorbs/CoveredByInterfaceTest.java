@@ -117,6 +117,9 @@ public class CoveredByInterfaceTest
 			when(g.client.getTopLevelInterfaceId()).thenReturn(InterfaceID.TOPLEVEL_OSRS_STRETCH);
 			Fake floater = g.addWidget(InterfaceID.ToplevelOsrsStretch.FLOATER, 0, 0, 1000, 800);
 			Fake map = g.addWidget(floater, InterfaceID.Worldmap.UNIVERSE, 0, 0, 1000, 800);
+			when(map.w.getId()).thenReturn(InterfaceID.Worldmap.UNIVERSE);
+			// the full-screen map: its window fills the screen
+			g.addWidget(map, InterfaceID.Worldmap.WINDOW, 0, 0, 1000, 800);
 			when(floater.w.getNestedChildren()).thenReturn(new Widget[]{map.w});
 			for (int i = 0; i < 3; i++)
 			{
@@ -127,6 +130,58 @@ public class CoveredByInterfaceTest
 		finally
 		{
 			g.shutDown();
+		}
+	}
+
+	/**
+	 * Tester 2026-12-12 (clip F): the floating world map is a window inside a root that fills the floater layer. A map
+	 * window away from the orbs leaves every ring drawn and in place, the game's orbs hidden, nothing rewritten.
+	 */
+	@Test
+	public void aFloatingWorldMapAwayFromTheOrbsLeavesThemPut()
+	{
+		for (boolean grouped : new boolean[]{false, true})
+		{
+			GameToScreen g = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "groupOrbs", grouped));
+			try
+			{
+				GameToScreen.Frame f = null;
+				for (int i = 0; i < 30; i++)
+				{
+					f = g.frame();
+				}
+				java.util.Map<Orb, Rectangle> before = new java.util.EnumMap<>(f.canvas);
+				assertTrue(grouped + ": rings drawn", before.size() >= 3);
+				when(g.client.getTopLevelInterfaceId()).thenReturn(InterfaceID.TOPLEVEL_OSRS_STRETCH);
+				Fake floater = g.addWidget(InterfaceID.ToplevelOsrsStretch.FLOATER, 0, 0, 1000, 800);
+				Fake map = g.addWidget(floater, InterfaceID.Worldmap.UNIVERSE, 0, 0, 1000, 800);
+				when(map.w.getId()).thenReturn(InterfaceID.Worldmap.UNIVERSE);
+				Fake window = g.addWidget(map, InterfaceID.Worldmap.WINDOW, 20, 20, 500, 400);
+				when(floater.w.getNestedChildren()).thenReturn(new Widget[]{map.w});
+				for (int i = 0; i < 5; i++)
+				{
+					f = g.frame();
+					for (Orb o : before.keySet())
+					{
+						assertTrue(grouped + " frame " + i + ": " + o + " still drawn", f.drawn(o));
+						assertTrue(grouped + " frame " + i + ": " + o + " in place", before.get(o).equals(f.canvas.get(o)));
+						assertFalse(grouped + " frame " + i + ": " + o + " game orb hidden", f.gameOrbVisible(o));
+					}
+				}
+				assertTrue("settled: nothing rewritten", g.plugin.frameWrites == 0);
+				// dragged over the HP ring: that ring lets go, as for any interface
+				Rectangle hp = before.get(Orb.HP);
+				when(window.w.getBounds()).thenReturn(new Rectangle(hp.x - 10, hp.y - 10, 300, 200));
+				for (int i = 0; i < 3; i++)
+				{
+					f = g.frame();
+				}
+				assertFalse(grouped + ": not drawn under the map window", f.drawn(Orb.HP));
+			}
+			finally
+			{
+				g.shutDown();
+			}
 		}
 	}
 

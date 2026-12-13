@@ -187,8 +187,10 @@ public class FrameCostTest
 		// and +3/+4 config reads (its switch); widget calls unchanged
 		// review 2, item 8: the prayers are read from their varps, 30 switches only when those change (was 56); with no
 		// game part hidden, GameParts reads only the four minimap masks (getWidget 175 / 197 -> 121 / 143)
-		pin("GROUP", steadyFrame(), 760, 121, 0, 170);
-		pin("SINGLE", steadyFrame("groupOrbs", false), 820, 143, 0, 171);
+		// owner 2026-12-13, Detached minimap on by default: +2 getWidget (the minimap container looked up for the
+		// layout cache's inputs, both layouts while none is shown, as in this harness); widget calls unchanged
+		pin("GROUP", steadyFrame(), 760, 123, 0, 170);
+		pin("SINGLE", steadyFrame("groupOrbs", false), 820, 145, 0, 171);
 	}
 
 	@Test
@@ -245,12 +247,12 @@ public class FrameCostTest
 			Fake box = g.gameOrb(Orb.PRAYER)[0];
 			for (int y : new int[] {face.y + 3, face.y + face.height - 4})
 			{
+				// tester 2026-12-12: the button is the whole bar, so nothing has to follow the pointer: no write at all
 				Mockito.clearInvocations(box.w);
 				g.mouseAt((int) face.getCenterX(), y, 0);
 				g.frame();
-				assertEquals(2, g.plugin.frameWrites);
-				Mockito.verify(box.w).setForcedPosition(anyInt(), anyInt());
-				Mockito.verify(box.w).revalidate();
+				assertEquals(0, g.plugin.frameWrites);
+				Mockito.verify(box.w, Mockito.never()).setForcedPosition(anyInt(), anyInt());
 				assertTrue(g.gameOrb(Orb.PRAYER)[1].w.getBounds().contains((int) face.getCenterX(), y));
 				g.frame();
 				assertEquals(0, g.plugin.frameWrites);

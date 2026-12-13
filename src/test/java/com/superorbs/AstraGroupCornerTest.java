@@ -38,8 +38,11 @@ public class AstraGroupCornerTest
 				for (int[] c : new int[][] {{b.x, b.y}, {b.x + b.width - 1, b.y}, {b.x, b.y + b.height - 1},
 					{b.x + b.width - 1, b.y + b.height - 1}})
 				{
+					// tester 2026-12-12: the button is the face's whole box; a corner off the rounded face is never the
+					// orb (the press is consumed there)
 					assertTrue(scale + "%: " + o + " button corner " + c[0] + "," + c[1] + " off the face " + ring + " " + b,
-						OrbShape.ROUNDED_SQUARE.containsPixel(ring, c[0], c[1], ring.width / 2.0));
+						OrbShape.ROUNDED_SQUARE.containsPixel(ring, c[0], c[1], ring.width / 2.0)
+							|| g.plugin.clickGuard().wouldReachTheWorld(new java.awt.Point(c[0], c[1])));
 				}
 			}
 		}

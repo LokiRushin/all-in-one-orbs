@@ -118,6 +118,9 @@ public class DetachedMinimap
 	private String lastWhy;
 	private volatile Handle handle;
 	private volatile Dimension size;
+	private Widget sizedContainer;
+	/** Unlike the published handle size, survives a temporarily hidden widget. */
+	private Dimension nativeSize;
 	/** the container this class moved (restored even after a layout switch replaced it) */
 	private Widget moved;
 	/** parts outside the container that were moved by the same amount */
@@ -127,6 +130,23 @@ public class DetachedMinimap
 	private boolean applied;
 	/** the handle position this class set itself (= not dragged by the player) */
 	private Point lastDefault;
+	/** Where the player Alt-dragged the block with this plugin's own drag (null = never; saved in our config). */
+	private volatile com.superorbs.layout.MinimapSpot spot;
+	/** The container's top-left while an Alt-drag is in progress (null = none). */
+	private volatile Point live;
+	/** The container where it is shown now (client thread writes; read by the drag pick), null while not placeable. */
+	private volatile Rectangle shownAt;
+	private volatile Rectangle plannedMask;
+
+	public Rectangle plannedMask()
+	{
+		return plannedMask;
+	}
+
+	/** The container whose leftover forced spot was cleared once while it was never moved. */
+	private Widget tookHold;
+	/** The visible parts where they are shown now, for the drag pick and the snap (never null). */
+	private volatile List<Rectangle> shownParts = java.util.Collections.emptyList();
 
 	void remember(LayoutState state)
 	{
@@ -136,9 +156,18 @@ public class DetachedMinimap
 		blocking.keySet().forEach(state::remember);
 	}
 
+	private volatile Point corner;
+
+	public void setCorner(Point offset)
+	{
+		corner = offset;
+	}
+
 	Object[] layoutInputs()
 	{
 		Handle h = wanted ? handle : null;
+		com.superorbs.layout.MinimapSpot own = wanted ? spot : null;
+		Point drag = wanted ? live : null;
 		Point pref = h == null ? null : h.getPreferredLocation();
 		Point target = null;
 		if (pref != null && !pref.equals(lastDefault))
@@ -146,9 +175,10 @@ public class DetachedMinimap
 			Point saved = h.savedCanvasLocation(canvas());
 			target = saved == null ? h.drawnLocation() : saved;
 		}
-		Widget c = wanted || classicSpot != null || modernSpot != null ? container() : null;
-		return new Object[] {wanted, classicSpot, modernSpot, h, pref == null ? null : new Point(pref),
-			target == null ? null : new Point(target), c, c != null && c.isHidden()};
+		Widget c = wanted || corner != null || classicSpot != null || modernSpot != null ? container() : null;
+		return new Object[] {wanted, classicSpot, modernSpot, corner, h, pref == null ? null : new Point(pref),
+			target == null ? null : new Point(target), c, c != null && c.isHidden(), own,
+			drag == null ? null : new Point(drag), c == null ? null : WidgetGeometry.bounds(c)};
 	}
 
 	public DetachedMinimap(Client client)
@@ -174,6 +204,84 @@ public class DetachedMinimap
 		return wanted;
 	}
 
+	/** The player's own saved spot (this plugin's Alt-drag), or null to keep the game's place / an older handle drag. */
+	public void setSpot(com.superorbs.layout.MinimapSpot spot)
+	{
+		this.spot = spot;
+	}
+
+	public com.superorbs.layout.MinimapSpot spot()
+	{
+		return spot;
+	}
+
+	/** The container's top-left while the player is dragging the block, null when no drag is in progress. */
+	public void setLiveTarget(Point topLeft)
+	{
+		this.live = topLeft == null ? null : new Point(topLeft);
+	}
+
+	/**
+	 * The container's bounds where the block is shown now (also in the game's own place), null when the block is not
+	 * shown or not placeable. Any thread.
+	 */
+	public Rectangle shownAt()
+	{
+		Rectangle r = shownAt;
+		return r == null ? null : new Rectangle(r);
+	}
+
+	/** The visible parts (minimap, compass, buttons, globe) where they are shown now; empty when not shown. Any thread. */
+	public List<Rectangle> shownParts()
+	{
+		return shownParts;
+	}
+
+	/**
+	 * True when the player moved the block (this plugin's drag or an older drag of the handle), or is dragging it now.
+	 * Without that the block is left completely alone: not one widget write (the option is on by default).
+	 */
+	private boolean placedByPlayer()
+	{
+		if (live != null || spot != null)
+		{
+			return true;
+		}
+		Handle h = handle;
+		Point pref = h == null ? null : h.getPreferredLocation();
+		return pref != null && !pref.equals(lastDefault);
+	}
+
+	private void noteShown(Widget c, boolean modernC, Point at, Rectangle home)
+	{
+		if (at == null)
+		{
+			plannedMask = null;
+			shownAt = null;
+			shownParts = java.util.Collections.emptyList();
+			return;
+		}
+		shownAt = new Rectangle(at.x, at.y, home.width, home.height);
+		List<Rectangle> out = new ArrayList<>();
+		Widget mask = client.getWidget(modernC ? MODERN_PARTS[0] : CLASSIC_PARTS[0]);
+		for (Widget w : parts(modernC, shownAt))
+		{
+			if (!w.isHidden())
+			{
+				Rectangle b = WidgetGeometry.bounds(w);
+				if (!b.isEmpty())
+				{
+					if (w == mask)
+					{
+						plannedMask = b;
+					}
+					out.add(b);
+				}
+			}
+		}
+		shownParts = java.util.Collections.unmodifiableList(out);
+	}
+
 	/**
 	 * Where RuneLite's own movable minimap (Alt-drag of RuneLite's minimap box) has put the block in the classic and in
 	 * the modern layout, or null when the player never moved it there. While the option is off the block is kept there
@@ -191,6 +299,11 @@ public class DetachedMinimap
 	 */
 	public boolean runeLiteSpotSaved()
 	{
+		if (classicSpot == null && modernSpot == null)
+		{
+			// nothing saved: no widget lookups on a steady frame (the option is on by default)
+			return false;
+		}
 		// review 3: only the spot of the layout shown now places this container (as apply() picks it)
 		Widget c = container();
 		if (c == null)
@@ -198,6 +311,17 @@ public class DetachedMinimap
 			return false;
 		}
 		return (c == client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER) ? modernSpot : classicSpot) != null;
+	}
+
+	/** Name of RuneLite's own minimap overlay for the layout shown now, null without a minimap. Client thread. */
+	public String coreOverlayNow()
+	{
+		Widget c = container();
+		if (c == null)
+		{
+			return null;
+		}
+		return c == client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER) ? CORE_OVERLAYS[0] : CORE_OVERLAYS[1];
 	}
 
 	/** A location RuneLite saved for one of its overlays (config group runelite: _preferredLocation, _origin*). */
@@ -328,6 +452,12 @@ public class DetachedMinimap
 	 * The current layout's container; the other layout's when the first is not there or hidden (the layout varbit and
 	 * the loaded interface could disagree for a moment; logged when it happens).
 	 */
+	public Rectangle containerBounds()
+	{
+		Widget c = container();
+		return c == null ? null : c.getBounds();
+	}
+
 	private Widget container()
 	{
 		boolean modern = modern();
@@ -357,6 +487,11 @@ public class DetachedMinimap
 	 */
 	public boolean followsRuneLite()
 	{
+		// WidgetOverlay also forces a repositioned corner, even during our own drag.
+		if (corner != null)
+		{
+			return true;
+		}
 		SavedSpot classic = classicSpot;
 		SavedSpot modern = modernSpot;
 		if (wanted || (classic == null && modern == null))
@@ -424,7 +559,12 @@ public class DetachedMinimap
 	public void reset()
 	{
 		restore();
+		sizedContainer = null;
+		nativeSize = null;
 		size = null;
+		plannedMask = null;
+		shownAt = null;
+		shownParts = java.util.Collections.emptyList();
 	}
 
 	/**
@@ -433,10 +573,13 @@ public class DetachedMinimap
 	 */
 	public void apply()
 	{
+		plannedMask = null;
+		shownAt = null;
+		shownParts = java.util.Collections.emptyList();
 		if (!wanted)
 		{
 			size = null;
-			if (classicSpot == null && modernSpot == null)
+			if (corner == null && classicSpot == null && modernSpot == null)
 			{
 				why("off");
 				return;
@@ -458,10 +601,46 @@ public class DetachedMinimap
 		boolean modernC = c == client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER);
 		SavedSpot saved = modernC ? modernSpot : classicSpot;
 		Point spot = saved == null ? null : saved.at(canvas());
+		Point offset = corner;
 		boolean follow = !wanted;
-		if (follow && spot == null)
+		if (follow && spot == null && offset == null)
 		{
 			why("off");
+			return;
+		}
+		if (!follow && spot == null && offset == null && !placedByPlayer())
+		{
+			// owner 2026-12-13: never moved = the game's own minimap, untouched (no forced spot, no click flag, nothing
+			// grown; the option is on by default now); the handle only lies over it so Alt shows the box. A forced spot
+			// left from before (RuneLite's own minimap overlay, since reset) is cleared once per container, so the game's
+			// place is read
+			if (tookHold != c)
+			{
+				WidgetWrites.write(c).setForcedPosition(-1, -1);
+				WidgetWrites.write(c).revalidate();
+				tookHold = c;
+			}
+			Rectangle home = WidgetGeometry.bounds(c);
+			if (home.width <= 0 || home.height <= 0)
+			{
+				size = null;
+				return;
+			}
+			why("detached, in the game's place");
+			updateSize(c, home);
+			Handle h = handle;
+			if (h != null)
+			{
+				// the handle lies on the block (RuneLite's Alt box) and follows the game's place on a resize
+				Point own = home.getLocation();
+				h.setDisplayLocation(null);
+				if (!own.equals(h.getPreferredLocation()))
+				{
+					h.setPreferredLocation(new Point(own));
+				}
+				lastDefault = new Point(own);
+			}
+			noteShown(c, modernC, home.getLocation(), home);
 			return;
 		}
 		if (moved == null)
@@ -482,6 +661,12 @@ public class DetachedMinimap
 			size = null;
 			return;
 		}
+		// CANVAS_TOP_RIGHT subtracts the widget width before clamping. Use its native
+		// width here, before the orb expander replaces it with the canvas width.
+		if (spot == null && offset != null)
+		{
+			spot = new Point(canvas().width + offset.x - home.width, offset.y);
+		}
 		applied = true;
 		if (follow)
 		{
@@ -491,6 +676,7 @@ public class DetachedMinimap
 			{
 				why("off, kept on RuneLite's own spot " + t + " (game's place " + home.getLocation() + ")");
 			}
+			Point shown = home.getLocation();
 			if (!t.equals(home.getLocation()))
 			{
 				List<Widget> controls = new ArrayList<>();
@@ -499,21 +685,23 @@ public class DetachedMinimap
 					add(controls, id);
 				}
 				addWorldMap(controls);
-				if (!moveParts(c, home, t, controls))
+				shown = moveParts(c, home, t, controls, true);
+				if (shown == null)
 				{
 					restore();
 				}
 			}
+			noteShown(c, modernC, shown, home);
 			return;
 		}
-		size = new Dimension(home.width, home.height);
+		updateSize(c, home);
 		Point target = target(home, spot);
 		if (log.isDebugEnabled())
 		{
 			why("detached: home " + home + ", target " + (target == null ? "own place" : target.toString())
 				+ ", RuneLite spot " + spot + ", handle " + (handle == null ? "none" : "set"));
 		}
-		List<Widget> parts = parts(modernC);
+		List<Widget> parts = parts(modernC, home);
 		// note each part's own click flag before anything grows: a grown click-blocking parent hands its flag to its
 		// layer children, and that must not be taken for the game's value
 		for (Widget w : parts)
@@ -523,8 +711,9 @@ public class DetachedMinimap
 				blocking.putIfAbsent(w, w.getNoClickThrough());
 			}
 		}
+		Point shown = home.getLocation();
 		if (home.width > canvas().width || home.height > canvas().height
-			|| (target != null && !moveParts(c, home, target, parts)))
+			|| (target != null && (shown = moveParts(c, home, target, parts, legacyTarget)) == null))
 		{
 			restore();
 			size = null;
@@ -538,14 +727,22 @@ public class DetachedMinimap
 				WidgetWrites.write(w).setNoClickThrough(true);
 			}
 		}
+		noteShown(c, modernC, shown, home);
 	}
 
-	/** Reposition external pieces as a unit and keep the native globe on the canvas at an edge. */
-	private boolean moveParts(Widget container, Rectangle home, Point target, List<Widget> parts)
+	/**
+	 * Reposition external pieces as a unit and keep the native globe on the canvas at an edge.
+	 *
+	 * @param byContainer true: the whole container stays on the canvas (RuneLite's spots and older handle drags, as
+	 *                    before); false (this plugin's Alt-drag, owner 2026-12-13): only what is visible must stay on
+	 *                    the canvas, so the minimap itself can sit flush against any canvas edge
+	 * @return the container's new canvas spot, null when the block does not fit
+	 */
+	private Point moveParts(Widget container, Rectangle home, Point target, List<Widget> parts, boolean byContainer)
 	{
 		List<Widget> outside = new ArrayList<>();
 		List<Point> outsideHome = new ArrayList<>();
-		Rectangle extent = new Rectangle(home);
+		Rectangle extent = byContainer ? new Rectangle(home) : null;
 		for (Widget w : parts)
 		{
 			if (w.isHidden())
@@ -560,24 +757,45 @@ public class DetachedMinimap
 			Rectangle bounds = WidgetGeometry.bounds(w);
 			if (!bounds.isEmpty())
 			{
-				extent.add(bounds);
+				if (extent == null)
+				{
+					extent = new Rectangle(bounds);
+				}
+				else
+				{
+					extent.add(bounds);
+				}
 			}
+		}
+		if (extent == null)
+		{
+			extent = new Rectangle(home);
 		}
 		Dimension screen = canvas();
 		if (extent.width > screen.width || extent.height > screen.height)
 		{
-			return false;
+			return null;
 		}
-		int dx = Math.max(-extent.x, Math.min(target.x - home.x, screen.width - extent.x - extent.width));
-		int dy = Math.max(-extent.y, Math.min(target.y - home.y, screen.height - extent.y - extent.height));
-		Point location = new Point(home.x + dx, home.y + dy);
 		// Grow shared ancestors before forcing any of the final positions.
 		expander.allowCanvasPosition(container);
 		for (Widget w : outside)
 		{
 			expander.allowCanvasPosition(w);
 		}
-		move(container, location);
+		int dx = Math.max(-extent.x, Math.min(target.x - home.x, screen.width - extent.x - extent.width));
+		int dy = Math.max(-extent.y, Math.min(target.y - home.y, screen.height - extent.y - extent.height));
+		Point location = new Point(home.x + dx, home.y + dy);
+		if (byContainer)
+		{
+			move(container, location);
+		}
+		else
+		{
+			// the container's empty margin may reach past the left / top canvas edge so the visible minimap sits flush
+			// there: a negative forced position works (the orb expander forces -64), only exactly -1 means "none"
+			Point at = moveAllowingNegative(container, location);
+			location = at;
+		}
 		if (wanted && handle != null)
 		{
 			handle.setDisplayLocation(location);
@@ -589,7 +807,22 @@ public class DetachedMinimap
 			extras.add(outside.get(i));
 			move(outside.get(i), new Point(h.x + dx, h.y + dy));
 		}
-		return true;
+		return location;
+	}
+
+	/** {@link #move} for the container of this plugin's own drag: may go left of / above its parent, never to -1. */
+	private Point moveAllowingNegative(Widget w, Point canvas)
+	{
+		Widget parent = w.getParent();
+		Rectangle pb = WidgetGeometry.bounds(parent);
+		int x = canvas.x - pb.x + parent.getScrollX();
+		int y = canvas.y - pb.y + parent.getScrollY();
+		// -1 is "no forced position" to the game: one pixel further in instead
+		x = x == -1 ? 0 : x;
+		y = y == -1 ? 0 : y;
+		WidgetWrites.write(w).setForcedPosition(x, y);
+		WidgetWrites.write(w).revalidate();
+		return new Point(x + pb.x - parent.getScrollX(), y + pb.y - parent.getScrollY());
 	}
 
 	private void move(Widget w, Point canvas)
@@ -615,14 +848,29 @@ public class DetachedMinimap
 			Math.max(0, Math.min(p.y, d.height - home.height)));
 	}
 
+	/** True while the target in use is an older drag of the handle (kept whole on the canvas, as before). */
+	private boolean legacyTarget;
+
 	private Point target(Rectangle home, Point spot)
 	{
+		legacyTarget = true;
 		Handle h = handle;
+		if (h != null)
+		{
+			h.setDisplayLocation(null);
+		}
+		// this plugin's own Alt-drag: the drag in progress, else the saved spot (owner 2026-12-13)
+		Point drag = live;
+		com.superorbs.layout.MinimapSpot placed = this.spot;
+		if (drag != null || placed != null)
+		{
+			legacyTarget = false;
+			return drag != null ? new Point(drag) : placed.at(home.getSize(), canvas());
+		}
 		if (h == null)
 		{
 			return null;
 		}
-		h.setDisplayLocation(null);
 		Point pref = h.getPreferredLocation();
 		Point own = home.getLocation();
 		// never dragged: starts where the player sees the minimap now (RuneLite's own spot if it was moved there,
@@ -649,7 +897,23 @@ public class DetachedMinimap
 		return saved == null && t.equals(own) ? null : t;
 	}
 
-	private List<Widget> parts(boolean modern)
+	private void updateSize(Widget container, Rectangle home)
+	{
+		Dimension screen = canvas();
+		if (home.width <= screen.width && home.height <= screen.height)
+		{
+			sizedContainer = container;
+			nativeSize = home.getSize();
+		}
+		else if (container == sizedContainer)
+		{
+			// Revalidation can leave the expander's computed dimensions in place.
+			home.setSize(nativeSize);
+		}
+		size = home.getSize();
+	}
+
+	private List<Widget> parts(boolean modern, Rectangle block)
 	{
 		List<Widget> out = new ArrayList<>();
 		for (int id : modern ? MODERN_PARTS : CLASSIC_PARTS)
@@ -661,6 +925,37 @@ public class DetachedMinimap
 			add(out, id);
 		}
 		addWorldMap(out);
+		// Start with the mask. A canvas-wide layer leaves no horizontal travel
+		// even though it fits the screen. Only the native block should constrain
+		// movement, hit testing and drop snapping.
+		if (wanted && !out.isEmpty())
+		{
+			Dimension screen = canvas();
+			Rectangle extent = new Rectangle(0, 0, -1, -1);
+			out.removeIf(w ->
+			{
+				if (w.isHidden())
+				{
+					return false;
+				}
+				Rectangle bounds = WidgetGeometry.bounds(w);
+				if (bounds.isEmpty())
+				{
+					return false;
+				}
+				Rectangle union = extent.union(bounds);
+				// Legacy handle layouts also move detached controls outside the block.
+				// Our drag accepts controls straddling the edge, such as the globe.
+				if (bounds.width > block.width || bounds.height > block.height
+					|| (!legacyTarget && !block.intersects(bounds))
+					|| union.width > screen.width || union.height > screen.height)
+				{
+					return true;
+				}
+				extent.setBounds(union);
+				return false;
+			});
+		}
 		return out;
 	}
 

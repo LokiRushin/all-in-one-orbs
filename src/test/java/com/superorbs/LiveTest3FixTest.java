@@ -61,11 +61,11 @@ public class LiveTest3FixTest
 				Point c = g.buttonCentre(o);
 				assertEquals(what + " " + o + " button on the ring", Math.round(ring.getCenterX()), c.x, 1);
 				assertEquals(what + " " + o + " button on the ring", Math.round(ring.getCenterY()), c.y, 1);
-				// the ring's top edge is outside the 26 px high button: a click there is consumed, never walks; the middle
-				// is the game's own click
+				// tester 2026-12-12: the ring's top edge is on the game's button now (the whole face is), so it clicks
+				// like the middle; a hidden button's face is consumed, never walks
 				Point top = new Point((int) Math.round(ring.getCenterX()), (int) Math.round(ring.getCenterY()) - ring.height / 2 + 1);
-				assertTrue(what + " " + o + " ring pixel outside the button is guarded", g.plugin.clickGuard().wouldReachTheWorld(top));
 				boolean live = o == Orb.HP ? hpButton : o == Orb.SPEC ? specButton : true;
+				assertEquals(what + " " + o + " the top edge", !live, g.plugin.clickGuard().wouldReachTheWorld(top));
 				// a hidden button (Cure, spec without a special) is no click target: a press there is consumed, not a hidden action
 				assertEquals(what + " " + o + " the middle", !live, g.plugin.clickGuard().wouldReachTheWorld(c));
 			}

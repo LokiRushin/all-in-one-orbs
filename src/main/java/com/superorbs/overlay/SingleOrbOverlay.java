@@ -77,7 +77,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		{
 			return Collections.emptyMap();
 		}
-		return Collections.singletonMap(orb, frameFoot.faceAtBox(requestedX, requestedY));
+		return Collections.singletonMap(orb, frameFoot.faceAt(requestedX, requestedY));
 	}
 
 	private volatile java.util.function.Supplier<com.superorbs.model.OrbLook> look;
@@ -106,15 +106,76 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	 */
 	public int[] resizedSettings()
 	{
-		java.awt.Dimension asked = getPreferredSize();
+		return settings(resizeFace == null ? getPreferredSize() : resizeFace.getSize());
+	}
+
+	private int[] settings(Dimension asked)
+	{
 		if (asked == null || !bars())
 		{
 			return null;
 		}
-		return com.superorbs.render.BarGeometry.settingsFor(orb, asked, com.superorbs.BarSizes.scale(config),
+		return com.superorbs.render.BarGeometry.settingsForFace(orb, asked, com.superorbs.BarSizes.scale(config),
 			com.superorbs.BarSizes.MIN_LENGTH, com.superorbs.BarSizes.MAX_LENGTH, com.superorbs.BarSizes.MIN_WIDTH,
 			com.superorbs.BarSizes.MAX_WIDTH, com.superorbs.BarSizes.length(config, orb),
 			com.superorbs.BarSizes.width(config, orb));
+	}
+
+	// RuneLite translates the preferred Point in place after setting the size. Compare with the
+	// previous render, but measure the fixed edges on the actual face (a drag anchor may differ).
+	private Rectangle resizeFace;
+	private Dimension lastRequest;
+	private boolean left, top;
+
+	public void updateResize(Rectangle previous, int width, int height, SingleSettle settle,
+		Map<Orb, Rectangle> faces)
+	{
+		Dimension request = getPreferredSize();
+		Point pref = getPreferredLocation();
+		Point[] last = rendered;
+		if (request == null || !bars() || pref == null || last == null || previous == null)
+		{
+			resizeFace = null;
+			lastRequest = null;
+			return;
+		}
+		if (request.equals(lastRequest) && last[0].equals(pref))
+		{
+			return;
+		}
+		if (lastRequest == null || request.width != lastRequest.width)
+		{
+			left = pref.x != last[0].x;
+		}
+		if (lastRequest == null || request.height != lastRequest.height)
+		{
+			top = pref.y != last[0].y;
+		}
+		lastRequest = new Dimension(request);
+		Dimension size = new Dimension(request);
+		if (size.width != previous.width)
+		{
+			size.width = settle.resizeSpan(orb, previous, faces, true, left, size.width, width);
+		}
+		if (size.height != previous.height)
+		{
+			size.height = settle.resizeSpan(orb, previous, faces, false, top, size.height, height);
+		}
+		int[] values = settings(size);
+		Dimension actual = com.superorbs.render.BarGeometry.face(orb, values[0], values[1],
+			com.superorbs.BarSizes.scale(config));
+		resizeFace = new Rectangle(previous.x + (left ? previous.width - actual.width : 0),
+			previous.y + (top ? previous.height - actual.height : 0), actual.width, actual.height);
+	}
+
+	public void finishResize(int width, int height)
+	{
+		if (resizeFace != null && canvasPlacement != null)
+		{
+			canvasPlacement.saveResize(resizeFace, width, height);
+		}
+		resizeFace = null;
+		lastRequest = null;
 	}
 
 	/** What this orb takes up now: an orb at its own size, or the bar (its resize while one is under way). */
@@ -155,8 +216,17 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		canvasPlacement = placement;
 	}
 
+	public boolean hasLegacyDrag()
+	{
+		return resizeFace == null && canvasPlacement != null && canvasPlacement.hasLegacyDrag();
+	}
+
 	public Point savedLocation(int width, int height)
 	{
+		if (resizeFace != null)
+		{
+			return resizeFace.getLocation();
+		}
 		return canvasPlacement == null ? null : canvasPlacement.at(width, height);
 	}
 
@@ -176,11 +246,10 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 			saved = new Point(requestedX, requestedY);
 		}
 		Footprint f = frameFoot;
-		int heightWithLabel = f.boxHeight + (frameHasLabel ? OrbPainter.labelStrip(frameScale) : 0);
-		int x = f.clampBoxX(saved.x, width, manual);
-		int y = f.clampBoxY(saved.y, height, heightWithLabel - f.boxHeight, manual);
+		int x = f.clampFaceX(saved.x, width, manual);
+		int y = f.clampFaceY(saved.y, height, frameHasLabel ? OrbPainter.labelStrip(frameScale) : 0, manual);
 		displayLocation = new Point(x, y);
-		return Collections.singletonMap(orb, f.faceAtBox(x, y));
+		return Collections.singletonMap(orb, f.faceAt(x, y));
 	}
 
 	private volatile HoverSource hover = o -> 0;
@@ -244,7 +313,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	public java.awt.Point defaultLocation(java.awt.Point canvasCentre)
 	{
 		Footprint f = footprintNow();
-		return OrbBounds.at(new java.awt.Point(f.centreX, f.centreY), canvasCentre);
+		return OrbBounds.at(new java.awt.Point(f.faceWidth / 2, f.faceHeight / 2), canvasCentre);
 	}
 
 	@Override
@@ -320,7 +389,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 			requestedY = bounds.y;
 			plannedScale = scale;
 			plannedFoot = foot;
-			planned = Collections.singletonMap(orb, foot.faceAtBox(requestedX, requestedY));
+			planned = Collections.singletonMap(orb, foot.faceAt(requestedX, requestedY));
 		}
 		Rectangle target;
 		if (placement == null)
@@ -339,10 +408,19 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		}
 		if (useLayout && displayLocation != null)
 		{
-			bounds.setLocation(target == null ? displayLocation
-				: new Point(target.x + target.width / 2 - foot.centreX, target.y + target.height / 2 - foot.centreY));
+			bounds.setLocation(target == null ? displayLocation : target.getLocation());
 		}
-		return new Dimension(foot.boxWidth, foot.boxHeight + (label ? OrbPainter.labelStrip(scale) : 0));
+		// owner live 2026-12-12: RuneLite's box is the face (its clamp and alignment then work on the face); the rim
+		// and halo are painted outside it (RuneLite clips a layer to the canvas only), a ring's second line is inside
+		return new Dimension(foot.faceWidth, foot.faceHeight
+			+ (label ? foot.marginBelow() + OrbPainter.labelStrip(scale) : 0));
+	}
+
+	/** How far the face lies inside the painted box: spots saved before the box became the face (see CanvasPlacement). */
+	public Point legacyInset()
+	{
+		// this frame's footprint (no settings read on a steady frame); a change of size moves a legacy spot with it
+		return frameFoot.inset();
 	}
 
 	public void dragPreview(boolean preview)
@@ -355,8 +433,10 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		if (canvasPlacement != null)
 		{
 			Footprint f = frameFoot;
-			Dimension size = new Dimension(f.boxWidth, f.boxHeight + (frameHasLabel ? OrbPainter.labelStrip(frameScale) : 0));
-			canvasPlacement.saveDrag(new Point(centre.x - f.centreX, centre.y - f.centreY), size, width, height);
+			Dimension size = new Dimension(f.faceWidth, f.faceHeight
+				+ (frameHasLabel ? f.marginBelow() + OrbPainter.labelStrip(frameScale) : 0));
+			canvasPlacement.saveDrag(new Point(centre.x - f.faceWidth / 2, centre.y - f.faceHeight / 2), size, width,
+				height);
 		}
 	}
 

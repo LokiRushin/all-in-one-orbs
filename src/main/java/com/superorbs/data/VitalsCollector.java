@@ -8,7 +8,6 @@ import com.superorbs.timer.PoisonTimer;
 import com.superorbs.timer.PrayerDrain;
 import com.superorbs.timer.PrayerDrainTable;
 import com.superorbs.timer.RegenTimer;
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -37,7 +36,7 @@ import net.runelite.api.gameval.VarbitID;
  * Timers move on each game tick from values read at that tick (spec energy, hitpoints, Rapid Heal, stamina, the
  * prayer regeneration potion), so the order in which the game's change events arrive within a tick never matters.
  * What only an event can tell (a poison hit, a death, an equipment change, a hop) is remembered and applied in the
- * tick. Regeneration rules follow core RuneLite's RegenMeterPlugin; the drain counter follows Prayer Drain Timer.
+ * tick. Regeneration rules follow core RuneLite's RegenMeterPlugin; the drain counter follows the OSRS Wiki Prayer drain mechanics.
  * Spec costs come from the game's own enum 906 ({@link SpecCosts}).
  */
 public final class VitalsCollector
@@ -101,7 +100,6 @@ public final class VitalsCollector
 	private int lastSpec = -1;
 	private int lastRegenPotion;
 	private Boolean lastRapidHeal;
-	private Set<Prayer> lastActive = Collections.emptySet();
 	private boolean poisonHitSeen;
 	private boolean justDied;
 	/** -1 = not seen yet (plugin start, login): the first reading may be mid-stamina. */
@@ -119,22 +117,6 @@ public final class VitalsCollector
 	public Vitals snapshot()
 	{
 		return snapshot;
-	}
-
-	/**
-	 * Prayer Drain Timer's flick rule: prayers turned on this tick do not drain unless a prayer that was already on
-	 * last tick is still on; then every active prayer drains.
-	 */
-	static int drainEffect(Set<Prayer> now, Set<Prayer> lastTick)
-	{
-		for (Prayer p : now)
-		{
-			if (lastTick.contains(p))
-			{
-				return PrayerDrainTable.sum(now);
-			}
-		}
-		return 0;
 	}
 
 	/**
@@ -290,8 +272,7 @@ public final class VitalsCollector
 		// prayer drain
 		Set<Prayer> active = activePrayers();
 		int points = client.getBoostedSkillLevel(Skill.PRAYER);
-		drain.tick(drainEffect(active, lastActive), prayerBonus, points);
-		lastActive = active;
+		drain.tick(PrayerDrainTable.sum(active), prayerBonus, points);
 		if (justDied && points >= client.getRealSkillLevel(Skill.PRAYER))
 		{
 			// prayer restored after a death: the hidden counter is exactly 0 (Prayer Drain Timer)
@@ -627,7 +608,6 @@ public final class VitalsCollector
 		regenPotion.restart();
 		lastSpec = -1;
 		lastRegenPotion = 0;
-		lastActive = Collections.emptySet();
 		poisonHitSeen = false;
 		justDied = false;
 	}

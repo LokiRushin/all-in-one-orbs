@@ -210,6 +210,10 @@ public final class StateBuilder implements OrbStateSource
 				com.superorbs.Failsafe.reportAlone(org.slf4j.LoggerFactory.getLogger(StateBuilder.class), "the orb icon", e);
 			}
 		}
+		if (frameLook == OrbLook.BARS && Orb.STATUS_ORBS.contains(o))
+		{
+			b.railSide(com.superorbs.BarSizes.railSide(config, o)).railGap(com.superorbs.BarSizes.railGap(config, o));
+		}
 		return Optional.of(b.orb(o).look(frameLook).ringThickness(config.ringThickness()).rim(config.rim())
 			.flashBright(flashPhase(o, v, nowMs) == 2).build());
 	}
@@ -353,8 +357,8 @@ public final class StateBuilder implements OrbStateSource
 		boolean on = v.anyPrayerOn;
 		boolean lit = on || v.prayer > 0 && config.steadyFlickHighlight() && v.steadyQuickPrayer;
 		Lane lane = OuterLane.prayer(config.regenPotionLine() && v.regenPotionActive && !on);
-		// the ring is the drain timer while a prayer is on, a full ring while none is (dimmed with the orb)
-		double ring = config.drainLine() ? (on ? clamp01(v.drainProgress) : 1.0) : f;
+		// The ring and bar rail retain the last tick's progress through between-tick switches.
+		double ring = config.drainLine() ? clamp01(v.drainProgress) : f;
 		OrbState.Builder b = OrbState.builder().fraction(ring).level(f).ringColour(Palette.PRAYER)
 			.discColour(Palette.PRAYER).lit(lit).dimmed(config.dimWhenOff() && !lit).lane(lane);
 		if (lane == Lane.REGEN_POTION)

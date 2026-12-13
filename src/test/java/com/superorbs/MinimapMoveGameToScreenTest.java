@@ -56,6 +56,122 @@ import org.junit.Test;
  */
 public class MinimapMoveGameToScreenTest
 {
+	@Test
+	public void modernFixedModernReload() throws Exception { switchLayouts(false); }
+
+	@Test
+	public void modernFixedClassicModernReload() throws Exception { switchLayouts(true); }
+
+	private void resizeEvent(boolean resized)
+	{
+		when(client.isResized()).thenReturn(resized);
+		var event = new net.runelite.api.events.ResizeableChanged();
+		event.setResized(resized);
+		p.onResizeableChanged(event);
+	}
+
+	private void switchLayouts(boolean classic) throws Exception
+	{
+		start(true);
+		frames();
+		dragVisibleTo(100, 500);
+		Point moved = minimapAt();
+		Rectangle movedCompass = compass.w.getBounds();
+		assertEquals(255, hpBox.opacity);
+		resizeEvent(false);
+		assertEquals(57, hpBox.width);
+		p.onScriptPostFired(new net.runelite.api.events.ScriptPostFired(907));
+		frame();
+		var load = new net.runelite.api.events.WidgetLoaded();
+		load.setGroupId(InterfaceID.ORBS);
+		p.onWidgetLoaded(load);
+		frames();
+		assertEquals(0, hpBox.opacity);
+		assertEquals(0, hpBox.children[0].getOpacity());
+		assertEquals(30, hpBox.children[0].getWidth());
+		assertEquals(new Rectangle(W - 211, 0, 211, 207), map.w.getBounds());
+		assertEquals(new Rectangle(W - 160, 10, 152, 152), mask.w.getBounds());
+		assertEquals(new Rectangle(W - 200, 5, 35, 35), compass.w.getBounds());
+		resizeEvent(true);
+		if (classic) layout(false);
+		hpBox.width = hpBox.height = 32;
+		p.onWidgetLoaded(load);
+		for (int i = 0; i < 5; i++) frame();
+		assertEquals(0, hpBox.opacity);
+		assertEquals(211, map.width);
+		hpBox.width = 57;
+		hpBox.height = 34;
+		frames();
+		assertEquals(255, hpBox.opacity);
+		assertEquals(moved, minimapAt());
+		assertEquals(movedCompass, compass.w.getBounds());
+		if (classic)
+		{
+			layout(true);
+			p.onWidgetLoaded(load);
+			frames();
+			assertEquals(moved, minimapAt());
+			assertEquals(movedCompass, compass.w.getBounds());
+			assertEquals(255, hpBox.opacity);
+		}
+	}
+
+	private void layout(boolean modern)
+	{
+		when(client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)).thenReturn(modern ? 1 : 0);
+		when(client.getWidget(InterfaceID.ToplevelPreEoc.COMPASSCLICK)).thenReturn(modern ? compass.w : null);
+		when(client.getWidget(InterfaceID.ToplevelOsrsStretch.COMPASSCLICK)).thenReturn(modern ? null : compass.w);
+		when(client.getWidget(InterfaceID.ToplevelOsrsStretch.MAP_CONTAINER)).thenReturn(modern ? null : map.w);
+		when(client.getWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP)).thenReturn(modern ? null : mask.w);
+		when(client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER)).thenReturn(modern ? map.w : null);
+		when(client.getWidget(InterfaceID.ToplevelPreEoc.MINIMAP)).thenReturn(modern ? mask.w : null);
+	}
+
+	@Test
+	public void movedModernMapReleasesFixedFrameAndResumesAcrossClassic() throws Exception
+	{
+		start(true);
+		Fake globe = new Fake(map, W - 40, 130, 24, 24);
+		when(globe.w.getActions()).thenReturn(new String[]{"World Map"});
+		when(client.getWidget(InterfaceID.Orbs.WORLDMAP)).thenReturn(globe.w);
+		map.children = new Widget[]{mask.w, compass.w, hpBox.w, globe.w};
+		frames();
+		dragVisibleTo(300, 300);
+		Point moved = minimapAt();
+		when(cfg.hideWorldMap()).thenReturn(true);
+		frames();
+		assertTrue(globe.hidden);
+		when(client.isResized()).thenReturn(false);
+		when(client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER)).thenReturn(null);
+		when(client.getWidget(InterfaceID.ToplevelPreEoc.MINIMAP)).thenReturn(null);
+		when(client.getWidget(InterfaceID.Toplevel.MINIMAP)).thenReturn(mask.w);
+		when(client.getWidget(InterfaceID.Toplevel.MAPCONTAINER)).thenReturn(map.w);
+		frames();
+		assertEquals(new Rectangle(W - 211, 0, 211, 207), map.w.getBounds());
+		assertEquals(new Rectangle(W - 40, 130, 24, 24), globe.w.getBounds());
+		assertFalse(globe.hidden);
+		assertEquals(0, hpBox.opacity);
+		assertFalse(hpBox.hidden);
+		when(client.getWidget(InterfaceID.Toplevel.MINIMAP)).thenReturn(null);
+		when(client.getWidget(InterfaceID.Toplevel.MAPCONTAINER)).thenReturn(null);
+		when(client.isResized()).thenReturn(true);
+		when(client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)).thenReturn(0);
+		when(client.getWidget(InterfaceID.ToplevelOsrsStretch.MAP_CONTAINER)).thenReturn(map.w);
+		when(client.getWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP)).thenReturn(mask.w);
+		frames();
+		assertEquals(moved, minimapAt());
+		assertTrue(globe.hidden);
+		when(cfg.hideWorldMap()).thenReturn(false);
+		when(client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)).thenReturn(1);
+		when(client.getWidget(InterfaceID.ToplevelOsrsStretch.MAP_CONTAINER)).thenReturn(null);
+		when(client.getWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP)).thenReturn(null);
+		when(client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER)).thenReturn(map.w);
+		when(client.getWidget(InterfaceID.ToplevelPreEoc.MINIMAP)).thenReturn(mask.w);
+		frames();
+		assertEquals(moved, minimapAt());
+		assertFalse(globe.hidden);
+	}
+
 	/** the canvas (RuneLite's real dimensions) */
 	private int W = 1000;
 	private int H = 800;
@@ -1241,6 +1357,81 @@ public class MinimapMoveGameToScreenTest
 		frames();
 	}
 
+	private void liveCorner() throws Exception
+	{
+		W = 1273;
+		H = 673;
+		put("runelite", SNAP, "-1053:0");
+		String key = "CornerOverlay_CANVAS_TOP_RIGHT_";
+		put("runelite", key + "preferredLocation", "-1143:0");
+		put("runelite", key + "origin", "MANUAL");
+		put("runelite", key + "originX", "RIGHT");
+		put("runelite", key + "originY", "TOP");
+		start(true);
+	}
+
+	@Test
+	public void liveCornerWaitsForSuccessfulRead() throws Exception
+	{
+		liveCorner();
+		org.mockito.Mockito.doReturn(null).when(cm).getConfiguration("runelite", SNAP, Point.class);
+		frames();
+		assertNull(get(SuperOrbsConfig.GROUP, "minimapCornerChecked"));
+		org.mockito.Mockito.doAnswer(i -> parsePoint(get("runelite", SNAP))).when(cm).getConfiguration("runelite", SNAP, Point.class);
+		frames();
+		assertNull(get("runelite", SNAP));
+		assertEquals(new Point(), corner);
+		assertEquals("3", get(SuperOrbsConfig.GROUP, "minimapCornerChecked"));
+		p.shutDown();
+	}
+
+	@Test
+	public void liveCornerWaitsForLoginAndStableLogicalCanvas() throws Exception
+	{
+		liveCorner();
+		when(client.getGameState()).thenReturn(GameState.LOGIN_SCREEN);
+		p.onGameStateChanged(gameState(GameState.LOGIN_SCREEN));
+		frames();
+		assertNull(get(SuperOrbsConfig.GROUP, "minimapCornerChecked"));
+		when(client.getGameState()).thenReturn(GameState.LOGGED_IN);
+		p.onGameStateChanged(gameState(GameState.LOGGED_IN));
+		W = 2546;
+		frame();
+		assertNull(get(SuperOrbsConfig.GROUP, "minimapCornerChecked"));
+		W = 1273;
+		stretched = new Dimension(2546, 1346);
+		frames();
+		assertNull(get("runelite", SNAP));
+		assertNull(get("runelite", "CornerOverlay_CANVAS_TOP_RIGHT_preferredLocation"));
+		assertEquals("3", get(SuperOrbsConfig.GROUP, "minimapCornerChecked"));
+		p.shutDown();
+	}
+
+	@Test
+	public void manualHandleRescuesDespiteSmallSnapOffset() throws Exception
+	{
+		liveCorner();
+		put("runelite", SNAP, "-25:0");
+		frames();
+		assertNull(get("runelite", SNAP));
+		assertEquals(1, chat.stream().filter(m -> m.contains("moved the minimap corner back")).count());
+		p.shutDown();
+	}
+
+	@Test
+	public void rightHalfIncludesPixelJustRightOfMiddle() throws Exception
+	{
+		liveCorner();
+		put("runelite", SNAP, "-636:0");
+		String key = "CornerOverlay_CANVAS_TOP_RIGHT_preferredLocation";
+		put("runelite", key, "-726:0");
+		frames();
+		assertEquals("-636:0", get("runelite", SNAP));
+		assertEquals("-726:0", get("runelite", key));
+		assertEquals("3", get(SuperOrbsConfig.GROUP, "minimapCornerChecked"));
+		p.shutDown();
+	}
+
 	@Test
 	public void checkedProfileWithoutSnapOffsetClearsStrandedHandle() throws Exception
 	{
@@ -1275,18 +1466,18 @@ public class MinimapMoveGameToScreenTest
 	}
 
 	@Test
-	public void wrongOriginDoesNotRescue() throws Exception
+	public void snapAloneOverridesUnrelatedHandle() throws Exception
 	{
 		cornerProfile(-971, "LEFT");
-		assertEquals("-971:0", get("runelite", SNAP));
+		assertNull(get("runelite", SNAP));
 		p.shutDown();
 	}
 
 	@Test
-	public void beyondLeftQuarterDoesNotRescue() throws Exception
+	public void betweenQuarterAndHalfRescues() throws Exception
 	{
 		cornerProfile(-953, "RIGHT");
-		assertEquals("-953:0", get("runelite", SNAP));
+		assertNull(get("runelite", SNAP));
 		p.shutDown();
 	}
 
@@ -1358,7 +1549,7 @@ public class MinimapMoveGameToScreenTest
 				Point expected = p.canvasPoint(raw);
 				expected.translate(-74, -73);
 				assertEquals("preview at event " + i, expected, minimapAt());
-				assertEquals(new Dimension(211, 207), managed.stream()
+				assertEquals(i < 812 ? mask.w.getBounds().getSize() : new Dimension(211, 207), managed.stream()
 					.filter(o -> "SuperOrbsMinimap".equals(o.getName())).findFirst().get().getBounds().getSize());
 				assertNull(ourSpot());
 			}
@@ -1370,6 +1561,49 @@ public class MinimapMoveGameToScreenTest
 		assertEquals(new Point(535, 214), minimapAt());
 		restart();
 		assertEquals(new Point(533, 216), minimapAt());
+	}
+
+	@Test
+	public void altOutlinesFollowModernMapAndLogout() throws Exception
+	{
+		checkOutlines(true);
+	}
+
+	@Test
+	public void altOutlinesFollowClassicMap() throws Exception
+	{
+		checkOutlines(false);
+	}
+
+	private void checkOutlines(boolean modernLayout) throws Exception
+	{
+		start(modernLayout);
+		Fake logout = new Fake(map, W - 20, 0, 20, 20);
+		map.children = new Widget[] {mask.w, compass.w, hpBox.w, logout.w};
+		if (modernLayout) when(client.getWidget(InterfaceID.ToplevelPreEoc.STONE10)).thenReturn(logout.w);
+		frames();
+		dragVisibleTo(100, 450);
+		when(client.isKeyPressed(net.runelite.api.KeyCode.KC_ALT)).thenReturn(true);
+		frame();
+		Rectangle outline = mask.w.getBounds();
+		if (modernLayout) outline.add(logout.w.getBounds());
+		assertEquals(outline, core.getBounds());
+		when(client.isKeyPressed(net.runelite.api.KeyCode.KC_ALT)).thenReturn(false);
+		altPress(minimapCentre(), MouseEvent.BUTTON1);
+		when(map.w.getWidth()).thenReturn(W + 128);
+		when(map.w.getHeight()).thenReturn(H + 128);
+		for (Point target : List.of(new Point(600, 250), new Point(400, 300)))
+		{
+			dragTo(target);
+			assertEquals(target, minimapCentre());
+			Rectangle expected = mask.w.getBounds();
+			if (modernLayout) expected.add(logout.w.getBounds());
+			assertEquals(expected, core.getBounds());
+			assertEquals(expected, managed.stream().filter(o -> "SuperOrbsMinimap".equals(o.getName()))
+				.findFirst().get().getBounds());
+		}
+		release(mouse);
+		assertEquals(new Dimension(W + 128, H + 128), core.getBounds().getSize());
 	}
 
 	@Test

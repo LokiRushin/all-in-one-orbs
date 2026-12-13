@@ -127,6 +127,29 @@ public class MapControlsGameToScreenTest
 	}
 
 	@Test
+	public void fixedFrameKeepsItsNativeBoundsAndControls()
+	{
+		for (boolean grouped : new boolean[]{true, false})
+		{
+			GameToScreen game = game(true, grouped);
+			try
+			{
+				Fake pane = game.addWidget(InterfaceID.Toplevel.MAPCONTAINER, 750, 0, 250, 240);
+				Controls controls = new Controls(game, true, pane, false);
+				Rectangle original = pane.w.getBounds();
+				ready(game);
+				assertEquals(original, pane.w.getBounds());
+				controls.assertNative();
+				assertFalse(controls.minimap.hidden);
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	@Test
 	public void everyLookAndRimPaintsOnlyTheCompassAndKeepsTheirNativeOperationsWithMinimapHidden()
 	{
 		for (boolean fixed : new boolean[]{false, true})

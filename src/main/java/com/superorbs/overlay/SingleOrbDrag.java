@@ -109,6 +109,7 @@ public final class SingleOrbDrag extends MouseAdapter {
 	}
 
 	public HotkeyListener hotkey() { return hotkey; }
+	public boolean modifierHeld() { return modifier; }
 
 	public synchronized Motion motion() { return motion; }
 

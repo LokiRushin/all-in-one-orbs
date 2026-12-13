@@ -213,6 +213,57 @@ public class SuperOrbsPlugin extends Plugin {
 		}
 	}
 
+	// OverlayRenderer sets the returned size immediately before drawing each movable
+	// overlay. WidgetOverlay returns the expanded MAP_CONTAINER dimensions. Keep
+	// that layout result separately for the next frame's placement and shield.
+	private static final class MapOutline extends Rectangle {
+		final Rectangle layout;
+		final Rectangle visible;
+
+		MapOutline(Rectangle layout,Rectangle visible) {
+			super(layout);
+			this.layout=layout;
+			this.visible=visible;
+		}
+
+		@Override public void setSize(Dimension size) {
+			super.setSize(size);
+			layout.setBounds(this);
+			if(!isEmpty()) setBounds(visible);
+		}
+	}
+
+	private Overlay outlinedCore;
+	private void restoreMapOutlines() {
+		restoreOutline(outlinedCore);
+		restoreOutline(minimapHandle);
+		outlinedCore=null;
+	}
+
+	private static void restoreOutline(Overlay o) {
+		if(o!=null && o.getBounds() instanceof MapOutline) o.setBounds(((MapOutline)o.getBounds()).layout);
+	}
+
+	private void outlineMap(MapHit hit) {
+		if(!minimapMovable || hit.mask==null || hit.block==null || minimapHandle==null || overlayManager==null) return;
+		if(!singleDrag.modifierHeld() && !client.isKeyPressed(net.runelite.api.KeyCode.KC_ALT)) return;
+		var visible=new Rectangle(hit.mask);
+		if(DetachedMinimap.CORE_OVERLAYS[0].equals(hit.coreName)) {
+			var logout=client.getWidget(InterfaceID.ToplevelPreEoc.STONE10);
+			if(logout!=null && !logout.isHidden()) {
+				var x=logout.getBounds();
+				if(x!=null && x.width<=64 && x.height<=64 && hit.block.intersects(x)) visible.add(x);
+			}
+		}
+		minimapHandle.setBounds(new MapOutline(minimapHandle.getBounds(),visible));
+		overlayManager.anyMatch(o -> {
+			if(!o.isMovable() || !o.getName().equals(hit.coreName)) return false;
+			outlinedCore=o;
+			o.setBounds(new MapOutline(o.getBounds(),visible));
+			return true;
+		});
+	}
+
 	private volatile MapHit mapHit;
 	/** Last successful pick, retained across widget rebuilds until the next pick or shutdown. */
 	private volatile MapHit capturedMap;
@@ -574,6 +625,8 @@ public class SuperOrbsPlugin extends Plugin {
 	private volatile com.superorbs.overlay.MinimapEyeOverlay minimapEye;
 	/** True while "Hide orbs with the side panel" has the orbs away (set on the client thread, read by the overlays). */
 	private volatile boolean hiddenWithSidePanel;
+	private volatile boolean vanillaFixed;
+	private boolean settlingLayout;
 	private Set<GameParts.Part> lastHiddenParts;
 	/** True while this plugin flips "Hide minimap" itself (hotkey / menu): that is not an edit of the preset. */
 	private boolean quickToggle;
@@ -606,7 +659,7 @@ public class SuperOrbsPlugin extends Plugin {
 	private Set<Orb> mapControls=EnumSet.noneOf(Orb.class);
 	/** What the overlays ask: the live source, but nothing while the side panel has the orbs away. */
 	private final OrbStateSource overlaySource=(o,nowMs) -> {
-		if(hiddenWithSidePanel || conflicting!=null || frameNo < holdOffUntil || ringBlocked.contains(o)) {
+		if(vanillaFixed || hiddenWithSidePanel || conflicting!=null || frameNo < holdOffUntil || ringBlocked.contains(o)) {
 			return Optional.empty();
 		}
 		return stateSource.state(o,nowMs);
@@ -769,11 +822,14 @@ public class SuperOrbsPlugin extends Plugin {
 		seeProfileStamp();
 		migratePrayerTimeLine();
 		migrateShowIcons();
+		cornerCanvas=null;
 		cornerChecked=false;
 		migrateMinimapOption();
 		if(config!=null && config.resetColours()) resetColours();
 		pendingProfile.set(null);
 		faceBoxChecked.clear();
+		vanillaFixed=false;
+		settlingLayout=false;
 		started=true;
 		hoverGlow=config==null || config.hoverGlow();
 		if(sidebar!=null) sidebar.start(() -> clientThread.invokeLater(() -> Failsafe.quietly(this::copyBugReport)));
@@ -954,6 +1010,7 @@ public class SuperOrbsPlugin extends Plugin {
 		if(keyManager!=null) Failsafe.quietly(() -> keyManager.unregisterKeyListener(singleDrag.hotkey()));
 		singleDrag.hotkey().focusLost();
 		singleDrag.cancel();
+		restoreMapOutlines();
 		coreShield.cover(null);
 		shownMinimapCover=null;
 		if(coreShieldAdded) {
@@ -1434,6 +1491,7 @@ public class SuperOrbsPlugin extends Plugin {
 	/** Leaving the game world: undo everything and forget every widget (new objects after the next login). */
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged e) {
+		cornerCanvas=null;
 		invalidateLayout();
 		var v=vitals;
 		if(e.getGameState()==GameState.LOGGED_IN) {
@@ -1560,6 +1618,7 @@ public class SuperOrbsPlugin extends Plugin {
 	 * the widget work stays off for a short while, so a repeating error shows the game's orbs, not none (spec R2).
 	 */
 	private synchronized void updateNativeWidgets(boolean frame) {
+		if(frame) restoreMapOutlines();
 		if(checkConflictsSoon) checkConflicts();
 		if(conflicting!=null) return;
 		if(frameNo < holdOffUntil) {
@@ -1574,6 +1633,7 @@ public class SuperOrbsPlugin extends Plugin {
 			if(frame && map!=null) {
 				var previous=mapHit;
 				if(previous==null || previous.parts!=map.shownParts()) mapHit=new MapHit(map);
+				outlineMap(mapHit);
 			}
 		} catch(RuntimeException | LinkageError ex) {
 			Failsafe.report(log,"the widget work",ex);
@@ -1592,7 +1652,7 @@ public class SuperOrbsPlugin extends Plugin {
 		var g=gameParts;
 		if(n!=null) Failsafe.quietly(n::restoreAll);
 		if(g!=null) Failsafe.quietly(g::restoreAll);
-		if(n!=null && preserveDraggedPositions) Failsafe.quietly(() -> n.retainFallbacks(fallbackPositions()));
+		if(n!=null && preserveDraggedPositions && client.isResized()) Failsafe.quietly(() -> n.retainFallbacks(fallbackPositions()));
 	}
 
 	private Map<Orb,Rectangle> fallbackPositions() {
@@ -1619,6 +1679,37 @@ public class SuperOrbsPlugin extends Plugin {
 		if(n!=null) n.invalidateLayout();
 	}
 
+	private void forgetPlacementFailures() {
+		failedSig.clear();
+		dryOk.clear();
+		failedAt.clear();
+		retryWait.clear();
+		distrusted.clear();
+		watchdog.reset();
+	}
+
+	private void releaseLayout() {
+		settlingLayout=true;
+		coreShield.cover(null);
+		visibleMinimap=emptyList();
+		minimapMovable=false;
+		hiddenWithSidePanel=false;
+		restoreMapOutlines();
+		mapHit=null;
+		clearGuard();
+		forgetPlacementFailures();
+		if(minimapBlock!=null) minimapBlock.setWanted(false);
+		if(nativeOrbs!=null) nativeOrbs.reset();
+		if(gameParts!=null) gameParts.restoreAll();
+	}
+
+	@Subscribe
+	public synchronized void onResizeableChanged(ResizeableChanged event) {
+		if(!started) return;
+		vanillaFixed=!event.isResized();
+		releaseLayout();
+	}
+
 	@Subscribe
 	public void onWidgetClosed(WidgetClosed event) { invalidateLayout(); }
 
@@ -1626,6 +1717,12 @@ public class SuperOrbsPlugin extends Plugin {
 	@Subscribe
 	public synchronized void onWidgetLoaded(WidgetLoaded event) {
 		invalidateLayout();
+		if(started && (event.getGroupId()==InterfaceID.ORBS || event.getGroupId()==InterfaceID.TOPLEVEL
+			|| event.getGroupId()==InterfaceID.TOPLEVEL_PRE_EOC || event.getGroupId()==InterfaceID.TOPLEVEL_OSRS_STRETCH)) {
+			settlingLayout=true;
+			forgetPlacementFailures();
+			if(nativeOrbs!=null) nativeOrbs.forgetWidgetTrees();
+		}
 		if(started && event.getGroupId()==InterfaceID.WELCOME_SCREEN) releaseOrbInterface();
 	}
 
@@ -1909,6 +2006,18 @@ public class SuperOrbsPlugin extends Plugin {
 		var n=nativeOrbs;
 		var g=gameParts;
 		if(n==null || g==null || client.getGameState()!=GameState.LOGGED_IN) return;
+		// Fixed Classic shares one pane between its frame, orb boxes and map controls. Even a
+		// pinned world-map button would expand that pane and change the frame's clipping.
+		if(client.getTopLevelInterfaceId()==InterfaceID.TOPLEVEL || (!client.isResized()
+			&& (vanillaFixed || client.getWidget(InterfaceID.Toplevel.MAPCONTAINER)!=null))) {
+			if(!vanillaFixed) releaseLayout();
+			vanillaFixed=true;
+			return;
+		}
+		if(vanillaFixed) {
+			releaseLayout();
+			vanillaFixed=false;
+		}
 		if(welcomeScreenVisible()) {
 			releaseOrbInterface();
 			return;
@@ -1971,7 +2080,14 @@ public class SuperOrbsPlugin extends Plugin {
 		for(Orb orb : shown) {
 			var doubt=n.doubt(orb);
 			if(doubt!=null) widgetDoubts.put(orb,doubt);
+			// A new pane can still expose the old face-sized widgets. Never snapshot those
+			// sizes in the expander. Re-read them on every script pass and frame.
+			if(settlingLayout && doubt!=null && n.hasStaleBox(orb)) {
+				releaseLayout();
+				return;
+			}
 		}
+		if(!shown.isEmpty()) settlingLayout=false;
 		boolean away=!shown.isEmpty() && sidePanelClosed();
 		boolean wasAway=hiddenWithSidePanel;
 		Map<Orb,Point> statusHomes=new EnumMap<>(Orb.class);
@@ -3034,17 +3150,19 @@ public class SuperOrbsPlugin extends Plugin {
 	 * while the option is off, and starts there when the option is switched on. Read at start and whenever RuneLite
 	 * saves or resets those spots (no config reads per frame).
 	 */
-	private void readRuneLiteMinimapSpots() {
+	private boolean readRuneLiteMinimapSpots() {
 		var b=minimapBlock;
-		if(b==null || configManager==null) return;
+		if(b==null || configManager==null) return false;
 		var classic=savedSpot(DetachedMinimap.CORE_OVERLAYS[1]);
 		var modern=savedSpot(DetachedMinimap.CORE_OVERLAYS[0]);
 		log.debug("RuneLite's own minimap spots: classic {}, modern {}",classic,modern);
 		b.setRuneLiteSpots(classic,modern);
 		Point offset=null;
-		try { offset=configManager.getConfiguration(RUNELITE_GROUP,CORNER_KEY,Point.class); } catch(RuntimeException ex) { log.debug("Unreadable minimap corner",ex); }
+		try { offset=configManager.getConfiguration(RUNELITE_GROUP,CORNER_KEY,Point.class); } catch(RuntimeException ex) { log.debug("Unreadable minimap corner",ex); return false; }
+		if(offset==null && configManager.getConfiguration(RUNELITE_GROUP,CORNER_KEY)!=null) return false;
 		cornerOffset=offset==null || (offset.x==0 && offset.y==0) ? null : offset;
 		b.setCorner(cornerOffset);
+		return true;
 	}
 
 	/**
@@ -3077,36 +3195,41 @@ public class SuperOrbsPlugin extends Plugin {
 	private static final String CORNER_CHECKED="minimapCornerChecked";
 	private volatile Point cornerOffset;
 	private volatile boolean cornerChecked;
+	private volatile Dimension cornerCanvas;
 	private void rescueCorner() {
-		var canvas=guardCanvas();
-		boolean ready=canvas!=null && canvas.width>=765 && canvas.height > 0 && overlayManager!=null;
-		if(!ready) return;
-		readRuneLiteMinimapSpots();
+		// Wait for consecutive in-game frames at the same logical (unstretched) size.
+		var canvas=client.getRealDimensions();
+		if(canvas==null || canvas.width<765 || canvas.height<503 || overlayManager==null) {
+			cornerCanvas=null;
+			return;
+		}
+		if(!canvas.equals(cornerCanvas)) {
+			cornerCanvas=new Dimension(canvas);
+			return;
+		}
+		if(!readRuneLiteMinimapSpots()) return;
 		var offset=cornerOffset;
 		String checked=configManager.getConfiguration(GROUP,CORNER_CHECKED);
 		String handle=configManager.getConfiguration(RUNELITE_GROUP,CORNER_HANDLE+"_preferredLocation");
 		String origin=configManager.getConfiguration(RUNELITE_GROUP,CORNER_HANDLE+"_origin");
 		String x=configManager.getConfiguration(RUNELITE_GROUP,CORNER_HANDLE+"_originX");
 		String y=configManager.getConfiguration(RUNELITE_GROUP,CORNER_HANDLE+"_originY");
-		// The handle's left edge is relative to the right edge of the canvas.
-		// Retain the original exact clamp for fresh profiles without any handle keys.
-		boolean top=offset!=null && offset.y==0;
-		// A handle can outlive its snap offset even after the version 3 migration.
-		boolean orphan=offset==null && "MANUAL".equals(origin) && "RIGHT".equals(x)
-			&& "TOP".equals(y) && handle!=null && handle.matches("-[0-9]+:0") && !"-90:0".equals(handle);
-		boolean clamp=top && checked==null && offset.x==90-canvas.width && handle==null
-			&& origin==null && x==null && y==null;
-		boolean displaced=top && canvas.width+offset.x>=0 && canvas.width+offset.x<=canvas.width/4
-			&& (offset.x-90+":0").equals(handle) && "MANUAL".equals(origin) && "RIGHT".equals(x) && "TOP".equals(y);
-		cornerChecked=true;
-		if(orphan) clearCornerHandle();
-		if("3".equals(checked)) return;
-		if(clamp || displaced) {
+		boolean manual="MANUAL".equals(origin) && "RIGHT".equals(x) && "TOP".equals(y);
+		if("3".equals(checked)) {
+			if(offset==null && manual && handle!=null && handle.matches("-[0-9]+:0") && !"-90:0".equals(handle)) clearCornerHandle();
+			cornerChecked=true;
+			return;
+		}
+		// The 90px handle stores its left edge. Either saved position can be stale.
+		Point location=manual ? configManager.getConfiguration(RUNELITE_GROUP,CORNER_HANDLE+"_preferredLocation",Point.class) : null;
+		int middle=-canvas.width/2;
+		if((offset!=null && offset.x<middle) || (location!=null && location.x<middle-90)) {
 			resetCorner();
 			client.addChatMessage(ChatMessageType.GAMEMESSAGE,"",
 				"All-in-One Orbs moved the minimap corner back. Alt+right-click on the minimap to reset it.",null);
 		}
 		configManager.setConfiguration(GROUP,CORNER_CHECKED,"3");
+		cornerChecked=true;
 	}
 
 	private void resetCorner() {
@@ -3161,6 +3284,7 @@ public class SuperOrbsPlugin extends Plugin {
 		seeProfileStamp();
 		migratePrayerTimeLine();
 		migrateShowIcons();
+		cornerCanvas=null;
 		cornerChecked=false;
 		migrateMinimapOption();
 		canvasPositions.values().forEach(CanvasPlacement::profileChanged);

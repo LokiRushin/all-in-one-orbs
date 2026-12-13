@@ -125,6 +125,24 @@ public class NativeOrbsTest
 	}
 
 	@Test
+	public void resetRestoresForcedSettingsWhenComputedWidthAlreadyChanged()
+	{
+		// The orb group has detached from its pane so the parent no longer lists its children.
+		container.children = null;
+		NativeOrbs n = new NativeOrbs(client);
+		Fake box = orbs.get(Orb.HP)[0];
+		box.origW = 57;
+		n.apply(rings(Orb.HP));
+		assertEquals(32, box.w.getOriginalWidth());
+		box.width = 0;
+		n.reset();
+		assertEquals(57, box.w.getOriginalWidth());
+		assertEquals(34, box.height);
+		assertEquals(30, orbs.get(Orb.HP)[1].width);
+		assertEquals(0, orbs.get(Orb.HP)[2].opacity);
+	}
+
+	@Test
 	public void shutdownRestoresWidgets()
 	{
 		NativeOrbs n = new NativeOrbs(client);

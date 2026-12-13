@@ -111,6 +111,14 @@ public class NativeOrbs {
 	private static final int BOX_W=57;
 	private static final int BOX_H=34;
 	private static final int BOX_SLACK=8;
+	public boolean hasStaleBox(Orb orb) {
+		for(Widget[] pair : pairs(orb)) {
+			var box=pair[0];
+			if(box.getWidth()==32 && box.getHeight()==32 && !grownBoxes.containsKey(box)) return true;
+		}
+		return false;
+	}
+
 	private static boolean inside(Widget child,Widget ancestor) {
 		int depth=0;
 		for(var p=child==null ? null : child.getParent(); p!=null && depth < 12; p=p.getParent(),depth++) {
@@ -1251,7 +1259,9 @@ public class NativeOrbs {
 			if(only!=null && !only.contains(box)) continue;
 			var st=e.getValue();
 			grownBoxes.remove(box);
-			if(box.getWidth()!=st[8] || box.getHeight()!=st[9]) {
+			// During a pane change computed dimensions may already reflect the new
+			// parent while the original settings still contain our forced size.
+			if(box.getOriginalWidth()!=st[8] || box.getOriginalHeight()!=st[9]) {
 				continue; // the game sized it again itself: that is the game's size, never masked by an old one
 			}
 			quietly(() -> WidgetWrites.write(box).setWidthMode(st[2]));
@@ -1400,6 +1410,7 @@ public class NativeOrbs {
 	public void reset() {
 		restoreAll();
 		if(block!=null) quietly(block::reset);
+		mapOrbs.forgetHomes();
 		homes.clear();
 		pendingHomes.clear();
 	}

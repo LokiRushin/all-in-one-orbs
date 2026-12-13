@@ -90,9 +90,13 @@ final class MapOrbWidgets {
 		return true;
 	}
 
-	void readHomes() {
+	void forgetHomes() {
 		candidates.clear();
 		controls.clear();
+	}
+
+	void readHomes() {
+		forgetHomes();
 		int layout=!client.isResized() ? 0 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)==0 ? 1 : 2;
 		if(!readCompass(layout) && client.isResized()) readCompass(3);
 		boolean noMap=client.getVarbitValue(VarbitID.MINIMAP_TOGGLE)==1;

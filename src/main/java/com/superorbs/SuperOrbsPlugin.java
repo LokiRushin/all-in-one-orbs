@@ -600,7 +600,8 @@ public class SuperOrbsPlugin extends Plugin {
 	static final String QUICK_PRAYER_PREVIEW_NOTE=" is built in here as Quick prayer preview (same choices)."
 		+ " You can switch that plugin off.";
 	private static final Map<String,String> MIX_NOTES=Map.of("Prayer Drain Timer",RING_NOTE,"LITE Regen Meter",RING_NOTE,
-		"Regeneration Meter",RING_NOTE,"Overheal Save",RING_NOTE,COMPASS_QUADRANTS,
+		"Regeneration Meter"," draws behind All-in-One Orbs; the orbs already show HP and spec regen - turn its circles off",
+		"Overheal Save",RING_NOTE,COMPASS_QUADRANTS,
 		" also handles compass clicks and draws over the compass ring. Switch it off: All-in-One Orbs has the same"
 			+ " wedges in its Compass settings.",QUICK_PRAYER_PREVIEW,QUICK_PRAYER_PREVIEW_NOTE);
 	private static final Set<String> MIX_PLUGINS=MIX_NOTES.keySet();
@@ -2227,7 +2228,8 @@ public class SuperOrbsPlugin extends Plugin {
 					var current=appliedRings.get(orb);
 					var destination=!frame && current!=null ? current : at;
 					// owner, live 2026-12-12: a bar placed by hand may sit flush against the canvas edge (margin cut off)
-					boolean byHand=bounds instanceof SingleOrbOverlay && ((drag!=null && drag.overlay==bounds)
+					// Script posts have no new drag motion, but still own the current preview.
+					boolean byHand=bounds instanceof SingleOrbOverlay && (previewOverlay==bounds || orb==release
 						|| ((SingleOrbOverlay) bounds).savedLocation(width,height)!=null);
 					int extra=shape==OrbShape.BAR && !orb.isMapControl() && byHand ? 0 : outerMargin(destination);
 					if(!onCanvas(destination,extra,width,height)) {

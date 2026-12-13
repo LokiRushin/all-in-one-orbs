@@ -251,6 +251,12 @@ location" when it is set to the prayer orb. This plugin never changes RuneLite's
 plugin's flick marker is set to the prayer orb (it would follow the moved game orb, not the ring), a chat note asks to
 set its "Pray flick location" to Prayer bar or None.
 
+### Troubleshooting circles behind bars or rings
+
+If a red arc or a special attack circle peeks out behind a bar, open RuneLite’s `Regeneration Meter`
+settings and turn off `Show hitpoints regen` and `Show spec. attack regen`. All-in-One Orbs already
+shows both timers. Regeneration Meter follows the game widgets that stay active for clicks.
+
 ## Changes
 
 - Presets only change feature settings. Picking **Minimal**, **PvM** or **Everything** no longer puts the orbs
@@ -362,7 +368,3 @@ of the file named. This list gathers those notices in one place.
   Puzzle-Drops (BSD 2-Clause, copyright (c) 2026 Puzzle-Drops, commit 3e27471). The erasing of the game's N
   (`CompassWedges.eraseNorthLetter`) is adapted from its code, here on our copy of the art rather than the game's
   sprite; the wedge maths follows its `quadrantAt`. The rest is ideas only. The licence text is in the file header.
-
-## Support
-
-This plugin is free and always will be. If you enjoy it and want to support my work, you can [buy me a coffee on Ko-fi](https://ko-fi.com/lokirushin) or [sponsor me on GitHub](https://github.com/sponsors/LokiRushin). Thank you!

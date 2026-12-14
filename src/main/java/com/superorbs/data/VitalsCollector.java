@@ -5,14 +5,7 @@ import com.superorbs.prayer.*;
 import com.superorbs.timer.*;
 import java.util.*;
 import java.util.function.IntUnaryOperator;
-import net.runelite.api.Client;
-import net.runelite.api.EquipmentInventorySlot;
-import net.runelite.api.GameState;
-import net.runelite.api.HitsplatID;
-import net.runelite.api.Item;
-import net.runelite.api.ItemContainer;
-import net.runelite.api.Prayer;
-import net.runelite.api.Skill;
+import net.runelite.api.*;
 import net.runelite.api.events.*;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
@@ -319,7 +312,7 @@ public final class VitalsCollector {
 		var items=inv==null ? null : inv.getItems();
 		if(items!=null) {
 			for(Item it : items) {
-				if(it!=null) f |= DoseGhost.kind(it.getId());
+				if(it!=null) f |= DoseGhost.inventoryKind(it.getId());
 			}
 		}
 		inventoryFlags=f;
@@ -560,7 +553,15 @@ public final class VitalsCollector {
 		});
 		guard("the carried potions",() -> {
 			if(inventoryDue) sampleInventory();
-			b.carried(DoseGhost.restorePerDose(pointsMax,inventoryFlags,wrenchWorn),
+			int dose=DoseGhost.restorePerDose(pointsMax,inventoryFlags,wrenchWorn);
+			if(dose>0) {
+				boolean w=wrenchWorn || (inventoryFlags & DoseGhost.WRENCH)!=0;
+				b.doseName=dose==DoseGhost.restorePerDose(pointsMax,inventoryFlags & DoseGhost.SANFEW,w) ? "Sanfew serum" :
+					(inventoryFlags & DoseGhost.HAS_BLIGHTED)!=0 ? "Blighted super restore" :
+					(inventoryFlags & DoseGhost.SUPER_RESTORE)!=0 ? "Super restore" :
+					(inventoryFlags & DoseGhost.HAS_EGNIOL)!=0 ? "Egniol potion" : "Prayer potion";
+			}
+			b.carried(dose,
 				(inventoryFlags & DoseGhost.REGEN_POTION)!=0);
 		});
 		snapshot=b.build();

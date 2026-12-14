@@ -65,7 +65,6 @@ final class BugReport {
 		add(out,"minimapToggleButton",c::minimapToggleButton);
 		add(out,"hideWithSidePanel",c::hideWithSidePanel);
 		add(out,"detachedMinimap",c::detachedMinimap);
-		add(out,"sidebarButton",c::sidebarButton);
 		add(out,"dimWhenOff",c::dimWhenOff);
 		add(out,"showNumber_HP",c::showNumber_HP);
 		add(out,"showNumber_PRAYER",c::showNumber_PRAYER);
@@ -116,6 +115,9 @@ final class BugReport {
 		add(out,"lowPrayerFlash",c::lowPrayerFlash);
 		add(out,"lowPrayerPulse",c::lowPrayerPulse);
 		add(out,"lowPrayerRim",c::lowPrayerRim);
+		add(out,"lowHpNotify",c::lowHpNotify);
+		add(out,"lowRunNotify",c::lowRunNotify);
+		add(out,"prayerDosePreview",c::prayerDosePreview);
 		add(out,"lowPrayerNotify",c::lowPrayerNotify);
 		add(out,"quickPrayerReminder",c::quickPrayerReminder);
 		add(out,"reminderTint",c::reminderTint);
@@ -156,6 +158,7 @@ final class BugReport {
 	}
 
 	private static String settingValue(Object value) {
+		if(value instanceof net.runelite.client.config.Notification) return String.valueOf(((net.runelite.client.config.Notification)value).isEnabled());
 		if(value instanceof Color) return String.format(Locale.ROOT,"#%08X",((Color) value).getRGB());
 		if(value instanceof Keybind || value instanceof Boolean || value instanceof Integer) return value.toString();
 		if(value instanceof Enum<?>) return ((Enum<?>) value).name();

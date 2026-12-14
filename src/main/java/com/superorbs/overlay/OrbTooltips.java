@@ -12,10 +12,7 @@ import java.util.*;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.*;
-import net.runelite.api.Client;
-import net.runelite.api.EquipmentInventorySlot;
-import net.runelite.api.Item;
-import net.runelite.api.Skill;
+import net.runelite.api.*;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.client.game.ItemVariationMapping;
 import net.runelite.client.input.MouseAdapter;
@@ -68,10 +65,11 @@ public final class OrbTooltips extends Overlay {
 	private final AtomicReference<java.awt.Point> pressed=new AtomicReference<>();
 	/** What the last frame showed (tests and the soak read it): the words, the icons' sprite ids, the box. */
 	private volatile String shownText;
-	private volatile int[] shownIcons=new int[0];
+	private static final int[] EMPTY={};
+	private volatile int[] shownIcons=EMPTY;
 	private volatile Rectangle shownBox;
 	/** The quick prayer preview the last frame showed (its sprite ids; where, or null when handed to RuneLite). */
-	private volatile int[] shownPreview=new int[0];
+	private volatile int[] shownPreview=EMPTY;
 	private volatile Rectangle shownPreviewBox;
 	private volatile BooleanSupplier runeLiteUnderCursor=() -> true;
 	private volatile Supplier<java.awt.Color> previewBackground=() -> ComponentConstants.STANDARD_BACKGROUND_COLOR;
@@ -131,9 +129,9 @@ public final class OrbTooltips extends Overlay {
 
 	@Override public Dimension render(Graphics2D g) {
 		shownText=null;
-		shownIcons=new int[0];
+		shownIcons=EMPTY;
 		shownBox=null;
-		shownPreview=new int[0];
+		shownPreview=EMPTY;
 		shownPreviewBox=null;
 		try {
 			step.run(); // the plugin's fail switch for this box
@@ -168,7 +166,7 @@ public final class OrbTooltips extends Overlay {
 			&& config.quickPrayerPreviewPlace()!=QuickPreviewPlace.IN_HOVER_BOX) {
 			try { drawPreview(g); } catch(RuntimeException | LinkageError e) {
 				Failsafe.reportAlone(log,"the quick prayer preview",e);
-				shownPreview=new int[0];
+				shownPreview=EMPTY;
 				shownPreviewBox=null;
 			}
 		}
@@ -180,7 +178,7 @@ public final class OrbTooltips extends Overlay {
 		var v=vitals.get();
 		if(v==null || !v.loggedIn) return;
 		String text=null;
-		var quick=new int[0];
+		var quick=EMPTY;
 		switch(orb) {
 			case HP:
 				text=config.hpTooltip() ? hpText(v) : null;
@@ -191,6 +189,10 @@ public final class OrbTooltips extends Overlay {
 				if(config.prayerTooltip() || timeOnly) {
 					text=prayerText(v);
 					if(timeOnly) text="Prayer points: "+v.prayer+"/"+v.prayerMax+BR+text;
+				}
+				if(config.prayerDosePreview() && v.doseName!=null && v.prayerMax>0 && v.prayer>=0) {
+					int gain=Math.min(v.doseRestore,Math.max(0,v.prayerMax-v.prayer));
+					text=(text==null ? "" : text+BR)+v.doseName+": +"+gain+" points ("+(v.doseRestore-gain)+" wasted)";
 				}
 				if(config.quickPrayerPreview()
 					&& config.quickPrayerPreviewPlace()==QuickPreviewPlace.IN_HOVER_BOX) {

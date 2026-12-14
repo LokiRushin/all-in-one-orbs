@@ -41,6 +41,9 @@ public class WiringMatrixTest
 
 	static
 	{
+		COVERED.put(Feature.LOW_HP_NOTIFY, "GameToScreenTest#lowAlertsRespectRecoveryAndWarmup");
+		COVERED.put(Feature.LOW_RUN_NOTIFY, "GameToScreenTest#lowAlertsRespectRecoveryAndWarmup");
+		COVERED.put(Feature.PRAYER_DOSE_PREVIEW, "GameToScreenTest#bestDosePreview");
 		COVERED.put(Feature.MINIMAP_TOGGLE_MENU, "NativeOrbsWiringTest#menuEntryIsAbsentWithTheTickBoxOff");
 		COVERED.put(Feature.MINIMAP_TOGGLE_BUTTON, "MinimapEyeTest#optionalEyeTogglesOnlyTheMinimapAndConsumesItsOwnClick");
 		COVERED.put(Feature.HIDE_WITH_SIDE_PANEL, "NativeOrbsWiringTest#sidePanelClosedHidesTheRingsAndTheGameOrbBoxesAndOpenPlacesThemAgain");
@@ -56,8 +59,8 @@ public class WiringMatrixTest
 		}
 	}
 
-	/** Settings read outside the game frame. PanelTest covers sidebar registration on the EDT. */
-	private static final Set<String> READ_OUTSIDE_FRAME = new HashSet<>(java.util.Arrays.asList("minimapToggleKey", "sidebarButton"));
+	/** Settings read outside the game frame. */
+	private static final Set<String> READ_OUTSIDE_FRAME = Set.of("minimapToggleKey");
 
 	/** OrbState fields / constants the game cannot produce yet, with their task. */
 	private static final Map<String, String> PLANNED_STATE = new LinkedHashMap<>();

@@ -28,7 +28,7 @@ public class ConfigFlipKeepsClickBoxesTest
 		+ "|rail(Gap|Side)_.*|hide.*|detachedMinimap|minimapToggleButton|ringThickness|rim|prayerTextMode|showNumber_.*"
 		+ "|iconPlace|noClickThrough|compassFace";
 	/** Settings that do something else than change how the orbs are laid out or drawn. */
-	private static final List<String> NOT_SETTINGS = List.of("resetColours", "preset", "debugFrameTiming", "sidebarButton");
+	private static final List<String> NOT_SETTINGS = List.of("resetColours", "preset", "debugFrameTiming");
 
 	@org.junit.Before
 	public void light()

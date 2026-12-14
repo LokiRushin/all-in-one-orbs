@@ -60,6 +60,7 @@ public final class Vitals {
 	public final double regenPotionProgress;
 	/** Points one dose of the best carried prayer restore gives (0 = none carried); for the dose ghost. */
 	public final int doseRestore;
+	public final String doseName;
 	/** A prayer regeneration potion is in the inventory. */
 	public final boolean regenPotionCarried;
 	/** The game's quick-prayers switch is on (read every frame). */
@@ -119,6 +120,7 @@ public final class Vitals {
 		regenPotionActive=b.regenPotionActive;
 		regenPotionProgress=b.regenPotionProgress;
 		doseRestore=b.doseRestore;
+		doseName=b.doseName;
 		regenPotionCarried=b.regenPotionCarried;
 		quickPrayersOn=b.quickPrayersOn;
 		steadyQuickPrayer=b.steadyQuickPrayer;
@@ -175,6 +177,7 @@ public final class Vitals {
 		private boolean regenPotionActive;
 		private double regenPotionProgress;
 		private int doseRestore;
+		String doseName;
 		private boolean regenPotionCarried;
 		private boolean quickPrayersOn;
 		private boolean steadyQuickPrayer;

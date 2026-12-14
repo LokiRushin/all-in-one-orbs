@@ -39,6 +39,8 @@
  */
 package com.superorbs.nativeorbs;
 
+import static com.superorbs.nativeorbs.WidgetWrites.*;
+import static com.superorbs.nativeorbs.WidgetGeometry.*;
 import com.superorbs.layout.MinimapSpot;
 import java.awt.*;
 import java.util.*;
@@ -152,7 +154,7 @@ public class DetachedMinimap {
 		var c=wanted || corner!=null || classicSpot!=null || modernSpot!=null ? container() : null;
 		return new Object[] {wanted,classicSpot,modernSpot,corner,h,pref==null ? null : new Point(pref),
 			target==null ? null : new Point(target),c,c!=null && c.isHidden(),own,
-			drag==null ? null : new Point(drag),c==null ? null : WidgetGeometry.bounds(c)};
+			drag==null ? null : new Point(drag),c==null ? null : bounds(c)};
 	}
 
 	public DetachedMinimap(Client client) {
@@ -211,7 +213,7 @@ public class DetachedMinimap {
 		var mask=client.getWidget(modernC ? MODERN_PARTS[0] : CLASSIC_PARTS[0]);
 		for(Widget w : parts(modernC,shownAt)) {
 			if(!w.isHidden()) {
-				var b=WidgetGeometry.bounds(w);
+				var b=bounds(w);
 				if(!b.isEmpty()) {
 					if(w==mask) plannedMask=b;
 					out.add(b);
@@ -319,7 +321,7 @@ public class DetachedMinimap {
 	List<Rectangle> visiblePartBounds() {
 		List<Rectangle> bounds=new ArrayList<>();
 		for(Widget part : blocking.keySet()) {
-			if(!part.isHidden()) bounds.add(WidgetGeometry.bounds(part));
+			if(!part.isHidden()) bounds.add(bounds(part));
 		}
 		return bounds;
 	}
@@ -387,21 +389,21 @@ public class DetachedMinimap {
 	public void restore() {
 		var container=moved;
 		boolean containerBack=container==null
-			|| attempt(() -> WidgetWrites.write(container).setForcedPosition(-1,-1));
+			|| attempt(() -> write(container).setForcedPosition(-1,-1));
 		List<Widget> extrasLeft=new ArrayList<>();
 		for(Widget w : extras) {
-			if(!attempt(() -> WidgetWrites.write(w).setForcedPosition(-1,-1))) extrasLeft.add(w);
+			if(!attempt(() -> write(w).setForcedPosition(-1,-1))) extrasLeft.add(w);
 		}
 		quietly(expander::restore);
 		// after the expander: a grown parent's restore would otherwise put back the value we had set
 		Map<Widget,Boolean> flagsLeft=new IdentityHashMap<>();
 		for(Map.Entry<Widget,Boolean> e : blocking.entrySet()) {
-			if(!attempt(() -> WidgetWrites.write(e.getKey()).setNoClickThrough(e.getValue()))) {
+			if(!attempt(() -> write(e.getKey()).setNoClickThrough(e.getValue()))) {
 				flagsLeft.put(e.getKey(),e.getValue());
 			}
 		}
-		if(container!=null) quietly(() -> WidgetWrites.write(container).revalidate());
-		for(Widget w : extras) quietly(() -> WidgetWrites.write(w).revalidate());
+		if(container!=null) quietly(() -> write(container).revalidate());
+		for(Widget w : extras) quietly(() -> write(w).revalidate());
 		moved=containerBack ? null : container;
 		extras.clear();
 		extras.addAll(extrasLeft);
@@ -465,11 +467,11 @@ public class DetachedMinimap {
 			// left from before (RuneLite's own minimap overlay, since reset) is cleared once per container, so the game's
 			// place is read
 			if(tookHold!=c) {
-				WidgetWrites.write(c).setForcedPosition(-1,-1);
-				WidgetWrites.write(c).revalidate();
+				write(c).setForcedPosition(-1,-1);
+				write(c).revalidate();
 				tookHold=c;
 			}
-			var home=WidgetGeometry.bounds(c);
+			var home=bounds(c);
 			if(home.width<=0 || home.height<=0) {
 				size=null;
 				return;
@@ -490,11 +492,11 @@ public class DetachedMinimap {
 		if(moved==null) {
 			// take hold of the container: a spot forced before (RuneLite's own minimap overlay, now taken out) is not
 			// the game's place
-			WidgetWrites.write(c).setForcedPosition(-1,-1);
-			WidgetWrites.write(c).revalidate();
+			write(c).setForcedPosition(-1,-1);
+			write(c).revalidate();
 			moved=c;
 		}
-		var home=WidgetGeometry.bounds(c);
+		var home=bounds(c);
 		if(home.width<=0 || home.height<=0) {
 			if(log.isDebugEnabled()) why("minimap container has no size "+home);
 			size=null;
@@ -542,7 +544,7 @@ public class DetachedMinimap {
 		}
 		// last, after every parent was grown: nothing on the block clicks through to the world behind it
 		for(Widget w : parts) {
-			if(blocking.containsKey(w)) WidgetWrites.write(w).setNoClickThrough(true);
+			if(blocking.containsKey(w)) write(w).setNoClickThrough(true);
 		}
 		noteShown(c,modernC,shown,home);
 	}
@@ -563,9 +565,9 @@ public class DetachedMinimap {
 			if(w.isHidden()) continue;
 			if(!under(w,container) && !underAny(w,parts,container)) {
 				outside.add(w);
-				outsideHome.add(WidgetGeometry.location(w));
+				outsideHome.add(location(w));
 			}
-			var bounds=WidgetGeometry.bounds(w);
+			var bounds=bounds(w);
 			if(!bounds.isEmpty()) {
 				if(extent==null) { extent=new Rectangle(bounds); } else { extent.add(bounds); }
 			}
@@ -598,26 +600,26 @@ public class DetachedMinimap {
 	/** {@link #move} for the container of this plugin's own drag: may go left of / above its parent, never to -1. */
 	private Point moveAllowingNegative(Widget w,Point canvas) {
 		var parent=w.getParent();
-		var pb=WidgetGeometry.bounds(parent);
+		var pb=bounds(parent);
 		int x=canvas.x-pb.x+parent.getScrollX();
 		int y=canvas.y-pb.y+parent.getScrollY();
 		// -1 is "no forced position" to the game: one pixel further in instead
 		x=x==-1 ? 0 : x;
 		y=y==-1 ? 0 : y;
-		WidgetWrites.write(w).setForcedPosition(x,y);
-		WidgetWrites.write(w).revalidate();
+		write(w).setForcedPosition(x,y);
+		write(w).revalidate();
 		return new Point(x+pb.x-parent.getScrollX(),y+pb.y-parent.getScrollY());
 	}
 
 	private void move(Widget w,Point canvas) {
 		var parent=w.getParent();
-		var pb=WidgetGeometry.bounds(parent);
+		var pb=bounds(parent);
 		// -1 means "no forced position" to the game, so never go negative. For the container the parent sits at the
 		// canvas origin after the expander and the target is clamped into the canvas, so the guard does nothing there;
 		// it is reached only by parts kept outside the container that would end left of / above their parent
-		WidgetWrites.write(w).setForcedPosition(max(0,canvas.x-pb.x+parent.getScrollX()),
+		write(w).setForcedPosition(max(0,canvas.x-pb.x+parent.getScrollX()),
 			max(0,canvas.y-pb.y+parent.getScrollY()));
-		WidgetWrites.write(w).revalidate();
+		write(w).revalidate();
 	}
 
 	/**
@@ -688,7 +690,7 @@ public class DetachedMinimap {
 			var extent=new Rectangle(0,0,-1,-1);
 			out.removeIf(w -> {
 				if(w.isHidden()) return false;
-				var bounds=WidgetGeometry.bounds(w);
+				var bounds=bounds(w);
 				if(bounds.isEmpty()) return false;
 				var union=extent.union(bounds);
 				// Legacy handle layouts also move detached controls outside the block.

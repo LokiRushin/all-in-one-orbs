@@ -23,11 +23,8 @@ package com.superorbs.overlay;
 import com.superorbs.Failsafe;
 import java.awt.*;
 import java.util.function.*;
-import net.runelite.api.Client;
-import net.runelite.api.Perspective;
-import net.runelite.api.Player;
+import net.runelite.api.*;
 import net.runelite.api.Point;
-import net.runelite.api.Skill;
 import net.runelite.client.ui.overlay.*;
 import static java.lang.Math.*;
 

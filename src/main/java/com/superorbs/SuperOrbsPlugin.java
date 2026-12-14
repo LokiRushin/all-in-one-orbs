@@ -18,14 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.*;
 import javax.inject.Inject;
-import net.runelite.api.ChatMessageType;
-import net.runelite.api.Client;
-import net.runelite.api.GameState;
-import net.runelite.api.HitsplatID;
-import net.runelite.api.MenuEntry;
-import net.runelite.api.Player;
-import net.runelite.api.Prayer;
-import net.runelite.api.Skill;
+import net.runelite.api.*;
 import net.runelite.api.events.*;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarClientID;
@@ -43,6 +36,7 @@ import net.runelite.client.ui.DrawManager;
 import net.runelite.client.ui.overlay.*;
 import java.util.Collection;
 import net.runelite.api.gameval.InterfaceID.*;
+import java.awt.Point;
 import static com.superorbs.model.Orb.*;
 import static com.superorbs.render.OrbPainter.*;
 import static java.lang.Math.*;
@@ -64,8 +58,6 @@ public class SuperOrbsPlugin extends Plugin {
 	SuperOrbsConfig config;
 	@Inject
 	ConfigManager configManager;
-	@Inject
-	com.superorbs.panel.Sidebar sidebar;
 	@Inject
 	OverlayManager overlayManager;
 	@Inject
@@ -699,7 +691,7 @@ public class SuperOrbsPlugin extends Plugin {
 		int compassDiameter=orb==COMPASS ? nativeOrbs.compassDiameter() : 0;
 		var wedges=orb==COMPASS ? compassWedges(angle) : null;
 		var face=config.compassFace();
-		boolean gameImage=orb==COMPASS && face==com.superorbs.model.CompassFace.GAME;
+		boolean gameImage=orb==COMPASS && face==CompassFace.GAME;
 		boolean gameArt=orb==COMPASS && (OrbShape.forLook(frameLook)==OrbShape.CIRCLE || gameImage);
 		if(wedges!=null && gameArt && gameSprites.overridden(net.runelite.api.gameval.SpriteID.COMPASS)) {
 			// live (pack-lite-ui): a pack's compass has its own letters; it is drawn untouched, the wedges still work
@@ -712,7 +704,7 @@ public class SuperOrbsPlugin extends Plugin {
 		var state=OrbState.builder().orb(orb).look(frameLook).rim(config.rim()).compassWedges(wedges)
 			.mapBackground(frameLook==OrbLook.CLASSIC ? gameSprites.get(net.runelite.api.SpriteID.MINIMAP_ORB_EMPTY) : null)
 			.icon(art).iconRotation(angle).compassDiameter(compassDiameter).solidBorder(true)
-			.compassLetters(orb==COMPASS && face==com.superorbs.model.CompassFace.LETTERS)
+			.compassLetters(orb==COMPASS && face==CompassFace.LETTERS)
 			.compassGameImage(gameImage);
 		return Optional.of(OrbColours.apply(config,orb,state,null).build());
 	}
@@ -729,8 +721,8 @@ public class SuperOrbsPlugin extends Plugin {
 		if(!click && !letters) return null;
 		int hovered=click ? wedgeHover : -1;
 		var mode=config.compassWedgeGuides();
-		boolean guides=click && (mode==com.superorbs.model.WedgeGuides.ALWAYS
-			|| mode==com.superorbs.model.WedgeGuides.ON_HOVER && hovered>=0);
+		boolean guides=click && (mode==WedgeGuides.ALWAYS
+			|| mode==WedgeGuides.ON_HOVER && hovered>=0);
 		var north=config.compassNorthLetterColour();
 		var other=config.compassLetterColour();
 		boolean custom=!DEFAULT_NORTH_LETTER.equals(north) || !DEFAULT_LETTER.equals(other);
@@ -832,6 +824,7 @@ public class SuperOrbsPlugin extends Plugin {
 	SuperOrbsConfig provideConfig(ConfigManager configManager) { return configManager.getConfig(SuperOrbsConfig.class); }
 
 	@Override protected synchronized void startUp() {
+		hpDirty=runDirty=true;
 		seeProfileStamp();
 		migratePrayerTimeLine();
 		migrateShowIcons();
@@ -845,7 +838,6 @@ public class SuperOrbsPlugin extends Plugin {
 		settlingLayout=false;
 		started=true;
 		hoverGlow=config==null || config.hoverGlow();
-		if(sidebar!=null) sidebar.start(() -> clientThread.invokeLater(() -> quietly(this::copyBugReport)));
 		mapControls=EnumSet.noneOf(Orb.class);
 		xpDropsEnabled=-1;
 		xpRetriesThrough=0;
@@ -888,17 +880,17 @@ public class SuperOrbsPlugin extends Plugin {
 			VitalsCollector v=new VitalsCollector(client,this::prayerBonus);
 			v.useFrames(() -> frameNo);
 			vitals=v;
-			var icons=new com.superorbs.overlay.OrbIcons(client,gameSprites);
+			var icons=new OrbIcons(client,gameSprites);
 			StateBuilder sb=new StateBuilder(config,v::snapshot,flickClock).frames(() -> frameNo).trainer(flickTrainer)
 				.useFrameLook(() -> frameLook)
 				.icons(icons::icon)
-				.classicSprites(new com.superorbs.overlay.ClassicOrbSprites(icons,gameSprites,config));
+				.classicSprites(new ClassicOrbSprites(icons,gameSprites,config));
 			builder=sb;
 			stateSource=(orb,now) -> orb.isMapControl() ? mapControlState(orb) : sb.state(orb,now);
 		}
 		tooltips=client==null ? null : new OrbTooltips(config,client,this::hoverLevel,
 			this::ringDrawnNow,this::tooltipObstacles,this::dangerous,() -> clock.getAsLong(),
-			() -> vitals==null ? null : vitals.snapshot(),new com.superorbs.overlay.QuickPrayerIcons(gameSprites),
+			() -> vitals==null ? null : vitals.snapshot(),new QuickPrayerIcons(gameSprites),
 			this::enduranceCharges,() -> force("tooltip"),() -> appliedShape);
 		if(tooltips!=null) {
 			tooltips.usePreview(() -> {
@@ -979,13 +971,13 @@ public class SuperOrbsPlugin extends Plugin {
 		screenCues.clear();
 		force("screenCues");
 		if(tint) {
-			screenCues.add(new com.superorbs.prayer.ReminderTintOverlay(client,() -> {
+			screenCues.add(new ReminderTintOverlay(client,() -> {
 				var sb=builder;
 				return sb!=null && sb.reminderTintDue();
 			}));
 		}
 		if(text) {
-			screenCues.add(new com.superorbs.prayer.RegenPotionBanner(() -> {
+			screenCues.add(new RegenPotionBanner(() -> {
 				var sb=builder;
 				return sb!=null && sb.regenPotionBannerDue();
 			}));
@@ -994,8 +986,8 @@ public class SuperOrbsPlugin extends Plugin {
 	}
 
 	@Override protected synchronized void shutDown() {
+		hpReady=runReady=resting=false;
 		started=false;
-		if(sidebar!=null) sidebar.stop();
 		// the game's own orbs first (spec R2): nothing below may stand between the player and them. The events are
 		// already unregistered, so this and the queued copy are the last chance.
 		var n=nativeOrbs;
@@ -1073,7 +1065,7 @@ public class SuperOrbsPlugin extends Plugin {
 			try {
 				force("refresh");
 				v.refresh();
-				notifyLowPrayer(v.snapshot());
+				notifyLowLevels(v.snapshot());
 			} catch(RuntimeException | LinkageError ex) {
 				report(log,"the per-frame read",ex);
 				// nothing is drawn from a read that failed (no fresh numbers): the game's orbs come back now, before the
@@ -1142,8 +1134,51 @@ public class SuperOrbsPlugin extends Plugin {
 		return m==null ? null : m.getRSProfileConfiguration("runenergy","ringOfEnduranceCharges",Integer.class);
 	}
 
-	/** The optional "Low prayer notification": once when prayer falls low (the flash's rule), again after a re-arm. */
-	private void notifyLowPrayer(Vitals v) {
+	private boolean hpReady,runReady,resting;
+	private volatile boolean hpDirty=true,runDirty=true;
+	private Notification hpAlert,runAlert;
+	private int hpLevel,runLevel;
+	private void notifyHpAndRun(Vitals v) {
+		if(v==null || !v.loggedIn || v.warming) {
+			hpReady=runReady=resting=false;
+			return;
+		}
+		if(hpDirty) {
+			hpDirty=false;
+			hpReady=false;
+			hpAlert=config.lowHpNotify();
+			hpLevel=config.lowHpPercent();
+		}
+		if(runDirty) {
+			runDirty=false;
+			runReady=resting=false;
+			runAlert=config.lowRunNotify();
+			runLevel=config.lowRunAt();
+		}
+		var hp=hpAlert;
+		if(!hp.isEnabled() || v.hpMax<=0 || v.hp<0) hpReady=false;
+		else if(!StateBuilder.lowHp(v.hp,v.hpMax,hpLevel)) hpReady=true;
+		else if(hpReady) {
+			hpReady=false;
+			if(notifier!=null) notifier.notify(hp,"Low hitpoints ("+v.hp+").");
+		}
+		var run=runAlert;
+		int at=runLevel;
+		if(!run.isEnabled() || v.runEnergyRaw<0) runReady=false;
+		else if(v.runEnergy<=at) {
+			boolean fire=runReady;
+			runReady=false;
+			resting=true;
+			if(fire && notifier!=null) notifier.notify(run,"Low run energy ("+v.runEnergy+"%).");
+		} else if(!resting || v.runEnergy>=Math.min(100,at+10)) {
+			runReady=true;
+			resting=false;
+		}
+	}
+
+	/** Each alert has its own recovery rule. */
+	private void notifyLowLevels(Vitals v) {
+		notifyHpAndRun(v);
 		boolean low=v!=null && v.loggedIn && !v.warming && StateBuilder.lowPrayer(v.prayer,v.prayerMax,config.lowPrayerAt());
 		if(lowPrayerNotice.crossed(config.lowPrayerNotify(),low) && notifier!=null) {
 			notifier.notify("Your prayer points are low ("+v.prayer+").");
@@ -1358,7 +1393,7 @@ public class SuperOrbsPlugin extends Plugin {
 
 	private synchronized void syncOverheads() {
 		boolean want=started && conflicting==null && client!=null
-			&& config.overheadIcons()==com.superorbs.model.OverheadStyle.CLEAN;
+			&& config.overheadIcons()==OverheadStyle.CLEAN;
 		if(want && overheads==null) {
 			overheads=new OverheadIcons(client,() -> frameNo);
 			overlayManager.add(overheads.capture);
@@ -1511,6 +1546,7 @@ public class SuperOrbsPlugin extends Plugin {
 	/** Leaving the game world: undo everything and forget every widget (new objects after the next login). */
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged e) {
+		if(e.getGameState()!=GameState.LOADING && e.getGameState()!=GameState.LOGGED_IN) hpReady=runReady=resting=false;
 		cornerCanvas=null;
 		invalidateLayout();
 		var v=vitals;
@@ -3103,7 +3139,7 @@ public class SuperOrbsPlugin extends Plugin {
 		var orb=(OrbBounds) overlay;
 		orb.useFrames(() -> frameNo);
 		orb.useLook(() -> frameLook);
-		orb.useHover(new com.superorbs.overlay.HoverSource() {
+		orb.useHover(new HoverSource() {
 			@Override public int level(Orb o) { return hoverLevel(o); }
 
 			@Override public boolean glows() { return hoverGlow; }
@@ -3326,7 +3362,6 @@ public class SuperOrbsPlugin extends Plugin {
 		var change=new Object();
 		pendingProfile.set(change);
 		singleDrag.cancel();
-		if(sidebar!=null) sidebar.profileChanged();
 		invalidateLayout();
 		hoverGlow=config==null || config.hoverGlow();
 		shownMinimapCover=null;
@@ -3462,7 +3497,6 @@ public class SuperOrbsPlugin extends Plugin {
 		if(GROUP.equals(e.getGroup()) && "hoverGlow".equals(e.getKey())) {
 			hoverGlow=!"false".equals(e.getNewValue());
 		}
-		if(sidebar!=null) sidebar.onConfigChanged(e);
 		if(GROUP.equals(e.getGroup()) && ("hideMinimap".equals(e.getKey())
 			|| "hideWorldMap".equals(e.getKey()) || "minimapToggleMenu".equals(e.getKey()))) { hiddenNoteCheck=true; }
 		if("prayer".equals(e.getGroup()) && "prayerFlickLocation".equals(e.getKey())) {
@@ -3482,6 +3516,8 @@ public class SuperOrbsPlugin extends Plugin {
 		if(!GROUP.equals(e.getGroup())) return;
 		invalidateLayout();
 		var key=e.getKey();
+		if("lowHpPercent".equals(key) || "lowHpNotify".equals(key)) hpDirty=true;
+		if("lowRunAt".equals(key) || "lowRunNotify".equals(key)) runDirty=true;
 		// A redraw after a change of any setting can still own the native boxes at script post. Retry each frame for a
 		// while (one frame is under a client tick, the game's script step, at high frame rates: live 2026-12-13, 237 fps),
 		// even if two changes cancel out before hiddenParts is sampled. Not for the spots the plugin stores itself

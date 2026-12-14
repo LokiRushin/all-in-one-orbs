@@ -22,10 +22,12 @@ public final class DoseGhost {
 	/** A prayer regeneration potion (the regen-potion reminder, not the dose ghost). */
 	public static final int REGEN_POTION=16;
 	private static final int[] PRAYER_POTIONS={_4DOSEPRAYERRESTORE,_3DOSEPRAYERRESTORE,
-		_2DOSEPRAYERRESTORE,_1DOSEPRAYERRESTORE,GAUNTLET_POTION_4,GAUNTLET_POTION_3,
+		_2DOSEPRAYERRESTORE,_1DOSEPRAYERRESTORE};
+	private static final int[] EGNIOL={GAUNTLET_POTION_4,GAUNTLET_POTION_3,
 		GAUNTLET_POTION_2,GAUNTLET_POTION_1};
 	private static final int[] SUPER_RESTORES={_4DOSE2RESTORE,_3DOSE2RESTORE,_2DOSE2RESTORE,
-		_1DOSE2RESTORE,BLIGHTED_4DOSE2RESTORE,BLIGHTED_3DOSE2RESTORE,
+		_1DOSE2RESTORE};
+	private static final int[] BLIGHTED={BLIGHTED_4DOSE2RESTORE,BLIGHTED_3DOSE2RESTORE,
 		BLIGHTED_2DOSE2RESTORE,BLIGHTED_1DOSE2RESTORE};
 	private static final int[] SANFEWS={SANFEW_SALVE_4_DOSE,SANFEW_SALVE_3_DOSE,
 		SANFEW_SALVE_2_DOSE,SANFEW_SALVE_1_DOSE};
@@ -61,11 +63,16 @@ public final class DoseGhost {
 	/** Which kind of item this is (one of the flags), 0 for anything else. */
 	public static int kind(int itemId) {
 		if(itemId<=0) return 0;
-		if(in(PRAYER_POTIONS,itemId)) return PRAYER_POTION;
-		if(in(SUPER_RESTORES,itemId)) return SUPER_RESTORE;
+		if(in(PRAYER_POTIONS,itemId) || in(EGNIOL,itemId)) return PRAYER_POTION;
+		if(in(SUPER_RESTORES,itemId) || in(BLIGHTED,itemId)) return SUPER_RESTORE;
 		if(in(SANFEWS,itemId)) return SANFEW;
 		if(in(WRENCHES,itemId)) return WRENCH;
 		return in(REGEN_POTIONS,itemId) ? REGEN_POTION : 0;
+	}
+
+	public static final int HAS_EGNIOL=32,HAS_BLIGHTED=64;
+	public static int inventoryKind(int id) {
+		return kind(id) | (in(EGNIOL,id) ? HAS_EGNIOL : in(BLIGHTED,id) ? HAS_BLIGHTED : 0);
 	}
 
 	/** The flags of every item in a container's ids (-1 / 0 = empty slot). */

@@ -1,5 +1,7 @@
 package com.superorbs.nativeorbs;
 
+import static com.superorbs.nativeorbs.WidgetWrites.*;
+import static com.superorbs.nativeorbs.WidgetGeometry.*;
 import com.superorbs.model.Orb;
 import com.superorbs.render.OrbShape;
 import java.awt.*;
@@ -55,7 +57,7 @@ final class MapOrbWidgets {
 			this.backing=backing;
 			this.box=box;
 			this.ids=ids;
-			var b=WidgetGeometry.bounds(art);
+			var b=bounds(art);
 			home=new Point(b.x+b.width/2,b.y+b.height/2);
 		}
 	}
@@ -201,24 +203,24 @@ final class MapOrbWidgets {
 			// Keep the layout slot for snapping. The game's widgets retain their own sizes and sprites.
 			for(Widget part : saved.homes.keySet()) expander.allowCanvasPosition(part);
 			for(Widget part : saved.homes.keySet()) {
-				var bounds=WidgetGeometry.bounds(part);
+				var bounds=bounds(part);
 				bounds.setLocation(disc.x+disc.width/2-bounds.width/2,disc.y+disc.height/2-bounds.height/2);
 				force(part,bounds.getLocation());
-				if(part.isHidden() || !bounds.equals(WidgetGeometry.bounds(part)) || !insideParents(part,bounds)) {
+				if(part.isHidden() || !bounds.equals(bounds(part)) || !insideParents(part,bounds)) {
 					restore(orb,true);
 					return false;
 				}
 			}
-			WidgetWrites.write(w).setNoClickThrough(true);
+			write(w).setNoClickThrough(true);
 			return true;
 		}
 		expander.allowCanvasPosition(w);
-		WidgetWrites.write(w).setWidthMode(WidgetSizeMode.ABSOLUTE);
-		WidgetWrites.write(w).setHeightMode(WidgetSizeMode.ABSOLUTE);
-		WidgetWrites.write(w).setOriginalWidth(target.width);
-		WidgetWrites.write(w).setOriginalHeight(target.height);
+		write(w).setWidthMode(WidgetSizeMode.ABSOLUTE);
+		write(w).setHeightMode(WidgetSizeMode.ABSOLUTE);
+		write(w).setOriginalWidth(target.width);
+		write(w).setOriginalHeight(target.height);
 		force(w,target.getLocation());
-		if(w.isHidden() || !target.equals(WidgetGeometry.bounds(w)) || !insideParents(w,target)) {
+		if(w.isHidden() || !target.equals(bounds(w)) || !insideParents(w,target)) {
 			restore(orb,true);
 			return false;
 		}
@@ -227,28 +229,28 @@ final class MapOrbWidgets {
 			restore(orb,true);
 			return false;
 		}
-		WidgetWrites.write(w).setNoClickThrough(true);
+		write(w).setNoClickThrough(true);
 		return true;
 	}
 
 	Rectangle target(Orb orb) {
 		var placement=placed.get(orb);
-		return placement==null ? null : WidgetGeometry.bounds(placement.control.button);
+		return placement==null ? null : bounds(placement.control.button);
 	}
 
 	private static boolean insideParents(Widget child,Rectangle bounds) {
 		int depth=0;
 		for(var parent=child.getParent(); parent!=null && depth < 16; parent=parent.getParent(),depth++) {
-			if(!WidgetGeometry.bounds(parent).contains(bounds)) return false;
+			if(!bounds(parent).contains(bounds)) return false;
 		}
 		return depth < 16;
 	}
 
 	private static void force(Widget w,Point point) {
 		var parent=w.getParent();
-		var location=WidgetGeometry.location(parent);
-		WidgetWrites.write(w).setForcedPosition(point.x-location.x+parent.getScrollX(),point.y-location.y+parent.getScrollY());
-		WidgetWrites.write(w).revalidate();
+		var location=location(parent);
+		write(w).setForcedPosition(point.x-location.x+parent.getScrollX(),point.y-location.y+parent.getScrollY());
+		write(w).revalidate();
 	}
 
 	void restore() {
@@ -259,24 +261,24 @@ final class MapOrbWidgets {
 		var p=placed.remove(orb);
 		if(p==null) return;
 		var w=p.control.button;
-		quietly(() -> WidgetWrites.write(w).setNoClickThrough(p.noClickThrough));
+		quietly(() -> write(w).setNoClickThrough(p.noClickThrough));
 		if(orb!=Orb.COMPASS) {
 			p.homes.forEach((part,home) -> quietly(() -> restorePosition(part,home,keepCanvasHome)));
 			return;
 		}
 		quietly(p.art::restorePaint);
 		quietly(compassFrame::restore);
-		quietly(() -> WidgetWrites.write(w).setOriginalWidth(p.width));
-		quietly(() -> WidgetWrites.write(w).setOriginalHeight(p.height));
-		quietly(() -> WidgetWrites.write(w).setWidthMode(p.widthMode));
-		quietly(() -> WidgetWrites.write(w).setHeightMode(p.heightMode));
+		quietly(() -> write(w).setOriginalWidth(p.width));
+		quietly(() -> write(w).setOriginalHeight(p.height));
+		quietly(() -> write(w).setWidthMode(p.widthMode));
+		quietly(() -> write(w).setHeightMode(p.heightMode));
 		restorePosition(w,p.canvasHome,keepCanvasHome);
 	}
 
 	private static void restorePosition(Widget w,Point home,boolean keepCanvasHome) {
 		if(keepCanvasHome) { quietly(() -> force(w,home)); } else {
-			quietly(() -> WidgetWrites.write(w).setForcedPosition(-1,-1));
-			quietly(() -> WidgetWrites.write(w).revalidate());
+			quietly(() -> write(w).setForcedPosition(-1,-1));
+			quietly(() -> write(w).revalidate());
 		}
 	}
 
@@ -295,11 +297,11 @@ final class MapOrbWidgets {
 			widthMode=w.getWidthMode();
 			heightMode=w.getHeightMode();
 			noClickThrough=w.getNoClickThrough();
-			canvasHome=WidgetGeometry.location(w);
+			canvasHome=location(w);
 			art=new Paint(control.art);
 			// A globe can have a parent box and a separate backing. Move parents first.
 			for(Widget part : new Widget[]{control.box,control.backing,control.art}) {
-				if(part!=null) homes.put(part,WidgetGeometry.location(part));
+				if(part!=null) homes.put(part,location(part));
 			}
 		}
 	}
@@ -322,21 +324,21 @@ final class MapOrbWidgets {
 			for(var w=button; w!=null; w=w.getParent()) {
 				if(w==widget) {
 					// A graphic can also be the operation widget. Keep its listeners live.
-					if(content==COMPASS_CONTENT) WidgetWrites.write(widget).setContentType(0);
-					if(widget.getType()==WidgetType.GRAPHIC) WidgetWrites.write(widget).setSpriteId(-1);
-					WidgetWrites.write(widget).setOpacity(255);
+					if(content==COMPASS_CONTENT) write(widget).setContentType(0);
+					if(widget.getType()==WidgetType.GRAPHIC) write(widget).setSpriteId(-1);
+					write(widget).setOpacity(255);
 					return;
 				}
 			}
-			WidgetWrites.write(widget).setHidden(true);
+			write(widget).setHidden(true);
 		}
 
 		void restorePaint() {
 			if(changed) {
-				quietly(() -> WidgetWrites.write(widget).setContentType(content));
-				quietly(() -> WidgetWrites.write(widget).setSpriteId(sprite));
-				quietly(() -> WidgetWrites.write(widget).setOpacity(opacity));
-				quietly(() -> WidgetWrites.write(widget).setHidden(hidden));
+				quietly(() -> write(widget).setContentType(content));
+				quietly(() -> write(widget).setSpriteId(sprite));
+				quietly(() -> write(widget).setOpacity(opacity));
+				quietly(() -> write(widget).setHidden(hidden));
 			}
 		}
 	}

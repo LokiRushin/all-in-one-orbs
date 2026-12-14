@@ -33,44 +33,20 @@ import java.awt.image.BufferedImage;
 import java.util.*;
 import net.runelite.api.Client;
 import net.runelite.api.gameval.VarbitID;
-import static net.runelite.api.gameval.SpriteID.*;
+import static net.runelite.api.gameval.SpriteID.Prayeron.*;
 
 /** The quick prayers the player has chosen, as the game's own prayer icons (for the prayer orb's hover box). */
 public final class QuickPrayerIcons {
 	/** Game sprite of each bit of the quick-prayer selection (standard prayer book); -1 = no prayer on that bit. */
-	private static final int[] SPRITE_OF_BIT=new int[29];
-	static {
-		java.util.Arrays.fill(SPRITE_OF_BIT,-1);
-		SPRITE_OF_BIT[0]=Prayeron.THICK_SKIN;
-		SPRITE_OF_BIT[1]=Prayeron.BURST_OF_STRENGTH;
-		SPRITE_OF_BIT[2]=Prayeron.CLARITY_OF_THOUGHT;
-		SPRITE_OF_BIT[3]=Prayeron.ROCK_SKIN;
-		SPRITE_OF_BIT[4]=Prayeron.SUPERHUMAN_STRENGTH;
-		SPRITE_OF_BIT[5]=Prayeron.IMPROVED_REFLEXES;
-		SPRITE_OF_BIT[6]=Prayeron.RAPID_RESTORE;
-		SPRITE_OF_BIT[7]=Prayeron.RAPID_HEAL;
-		SPRITE_OF_BIT[8]=Prayeron.PROTECT_ITEM;
-		SPRITE_OF_BIT[9]=Prayeron.STEEL_SKIN;
-		SPRITE_OF_BIT[10]=Prayeron.ULTIMATE_STRENGTH;
-		SPRITE_OF_BIT[11]=Prayeron.INCREDIBLE_REFLEXES;
-		SPRITE_OF_BIT[12]=Prayeron.PROTECT_FROM_MAGIC;
-		SPRITE_OF_BIT[13]=Prayeron.PROTECT_FROM_MISSILES;
-		SPRITE_OF_BIT[14]=Prayeron.PROTECT_FROM_MELEE;
-		SPRITE_OF_BIT[15]=Prayeron.RETRIBUTION;
-		SPRITE_OF_BIT[16]=Prayeron.REDEMPTION;
-		SPRITE_OF_BIT[17]=Prayeron.SMITE;
-		SPRITE_OF_BIT[18]=Prayeron.SHARP_EYE;
-		SPRITE_OF_BIT[19]=Prayeron.MYSTIC_WILL;
-		SPRITE_OF_BIT[20]=Prayeron.HAWK_EYE;
-		SPRITE_OF_BIT[21]=Prayeron.MYSTIC_LORE;
-		SPRITE_OF_BIT[22]=Prayeron.EAGLE_EYE;
-		SPRITE_OF_BIT[23]=Prayeron.MYSTIC_MIGHT;
-		SPRITE_OF_BIT[24]=Prayeron.RIGOUR;
-		SPRITE_OF_BIT[25]=Prayeron.CHIVALRY;
-		SPRITE_OF_BIT[26]=Prayeron.PIETY;
-		SPRITE_OF_BIT[27]=Prayeron.AUGURY;
-		SPRITE_OF_BIT[28]=Prayeron.PRESERVE;
-	}
+	private static final int[] SPRITE_OF_BIT={
+		THICK_SKIN,BURST_OF_STRENGTH,CLARITY_OF_THOUGHT,ROCK_SKIN,
+		SUPERHUMAN_STRENGTH,IMPROVED_REFLEXES,RAPID_RESTORE,RAPID_HEAL,
+		PROTECT_ITEM,STEEL_SKIN,ULTIMATE_STRENGTH,INCREDIBLE_REFLEXES,
+		PROTECT_FROM_MAGIC,PROTECT_FROM_MISSILES,PROTECT_FROM_MELEE,RETRIBUTION,
+		REDEMPTION,SMITE,SHARP_EYE,MYSTIC_WILL,
+		HAWK_EYE,MYSTIC_LORE,EAGLE_EYE,MYSTIC_MIGHT,
+		RIGOUR,CHIVALRY,PIETY,AUGURY,
+		PRESERVE};
 
 	/** Bits whose prayer an unlock replaces (it shares the bit): Eagle Eye, Mystic Might, Piety. */
 	private static final int EAGLE_EYE_BIT=22;
@@ -90,7 +66,7 @@ public final class QuickPrayerIcons {
 		for(int bit=0; bit < SPRITE_OF_BIT.length; bit++) {
 			if((bits & (1 << bit))==0 || SPRITE_OF_BIT[bit] < 0) continue;
 			int id=SPRITE_OF_BIT[bit];
-			if(bit==EAGLE_EYE_BIT && deadeye) { id=Prayeron.DEADEYE; } else if(bit==MYSTIC_MIGHT_BIT && mysticVigour) { id=Prayeron.MYSTIC_VIGOUR; } else if(bit==PIETY_BIT && zeal) id=Prayeron.ZEAL;
+			if(bit==EAGLE_EYE_BIT && deadeye) { id=DEADEYE; } else if(bit==MYSTIC_MIGHT_BIT && mysticVigour) { id=MYSTIC_VIGOUR; } else if(bit==PIETY_BIT && zeal) id=ZEAL;
 			out[n++]=id;
 		}
 		return java.util.Arrays.copyOf(out,n);

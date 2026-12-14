@@ -221,7 +221,7 @@ public final class StateBuilder implements OrbStateSource {
 
 	// ---- hitpoints ----
 	/** At or below the threshold percentage (spec: "to or below"): 19/99 and 20/100 warn at 20 %, 21/100 does not. */
-	static boolean lowHp(int hp,int max,int percent) { return max > 0 && hp*100<=percent*max; }
+	public static boolean lowHp(int hp,int max,int percent) { return max > 0 && hp*100<=percent*max; }
 
 	private OrbState.Builder hp(Vitals v) {
 		double value=Fractions.ring(v.hp,v.hpMax);

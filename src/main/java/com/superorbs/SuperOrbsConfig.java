@@ -9,7 +9,7 @@ import static net.runelite.client.config.Units.*;
 
 /**
  * Preset tick boxes are listed in {@link Feature}, with defaults matching Minimal. The colour choices,
- * arrangement, thresholds and volumes are independent of presets. Panel (spec 11, Task 12): four everyday items
+ * arrangement, thresholds and volumes are independent of presets. Settings list (spec 11, Task 12): four everyday items
  * on top, collapsed sections, rarely touched numbers in Fine tuning (last). Key names never change (saved values).
  */
 @ConfigGroup(SuperOrbsConfig.GROUP)
@@ -58,13 +58,13 @@ public interface SuperOrbsConfig extends Config {
 	String S_SPECIAL="special";
 	@ConfigSection(name="Colours",description="Choose ring and inner colours for each orb. Game colours are used until you turn on a custom colour.",position=70,closedByDefault=true)
 	String S_COLOURS="colours";
-	@ConfigSection(name="Alerts & sounds",description="Things that call for your attention: the low prayer notification, the prayer reminders and the metronome.",position=80,closedByDefault=true)
+	@ConfigSection(name="Alerts & sounds",description="Things that call for your attention: low hitpoints, run and prayer alerts, the prayer reminders and the metronome.",position=80,closedByDefault=true)
 	String S_ALERTS="alerts";
 	@ConfigSection(name="Hide game parts",description="Tick boxes that hide parts of the game's own interface.",position=90,closedByDefault=true)
 	String S_HIDE="hide";
 	@ConfigSection(name="Fine tuning",description="Numbers few people change: the reminder delay, the flick trainer's timing and the metronome volumes.",position=100,closedByDefault=true)
 	String S_FINETUNING="finetuning";
-	@ConfigItem(keyName="preset",name="Preset",description="Applies the Minimal (default), PvM or Everything feature tick boxes; your layout stays. Editing one in this panel switches to Custom.",position=0)
+	@ConfigItem(keyName="preset",name="Preset",description="Applies the Minimal (default), PvM or Everything feature tick boxes; your layout stays. Editing one in RuneLite settings switches to Custom.",position=0)
 	default Preset preset() { return Preset.MINIMAL; }
 
 	@ConfigItem(keyName="arrangement",name="Arrangement",
@@ -277,7 +277,7 @@ public interface SuperOrbsConfig extends Config {
 
 	@ConfigItem(keyName="ringThickness",name="Ring thickness",
 		description="Thin, Normal (default) or Thick for Rings, Square and Rounded Square; the orb size stays. Bars use their width settings.",position=13,section=S_LOOK)
-	default com.superorbs.model.RingThickness ringThickness() { return com.superorbs.model.RingThickness.NORMAL; }
+	default RingThickness ringThickness() { return RingThickness.NORMAL; }
 
 	@ConfigItem(keyName="rim",name="Rim",
 		description="Dark (default), Silver or None for Rings, both square looks, and the compass in every look.",position=14,section=S_LOOK)
@@ -285,7 +285,7 @@ public interface SuperOrbsConfig extends Config {
 
 	@ConfigItem(keyName="compassFace",name="Compass face",
 		description="Needle (default), Letters ring or Game image (the game's or a resource pack's compass) in Square and Rounded Square.",position=15,section=S_LOOK)
-	default com.superorbs.model.CompassFace compassFace() { return com.superorbs.model.CompassFace.NEEDLE; }
+	default CompassFace compassFace() { return CompassFace.NEEDLE; }
 
 	@ConfigItem(keyName="barLength_HP",name="Hitpoints bar length",
 		description="Length of the hitpoints"+LENGTH_HELP,position=16,section=S_LOOK)
@@ -381,7 +381,7 @@ public interface SuperOrbsConfig extends Config {
 
 	@ConfigItem(keyName="overheadIcons",name="Overhead prayer icons",
 		description="Game (default) or Clean: the same symbol over every player's head without the round badge. Other players see no change.",position=33,section=S_LOOK)
-	default com.superorbs.model.OverheadStyle overheadIcons() { return com.superorbs.model.OverheadStyle.GAME; }
+	default OverheadStyle overheadIcons() { return OverheadStyle.GAME; }
 
 	@ConfigItem(keyName="iconPlace",// was the tick box "showIcons" (moved once, see SuperOrbsPlugin.migrateShowIcons)
 		name="Show orb icons",
@@ -581,6 +581,18 @@ public interface SuperOrbsConfig extends Config {
 		description="Pulses red around the orb at low prayer (default off).<br>Set the level with 'Low prayer at'.",position=11,section=S_PRAYER)
 	default boolean lowPrayerRim() { return false; }
 
+	@ConfigItem(keyName="lowHpNotify",name="Low hitpoints alert",
+		description="Sends a RuneLite notification when hitpoints drop to 'Low hitpoints at' or below (default off).",position=8,section=S_ALERTS)
+	default Notification lowHpNotify() { return Notification.OFF; }
+
+	@ConfigItem(keyName="lowRunNotify",name="Low run alert",
+		description="Notifies you at 'Low run at' or below. Alerts resume after energy reaches ten points above it or full (default off).",position=9,section=S_ALERTS)
+	default Notification lowRunNotify() { return Notification.OFF; }
+
+	@ConfigItem(keyName="prayerDosePreview",name="Prayer dose preview",
+		description="Shows how many points your best carried dose would restore and waste on prayer orb hover (default off).",position=19,section=S_PRAYER)
+	default boolean prayerDosePreview() { return false; }
+
 	@ConfigItem(keyName="lowPrayerNotify",name="Low prayer notification",
 		description="Sends a RuneLite notification on reaching 'Low prayer at' while below full points (default off).",position=0,section=S_ALERTS)
 	default boolean lowPrayerNotify() { return false; }
@@ -611,8 +623,8 @@ public interface SuperOrbsConfig extends Config {
 
 	@ConfigItem(keyName="quickPrayerPreviewPlace",name="Quick prayer preview position",
 		description="Opposite (default) puts it on the other side of the mouse from RuneLite's tooltips. In the hover box joins the prayer box.",position=17,section=S_PRAYER)
-	default com.superorbs.model.QuickPreviewPlace quickPrayerPreviewPlace() {
-		return com.superorbs.model.QuickPreviewPlace.OPPOSITE;
+	default QuickPreviewPlace quickPrayerPreviewPlace() {
+		return QuickPreviewPlace.OPPOSITE;
 	}
 
 	@ConfigItem(keyName="flickTrainer",name="Flick trainer",
@@ -726,7 +738,7 @@ public interface SuperOrbsConfig extends Config {
 
 	@ConfigItem(keyName="compassWedgeGuides",name="Wedge lines",
 		description="When to draw the lines between the quarters: Always, On hover or Never (default).",position=2,section=S_COMPASS)
-	default com.superorbs.model.WedgeGuides compassWedgeGuides() { return com.superorbs.model.WedgeGuides.NEVER; }
+	default WedgeGuides compassWedgeGuides() { return WedgeGuides.NEVER; }
 
 	@ConfigItem(keyName="compassWedgeShade",name="Shade the hovered wedge",
 		description="Shades the quarter a left click would face (default on).",position=3,section=S_COMPASS)
@@ -761,7 +773,4 @@ public interface SuperOrbsConfig extends Config {
 		description="Colour of the rim mark for true north while the wedges stay still (default red).",position=9,section=S_COMPASS)
 	default Color compassNorthMarkColour() { return new Color(0xFFFF0000,true); }
 
-	@ConfigItem(keyName="sidebarButton",name="Show sidebar button",
-		description="Opens the orbs panel from RuneLite's sidebar (default on). Turning this off keeps the settings list and Alt-drag available.",position=23,section=S_LAYOUT)
-	default boolean sidebarButton() { return true; }
 }

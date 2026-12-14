@@ -472,6 +472,8 @@ public final class GameToScreen
 			notifications.add(i.getArgument(0));
 			return null;
 		}).when(notifier).notify(any(String.class));
+		org.mockito.Mockito.doAnswer(i -> { notifications.add(i.getArgument(1)); return null; })
+			.when(notifier).notify(any(net.runelite.client.config.Notification.class), any(String.class));
 		org.mockito.Mockito.doAnswer(i ->
 		{
 			if (writesStick)

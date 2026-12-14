@@ -20,12 +20,12 @@ special attack as usual. The game’s buttons and right-click options still work
 
 ## Getting started
 
-Open the quartered ring in the sidebar for Setup, Orbs and Layout. To remove the button, turn off **Show sidebar button** in Layout in the settings list.
+Open All-in-One Orbs in RuneLite's settings list.
 
-Nothing needs setting up. The top of the settings panel holds the four everyday choices:
+Nothing needs setting up. The top of the settings list holds the four everyday choices:
 
 - **Preset** applies the **Minimal** (default), **PvM** or **Everything** feature settings: the hitpoints, prayer,
-  run, special attack and alert helpers. Editing a preset setting in this panel switches to **Custom**. A preset
+  run, special attack and alert helpers. Editing a preset setting in the list switches to **Custom**. A preset
   leaves your layout alone: grouping, which orbs show, the hide boxes, the minimap toggles, how the numbers look and
   **Reduced motion** stay as you set them.
 - **UI scale** runs from 60 to 200%. The whole face of a status orb clicks, at every size.
@@ -65,7 +65,7 @@ Every setting has a tooltip that says what it does and its default. The sections
 ### Overhead prayer icons
 
 In Look, set **Overhead prayer icons** to Clean to remove the round badge and add a one-pixel dark edge
-to the game's prayer symbols. The panel has the same choice under Orbs → All → Overheads. Game is the default.
+to the game's prayer symbols. Game is the default.
 Clean affects only your screen, including your character and up to 63 other players with icons in a busy scene.
 Choose Game or disable the plugin to restore the badges on the next frame.
 

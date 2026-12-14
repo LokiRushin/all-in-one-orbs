@@ -120,7 +120,12 @@ public class PresetTest
 				.unreflectSpecial(method, SuperOrbsConfig.class).bindTo(proxy).invokeWithArguments());
 		for (Feature f : Feature.values())
 		{
-			assertEquals(f.key(), f.defaultIn(Preset.MINIMAL), SuperOrbsConfig.class.getMethod(f.key()).invoke(cfg));
+			Object value = SuperOrbsConfig.class.getMethod(f.key()).invoke(cfg);
+			if (value instanceof net.runelite.client.config.Notification)
+			{
+				value = ((net.runelite.client.config.Notification) value).isEnabled();
+			}
+			assertEquals(f.key(), f.defaultIn(Preset.MINIMAL), value);
 		}
 		assertEquals(Preset.MINIMAL, cfg.preset());
 	}

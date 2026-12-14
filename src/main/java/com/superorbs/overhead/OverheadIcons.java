@@ -169,7 +169,7 @@ public final class OverheadIcons {
 		for(int i=0; i < count; i++) {
 			if(lanes[i].best > 0) {
 				lanes[i].erase(buffer,scratch);
-				lanes[i].outline(buffer,scratch);
+				lanes[i].shadow(buffer,scratch);
 			}
 		}
 		errors=0;

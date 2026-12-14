@@ -57,8 +57,6 @@ final class OverheadMasks {
 		final int crc;
 		final byte[] kind=new byte[625];
 		final int opaque;
-		// Padded coordinates include the one-pixel rim outside the original sprite.
-		final int[] edge;
 		Mask(HeadIcon icon,int crc,String[] rows) {
 			this.icon=icon;
 			frame=icon.ordinal();
@@ -72,14 +70,6 @@ final class OverheadMasks {
 				}
 			}
 			opaque=count;
-			List<Integer> rim=new ArrayList<>();
-			for(int y=-1; y<=25; y++) {
-				for(int x=-1; x<=25; x++) {
-					if(!symbol(x,y) && (symbol(x-1,y) || symbol(x+1,y)
-						|| symbol(x,y-1) || symbol(x,y+1))) { rim.add((y+1)*27+x+1); }
-				}
-			}
-			edge=rim.stream().mapToInt(Integer::intValue).toArray();
 		}
 
 		boolean symbol(int x,int y) { return x>=0 && x < 25 && y>=0 && y < 25 && kind[y*25+x]==1; }

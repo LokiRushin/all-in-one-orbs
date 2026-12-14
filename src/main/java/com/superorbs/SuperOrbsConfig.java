@@ -68,7 +68,7 @@ public interface SuperOrbsConfig extends Config {
 	default Preset preset() { return Preset.MINIMAL; }
 
 	@ConfigItem(keyName="arrangement",name="Arrangement",
-		description="Row (default), column, 2×2 grid or arc in resizable mode.<br>Needs 'Move orbs as a group' on.",position=2)
+		description="Row (default), column, 2×2 grid or arc in resizable mode.<br>Needs 'Move orbs as a group' on; not used by the Bars look.",position=2)
 	default Arrangement arrangement() { return Arrangement.ROW; }
 
 	@ConfigItem(keyName="order",name="Order",

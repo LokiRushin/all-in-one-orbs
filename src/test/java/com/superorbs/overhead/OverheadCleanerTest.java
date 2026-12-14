@@ -85,7 +85,7 @@ public class OverheadCleanerTest
 				}
 			}
 			assertArrayEquals(expected, buf);
-			lane.outline(buf, saved);
+			lane.shadow(buf, saved);
 			for (int y = top; y < top + cover; y++)
 			{
 				for (int x = left; x < left + 25; x++)
@@ -102,6 +102,19 @@ public class OverheadCleanerTest
 		{
 			assertArrayEquals(drawn, buf);
 		}
+	}
+
+	@Test
+	public void shadowOnScene()
+	{
+		Arrays.fill(buf, 0xffc86432);
+		lane = capture(30, 200);
+		draw(18, 170, 0, false);
+		assertTrue(lane.find(buf, saved, prefix));
+		lane.erase(buf, saved);
+		lane.shadow(buf, saved);
+		assertEquals(0xff502814, buf[169 * 60 + 30]);
+		assertEquals(0xff8c4623, buf[169 * 60 + 29]);
 	}
 
 	@Test
@@ -122,7 +135,8 @@ public class OverheadCleanerTest
 	public void occludedAndClipped()
 	{
 		check(30, 200, 0, 0, 10, false, true);
-		check(30, 200, 0, 0, 14, false, false);
+		check(30, 200, 0, 0, 14, false, true);
+		check(30, 200, 0, 0, 20, false, false);
 		check(30, 16, 0, 0, 0, false, true);
 		check(1, 200, 0, 0, 0, false, true);
 		check(59, 200, 0, 0, 0, false, true);
@@ -160,7 +174,7 @@ public class OverheadCleanerTest
 			for (Lane l : new Lane[]{lane, duplicate, lane})
 			{
 				l.erase(buf, saved);
-				l.outline(buf, saved);
+				l.shadow(buf, saved);
 				if (first == null)
 				{
 					first = buf.clone();
@@ -208,7 +222,7 @@ public class OverheadCleanerTest
 						}
 					}
 					int d = Math.abs(t - lane.baseY) * 3 + Math.abs(l - lane.baseX);
-					if (equal >= 24 && 2 * equal >= 3 * covered && (equal > best || equal == best && d < distance))
+					if (equal >= 24 && 2 * equal >= covered && (equal > best || equal == best && d < distance))
 					{
 						best = equal;
 						distance = d;
@@ -247,7 +261,7 @@ public class OverheadCleanerTest
 			{
 				assertTrue(l.find(screen, copy, prefix));
 				l.erase(screen, copy);
-				l.outline(screen, copy);
+				l.shadow(screen, copy);
 			}
 			if (n >= 0)
 			{

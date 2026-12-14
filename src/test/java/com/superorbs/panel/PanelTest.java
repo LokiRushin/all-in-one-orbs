@@ -21,6 +21,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import javax.imageio.ImageIO;
 import javax.swing.JCheckBox;
+import javax.swing.JLabel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.SwingUtilities;
@@ -228,6 +229,49 @@ public class PanelTest
 	{
 		source.dispatchEvent(new MouseEvent(source, event, 0, MouseEvent.BUTTON1_DOWN_MASK,
 			10, y, 1, false, MouseEvent.BUTTON1));
+	}
+
+	@Test
+	public void arrangementGreysOutForBarsLookAndComesBackLive() throws Exception
+	{
+		for (OrbLook choice : new OrbLook[]{OrbLook.BARS, OrbLook.RINGS, OrbLook.BARS, OrbLook.CLASSIC})
+		{
+			look = choice;
+			change("look");
+			SwingUtilities.invokeAndWait(() -> { });
+			SwingUtilities.invokeAndWait(() ->
+			{
+				boolean bars = look == OrbLook.BARS;
+				Container arrangement = (Container) control("arrangement");
+				for (Component toggle : arrangement.getComponents())
+				{
+					assertEquals(look.name(), !bars, toggle.isEnabled());
+				}
+				JLabel hint = barsHint(arrangement.getParent());
+				assertNotNull(hint);
+				assertEquals(look.name(), bars, hint.isVisible());
+			});
+		}
+	}
+
+	private static JLabel barsHint(Container root)
+	{
+		for (Component c : root.getComponents())
+		{
+			if (c instanceof JLabel && String.valueOf(((JLabel) c).getText()).contains("Bars look"))
+			{
+				return (JLabel) c;
+			}
+			if (c instanceof Container)
+			{
+				JLabel found = barsHint((Container) c);
+				if (found != null)
+				{
+					return found;
+				}
+			}
+		}
+		return null;
 	}
 
 	@Test

@@ -21,7 +21,7 @@ final class LayoutTab {
 		var arrangements=Arrays.asList(Arrangement.values());
 		List<Icon> pictures=arrangements.stream().map(PanelStyle::arrangementPicture).collect(Collectors.toList());
 		JComponent choices=b.segments("arrangement",Arrangement.class,SuperOrbsConfig::arrangement,
-			arrangements,List.of("","","",""),pictures,false,SuperOrbsConfig::groupOrbs);
+			arrangements,List.of("","","",""),pictures,false,c -> c.groupOrbs() && !bars(c));
 		String[] names={"Row","Column","2 by 2","Arc"};
 		for(int i=0; i < names.length; i++) {
 			var choice=(JComponent) choices.getComponent(i);
@@ -30,6 +30,7 @@ final class LayoutTab {
 		}
 		p.add(choices);
 		p.add(b.hintWhen("Arrangement and order need Together",c -> !c.groupOrbs()));
+		p.add(b.hintWhen("Arrangement doesn't apply to the Bars look",LayoutTab::bars));
 		p.add(b.slider("gap","Gap",SuperOrbsConfig::gap,0,100," px",null));
 		p.add(PanelStyle.section("Order","drag to reorder"));
 		p.add(new Order(b));
@@ -45,6 +46,8 @@ final class LayoutTab {
 		p.add(Binder.button("Copy bug report",report));
 		return p;
 	}
+
+	private static boolean bars(SuperOrbsConfig c) { return c.look()==com.superorbs.model.OrbLook.BARS; }
 
 	static boolean hidden(SuperOrbsConfig c,Orb orb) {
 		return orb==Orb.COMPASS && c.hideCompass() || orb==Orb.WORLD_MAP && c.hideWorldMap()

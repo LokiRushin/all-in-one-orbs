@@ -5,7 +5,7 @@ import static java.lang.Math.*;
 
 /**
  * Only restore copied scene pixels over unchanged badge colours. The sole addition is
- * a one-pixel edge beside a verified symbol, on restored badge or untouched scene.
+ * a soft shadow beside a verified symbol, on restored badge or untouched scene.
  */
 final class OverheadCleaner {
 	static final int SIZE=25,HALF=12,FIRST_TOP=30,SKULL_STEP=25,X_SLACK=2;
@@ -79,10 +79,10 @@ final class OverheadCleaner {
 				// Even if every remaining changed pixel matched, could this placement win?
 				if(prefix!=null) {
 					int possible=equal+prefix[min(bottom,t+SIZE)-y]-prefix[row+1-y];
-					if(possible < MIN_EQUAL || possible < best || 2*possible < 3*covered) return false;
+					if(possible < MIN_EQUAL || possible < best || 2*possible < covered) return false;
 				}
 			}
-			if(equal < MIN_EQUAL || 2*equal < 3*covered) return false;
+			if(equal < MIN_EQUAL || 2*equal < covered) return false;
 			int dy=abs(t-baseY),previous=abs(top-baseY);
 			if(equal > best || equal==best && (dy < previous
 				|| dy==previous && abs(l-baseX) < abs(left-baseX))) {
@@ -106,21 +106,33 @@ final class OverheadCleaner {
 			}
 		}
 
-		void outline(int[] buf,int[] scratch) {
-			for(int index : mask.edge) {
-				int col=left+index%27-1,row=top+index/27-1;
-				if(inside(col,row) && buf[row*stride+col]==scratch[saved(col,row)]
-					&& (symbol(buf,scratch,col-1,row) || symbol(buf,scratch,col+1,row)
-					|| symbol(buf,scratch,col,row-1) || symbol(buf,scratch,col,row+1))) { buf[row*stride+col]=0xff000001; }
+		// Visit sides first so they take precedence over diagonals. Only visible
+		// symbol pixels cast shadows, and each destination must still be scene.
+		void shadow(int[] buf,int[] scratch) {
+			for(int k=4; k<=7; k+=3) {
+				for(int i=0; i<625; i++) {
+					if(mask.kind[i]!=1) continue;
+					int c=left+i%25,r=top+i/25;
+					if(c<x || c>=right || r<y || r>=bottom) continue;
+					int b=buf[r*stride+c];
+					if(b==scratch[saved(c,r)] || (b & 0xffffff)!=sprite[i]) continue;
+					for(int dx=-1; dx<=1; dx++) {
+						for(int dy=-1; dy<=1; dy++) {
+							int col=c+dx,row=r+dy;
+							if(abs(dx)+abs(dy)!=(k==4 ? 1 : 2) || col<x || col>=right || row<y || row>=bottom
+								|| mask.symbol(col-left,row-top)) continue;
+							int q=row*stride+col,p=buf[q];
+							if(p==scratch[saved(col,row)]) buf[q]=shade(p,k);
+						}
+					}
+				}
 			}
 		}
 
-		private boolean inside(int col,int row) { return col>=x && col < right && row>=y && row < bottom; }
-
-		private boolean symbol(int[] buf,int[] scratch,int col,int row) {
-			if(!inside(col,row) || !mask.symbol(col-left,row-top)) return false;
-			int b=buf[row*stride+col];
-			return b!=scratch[saved(col,row)] && (b & 0xffffff)==sprite[(row-top)*SIZE+col-left];
+		// Premultiplied GPU buffers may have a transparent scene behind the UI.
+		private int shade(int p,int k) {
+			int a=255-(255-(p>>>24))*k/10;
+			return a<<24 | (p>>16&255)*k/10<<16 | (p>>8&255)*k/10<<8 | (p&255)*k/10;
 		}
 	}
 }

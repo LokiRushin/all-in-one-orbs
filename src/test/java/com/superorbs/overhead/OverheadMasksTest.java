@@ -102,12 +102,15 @@ public class OverheadMasksTest
 				expected[(2 + i / 25) * 29 + 2 + i % 25] = clean[i];
 			}
 			assertArrayEquals(name, expected, buf);
-			lane.outline(buf, saved);
+			lane.shadow(buf, saved);
 			for (int q = 30; q < expected.length - 30; q++)
 			{
 				boolean adjacent = cleanAt(clean, q - 1) || cleanAt(clean, q + 1)
 					|| cleanAt(clean, q - 29) || cleanAt(clean, q + 29);
-				assertEquals(name, expected[q] == 0 && adjacent ? 0xff000001 : expected[q], buf[q]);
+				boolean diagonal = cleanAt(clean, q - 30) || cleanAt(clean, q - 28)
+					|| cleanAt(clean, q + 28) || cleanAt(clean, q + 30);
+				assertEquals(name, expected[q] != 0 ? expected[q] : adjacent ? 0x99000000
+					: diagonal ? 0x4d000000 : 0, buf[q]);
 			}
 		}
 	}

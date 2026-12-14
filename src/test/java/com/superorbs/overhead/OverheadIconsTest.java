@@ -70,7 +70,7 @@ public class OverheadIconsTest
 		icons.apply.render(null);
 		assertEquals("Clean masks 1/15 last frame 1/1", icons.status());
 		assertEquals(0, buf[2038]);
-		assertEquals(0xff000001, buf[2049]);
+		assertEquals(0x99000000, buf[2049]);
 		assertEquals(pixels[12], buf[2050]);
 		verify(client, never()).getSpriteOverrides();
 		verify(client.getSprites(null, 440, 0)[0], never()).setOffsetX(anyInt());

@@ -77,9 +77,8 @@ public class Live3ProfileRegressionTest
 			events.post(new PostMenuSort());
 			assertEquals(List.of("Activate Quick-prayers", "Cancel"), menu.topToBottom());
 			events.post(new MenuOpened());
-			// that profile hides the world map orb and the XP orb: their Show entries come with the minimap one
-			assertEquals(List.of("Activate Quick-prayers", BugReport.MENU_OPTION, "Show world map orb", "Show XP orb",
-				"Hide minimap", "Cancel"),
+			// that profile hides the world map orb: its Show entry comes with the minimap one
+			assertEquals(List.of("Activate Quick-prayers", BugReport.MENU_OPTION, "Show world map orb", "Hide minimap", "Cancel"),
 				menu.topToBottom());
 			menu.hover(game.client, 20, 20);
 			events.post(new PostMenuSort());
@@ -224,7 +223,6 @@ public class Live3ProfileRegressionTest
 		{
 			game.productionOrder = true;
 			game.writesStick = true;
-			game.saveWritesSpots = true;
 			game.wear(ItemID.DRAGON_DAGGER, -1);
 			game.hpButtonShown(true);
 			game.resizeCanvas(WIDTH, HEIGHT);
@@ -239,8 +237,11 @@ public class Live3ProfileRegressionTest
 
 			// LIVE3-profile-keys.txt offsets. At four crop pixels per logical pixel, the Prayer–Run
 			// offset corresponds to a 503 px logical height. HP aligns with Prayer and Spec with Run.
-			// RuneLite loads that profile's spots (each checked once: they are from before the box became the face)
-			game.plugin.onProfileChanged(new net.runelite.client.events.ProfileChanged());
+			save("SuperOrbsHP", -242, -281, "RIGHT", "BOTTOM");
+			save("SuperOrbsPRAYER", -242, -248, "RIGHT", "BOTTOM");
+			save("SuperOrbsRUN", -177, -8, "RIGHT", "CENTER");
+			save("SuperOrbsSPEC", -210, -8, "RIGHT", "CENTER");
+			save("SuperOrbsMinimap", -272, -314, "RIGHT", "BOTTOM");
 			Fake container = game.gameOrb(Orb.HP)[0].parent;
 			container.width = 205;
 			container.height = 207;
@@ -259,20 +260,12 @@ public class Live3ProfileRegressionTest
 			when(game.client.getWidget(InterfaceID.ToplevelPreEoc.MAP_MINIMAP_GRAPHIC6)).thenReturn(compass.w);
 			when(game.client.getWidget(InterfaceID.ToplevelPreEoc.COMPASSCLICK)).thenReturn(compassClick.w);
 			game.plugin.onProfileChanged(new ProfileChanged());
-			game.runQueued();
-			save("SuperOrbsHP", -242, -281, "RIGHT", "BOTTOM");
-			save("SuperOrbsPRAYER", -242, -248, "RIGHT", "BOTTOM");
-			save("SuperOrbsRUN", -177, -8, "RIGHT", "CENTER");
-			save("SuperOrbsSPEC", -210, -8, "RIGHT", "CENTER");
-			save("SuperOrbsMinimap", -272, -314, "RIGHT", "BOTTOM");
 		}
 
 		private void save(String name, int x, int y, String originX, String originY)
 		{
 			Point at = new Point(x, y);
 			Overlay overlay = game.overlays().stream().filter(o -> name.equals(o.getName())).findFirst().get();
-			// that profile is from before RuneLite's box became the face: its spots are the painted box's corner
-			when(game.configManager.getConfiguration("superorbs", name + "FaceBox")).thenReturn(null);
 			overlay.setPreferredLocation(at);
 			when(game.configManager.getConfiguration("runelite", name + "_preferredLocation", Point.class)).thenReturn(at);
 			when(game.configManager.getConfiguration("runelite", name + "_origin")).thenReturn("AUTO");

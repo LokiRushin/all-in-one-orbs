@@ -105,7 +105,6 @@ public class BarPainterTest
 					break;
 			}
 			int lit = 0;
-			rail.grow(-1, -1);
 			int along = BarGeometry.vertical(orb) ? rail.height : rail.width;
 			for (int i = 0; i < along; i++)
 			{

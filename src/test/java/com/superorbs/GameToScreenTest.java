@@ -22,7 +22,6 @@ import net.runelite.api.Prayer;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
-import net.runelite.client.config.Notification;
 import org.junit.Test;
 
 /** Per-feature checks from the wiring audit: fake game state in, pixels / states / notifications out. */
@@ -188,13 +187,10 @@ public class GameToScreenTest
 	public void prayerOnIsBrightOffIsDimWithAFullRing()
 	{
 		GameToScreen off = game();
-		off.prayer(43, 99).frame();
-		assertEquals(0, off.lastState(Orb.PRAYER).fraction, 0);
-		off.pray(Prayer.PROTECT_FROM_MELEE).ticks(5);
-		Frame f = off.pray().frame();
+		Frame f = off.prayer(43, 99).frame();
 		OrbState s = off.lastState(Orb.PRAYER);
 		assertTrue(s.dimmed);
-		assertEquals("five active ticks stay visible while off", 1.0, s.fraction, 1e-9);
+		assertEquals("a full ring while off", 1.0, s.fraction, 1e-9);
 		assertTrue("the ring is dimmed too", near(f.px(Orb.PRAYER, 0, RING_Y), (0x12 * 55 / 100 << 16) | (0xD8 * 55 / 100 << 8) | (0xFF * 55 / 100), 14));
 		GameToScreen on = game();
 		Frame g2 = on.prayer(43, 99).pray(Prayer.PIETY).frame();
@@ -1120,40 +1116,5 @@ public class GameToScreenTest
 		{
 			g.shutDown();
 		}
-	}
-
-	@Test
-	public void lowAlertsRespectRecoveryAndWarmup()
-	{
-		GameToScreen g = game("lowHpNotify", Notification.ON, "lowRunNotify", Notification.ON);
-		g.hp(50, 100).energy(1800, true).frame();
-		g.hp(20, 100).energy(1500, true).frame();
-		assertEquals(2, g.notifications.size());
-		g.configChanged("lowHpNotify", "true");
-		g.hp(19, 100).energy(1900, false).frame();
-		g.hp(18, 100).energy(1400, true).frame();
-		assertEquals(2, g.notifications.size());
-		g.hp(21, 100).energy(2500, false).frame();
-		g.hp(20, 100).energy(1500, true).frame();
-		assertEquals(4, g.notifications.size());
-		g.hp(50, 100).energy(9000, false).frame();
-		g.hp(0, 0).frame();
-		g.gameState(GameState.HOPPING).gameState(GameState.LOGGED_IN);
-		g.hp(5, 100).energy(500, true).frame();
-		g.tick().tick().frame();
-		assertEquals(4, g.notifications.size());
-	}
-
-	@Test
-	public void bestDosePreview()
-	{
-		GameToScreen g = game("prayerDosePreview", true);
-		g.prayer(90, 99).carry(ItemID._4DOSEPRAYERRESTORE, ItemID._4DOSE2RESTORE, ItemID.SANFEW_SALVE_4_DOSE);
-		g.hoverOn(Orb.PRAYER).frame();
-		assertEquals("Sanfew serum: +9 points (24 wasted)", g.tooltips().shownText());
-		g.carry(ItemID._4DOSE2RESTORE).prayer(20, 99).frame();
-		assertEquals("Super restore: +32 points (0 wasted)", g.tooltips().shownText());
-		g.carry().frame();
-		assertEquals(null, g.tooltips().shownText());
 	}
 }

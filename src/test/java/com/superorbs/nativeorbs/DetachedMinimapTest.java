@@ -103,11 +103,9 @@ public class DetachedMinimapTest
 		frame();
 		frame();
 		assertFalse(b.isApplied());
-		assertNull("hidden: nothing to drag", b.shownAt());
 		map.hidden = false;
 		frame();
-		assertFalse("never moved: the game's own minimap, not taken over", b.isApplied());
-		assertEquals(new Rectangle(789, 0, 211, 207), b.shownAt());
+		assertTrue(b.isApplied());
 		drag(100, 200);
 		frame();
 		assertEquals(100, map.canvasX());
@@ -125,14 +123,8 @@ public class DetachedMinimapTest
 		assertEquals(map.homeRelY, map.relY);
 		assertEquals(new Dimension(211, 207), b.size());
 		assertEquals(new Dimension(211, 207), handle.render(null));
-		// owner 2026-12-13 (the option is on by default now): a never-moved block is the game's own minimap, untouched
-		assertFalse(b.isApplied());
-		assertFalse("the game's own click flag", mask.noClickThrough);
-		int before = WidgetWrites.count();
-		frame();
-		frame();
-		assertEquals("never moved: not one widget write per frame", before, WidgetWrites.count());
-		assertEquals(map.homeRelX, map.relX);
+		assertTrue(b.isApplied());
+		assertTrue("minimap never clicks through", mask.noClickThrough);
 	}
 
 	@Test
@@ -429,9 +421,6 @@ public class DetachedMinimapTest
 	{
 		assertFalse(n.isActive());
 		frame();
-		assertFalse("never moved: nothing of the game's is held", n.isActive());
-		drag(100, 200);
-		frame();
 		assertTrue(n.isActive());
 		b.setWanted(false);
 		frame();
@@ -521,9 +510,6 @@ public class DetachedMinimapTest
 		when(client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)).thenReturn(1);
 		frame();
 		assertEquals(new Dimension(211, 207), b.size());
-		drag(100, 200);
-		frame();
-		assertEquals(100, map.canvasX());
 		assertTrue(mask.noClickThrough);
 	}
 

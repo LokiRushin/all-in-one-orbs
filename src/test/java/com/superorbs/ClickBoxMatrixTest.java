@@ -308,4 +308,99 @@ public class ClickBoxMatrixTest
 			}
 		}
 	}
+
+	@Test
+	public void wholeStatusFaceClicksAndRoundedCornersDoNot()
+	{
+		for (var look : com.superorbs.model.OrbLook.values())
+		{
+			for (int scale : new int[]{100, 60, 137, 200})
+			{
+				GameToScreen g = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "look", look, "scalePercent", scale));
+				try
+				{
+					g.resizeCanvas(1273, 1000);
+					g.hpButtonShown(true);
+					g.specButtonShown(true);
+					for (int i = 0; i < 8; i++) g.frame();
+					var frame = g.frame();
+					var shape = com.superorbs.render.OrbShape.forLook(look);
+					for (Orb o : Orb.STATUS_ORBS)
+					{
+						String context = look + " " + scale + "% " + o;
+						assertTrue(context, frame.drawn(o));
+						Rectangle face = frame.canvas.get(o);
+						Rectangle visible = button(g, o);
+						for (Fake p = g.gameOrb(o)[0]; p != null; p = p.parent)
+						{
+							visible = visible.intersection(new Rectangle(p.canvasX(), p.canvasY(), p.width, p.height));
+						}
+						assertEquals(context, face, visible);
+						for (int y = face.y; y < face.getMaxY(); y++)
+						{
+							for (int x = face.x; x < face.getMaxX(); x++)
+							{
+								boolean inside = shape.containsPixel(face, x, y, face.width / 2.0);
+								assertEquals(context, !inside, g.plugin.clickGuard().wouldReachTheWorld(new Point(x, y)));
+							}
+						}
+					}
+				}
+				finally
+				{
+					g.shutDown();
+				}
+			}
+		}
+	}
+
+	@Test
+	public void redrawAfterSettingChangeRetriesRunButton()
+	{
+		GameToScreen g = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "groupOrbs", false));
+		try
+		{
+			g.writesStick = true;
+			for (int i = 0; i < 8; i++) g.frame();
+			assertTrue(g.frame().drawn(Orb.RUN));
+			for (String key : new String[]{"hideWorldMap", "prayerTooltip"})
+			{
+				g.written.put(key, true);
+				g.configChanged(key, "true");
+				for (int i = 0; i < 3; i++) g.frame();
+				int id = net.runelite.api.ScriptID.TOPLEVEL_REDRAW;
+				g.plugin.onScriptPreFired(new net.runelite.api.events.ScriptPreFired(id));
+				g.gameOrb(Orb.RUN)[0].stuck = true;
+				g.plugin.onScriptPostFired(new net.runelite.api.events.ScriptPostFired(id));
+				g.gameOrb(Orb.RUN)[0].stuck = false;
+				g.frame();
+				Frame f = g.frame();
+				assertTrue(key, f.drawn(Orb.RUN) && f.canvas.get(Orb.RUN).contains(g.buttonCentre(Orb.RUN)));
+			}
+		}
+		finally
+		{
+			g.shutDown();
+		}
+	}
+
+	@Test
+	public void prayerTooltipDisappearsWhileStillHovering()
+	{
+		GameToScreen g = new GameToScreen(Cfg.preset(Preset.MINIMAL, "prayerTooltip", true));
+		try
+		{
+			g.writesStick = true;
+			Scenarios.praying(g);
+			assertEquals(1, g.hoverOn(Orb.PRAYER).frame().tooltips.size());
+			g.written.put("prayerTooltip", false);
+			g.configChanged("prayerTooltip", "false");
+			assertTrue(g.frame().tooltips.isEmpty());
+			assertTrue(g.hoverOn(Orb.PRAYER).frame().tooltips.isEmpty());
+		}
+		finally
+		{
+			g.shutDown();
+		}
+	}
 }

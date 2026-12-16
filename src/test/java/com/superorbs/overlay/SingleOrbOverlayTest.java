@@ -38,8 +38,7 @@ public class SingleOrbOverlayTest
 		SingleOrbOverlay ov = new SingleOrbOverlay(Orb.HP, cfg, (o, t) -> java.util.Optional.empty());
 		java.awt.Dimension d = ov.render(null);
 		org.junit.Assert.assertNotNull(d);
-		// RuneLite's box is the face (owner live 2026-12-12)
-		assertEquals(2 * com.superorbs.render.OrbPainter.radius(1.0), d.width);
+		assertEquals(2 * com.superorbs.render.OrbPainter.pad(1.0), d.width);
 		assertTrue(ov.lastBounds().isEmpty());
 	}
 

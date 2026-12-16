@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import com.superorbs.model.Orb;
 import com.superorbs.nativeorbs.Fake;
@@ -52,11 +53,14 @@ public class DetachedMinimapLiveProfileTest
 	private Client client;
 	private SuperOrbsConfig cfg;
 	private ConfigManager cm;
+	private OverlayManager om;
 	private Fake root;
 	private Fake map;
 	private Fake mask;
 	private Fake hpBox;
 	private SuperOrbsPlugin p;
+	private static final String SNAP = "snapcorner_CANVAS_TOP_RIGHT_location";
+	private Point corner;
 	private final List<Overlay> managed = new ArrayList<>();
 	private Overlay core;
 	private boolean detached;
@@ -106,7 +110,8 @@ public class DetachedMinimapLiveProfileTest
 		when(cm.getConfiguration("runelite", CORE + "_origin")).thenReturn("AUTO");
 		when(cm.getConfiguration("runelite", CORE + "_originX")).thenReturn("RIGHT");
 		when(cm.getConfiguration("runelite", CORE + "_originY")).thenReturn("TOP");
-		OverlayManager om = mock(OverlayManager.class);
+		om = mock(OverlayManager.class);
+		when(cm.getConfiguration("runelite", SNAP, Point.class)).thenAnswer(i -> corner);
 		core = named(CORE);
 		managed.add(core);
 		managed.add(named("RESIZABLE_MINIMAP_STONES_WIDGET"));
@@ -176,13 +181,14 @@ public class DetachedMinimapLiveProfileTest
 	private void frame()
 	{
 		p.onBeforeRender(new net.runelite.api.events.BeforeRender());
-		if (managed.contains(core) && saved != null)
+		if (managed.contains(core) && (saved != null || corner != null))
 		{
 			// WidgetOverlays.WidgetOverlay.render with a saved spot: bounds = spot clamped into the parent with the
 			// widget's current size, then the widget is forced there
 			Rectangle parent = map.parent.w.getBounds();
-			int x = Math.max(parent.x, Math.min(1000 + saved.x, parent.x + parent.width - map.width));
-			int y = Math.max(parent.y, Math.min(saved.y, parent.y + parent.height - map.height));
+			Point at = saved != null ? saved : new Point(corner.x - map.width, corner.y);
+			int x = Math.max(parent.x, Math.min(1000 + at.x, parent.x + parent.width - map.width));
+			int y = Math.max(parent.y, Math.min(at.y, parent.y + parent.height - map.height));
 			map.w.setForcedPosition(x - parent.x, y - parent.y);
 		}
 		Graphics2D graphics = new java.awt.image.BufferedImage(1000, 800, java.awt.image.BufferedImage.TYPE_INT_ARGB).createGraphics();
@@ -282,12 +288,11 @@ public class DetachedMinimapLiveProfileTest
 		assertEquals("the handle has the block's size (Alt shows its box)", new Dimension(211, 207), b.getSize());
 		assertEquals("starts where the player sees the minimap: no jump", new Point(789, 0), b.getLocation());
 		assertMinimapAt(new Point(789, 0));
-		assertFalse("never moved: the game's own click flag", mask.noClickThrough);
+		assertTrue("nothing clicks through to the world", mask.noClickThrough);
 		// Alt-drag from the middle of the minimap
 		handle().setPreferredLocation(new Point(100, 300));
 		frames();
 		assertMinimapAt(new Point(100, 300));
-		assertTrue("moved: nothing clicks through to the world", mask.noClickThrough);
 	}
 
 	/**
@@ -361,5 +366,90 @@ public class DetachedMinimapLiveProfileTest
 		p.onProfileChanged(new ProfileChanged());
 		frames();
 		assertMinimapAt(RUNELITE_SPOT);
+	}
+
+	@Test
+	public void movedSnapCornerUsesTheNativeWidthEvenWhenTheContainerGrows()
+	{
+		saved = null;
+		corner = new Point(-100, 62);
+		p.onConfigChanged(change("runelite", CORE + "_preferredLocation"));
+		p.onConfigChanged(change("runelite", SNAP));
+		frames();
+		assertTrue(map.width > 211);
+		assertMinimapAt(new Point(689, 62));
+		corner = new Point(-180, 80);
+		p.onConfigChanged(change("runelite", SNAP));
+		frames();
+		assertMinimapAt(new Point(609, 80));
+	}
+
+	@Test
+	public void failedCornerReloadIsMarkedBeforeItRunsAndNeverRetried()
+	{
+		corner = new Point(-900, 0);
+		org.mockito.Mockito.doThrow(new IllegalStateException()).when(om).onProfileChanged(any(ProfileChanged.class));
+		frames();
+		var order = org.mockito.Mockito.inOrder(cm, om);
+		order.verify(cm).setConfiguration(SuperOrbsConfig.GROUP, "minimapCornerChecked", "3");
+		order.verify(om).onProfileChanged(any(ProfileChanged.class));
+		verify(om).onProfileChanged(any(ProfileChanged.class));
+	}
+
+	@Test
+	public void staleHandleCleanupLeavesLaterManualMovesAlone()
+	{
+		String handle = "CornerOverlay_CANVAS_TOP_RIGHT";
+		when(cm.getConfiguration("runelite", handle + "_origin")).thenReturn("MANUAL");
+		when(cm.getConfiguration("runelite", handle + "_originX")).thenReturn("RIGHT");
+		when(cm.getConfiguration("runelite", handle + "_originY")).thenReturn("TOP");
+		when(cm.getConfiguration("runelite", handle + "_preferredLocation")).thenReturn("-200:0");
+		when(cm.getConfiguration(SuperOrbsConfig.GROUP, "minimapCornerChecked")).thenReturn("3");
+		frames();
+		verify(cm).setConfiguration(SuperOrbsConfig.GROUP, "minimapCornerChecked", "4");
+		verify(cm).unsetConfiguration("runelite", handle + "_preferredLocation");
+		when(cm.getConfiguration("runelite", handle + "_preferredLocation")).thenReturn("-300:0");
+		when(cm.getConfiguration(SuperOrbsConfig.GROUP, "minimapCornerChecked")).thenReturn("4");
+		p.onProfileChanged(new ProfileChanged());
+		frames();
+		verify(cm).unsetConfiguration("runelite", handle + "_preferredLocation");
+	}
+
+	@Test
+	public void unreadableCornerStopsFrameChecks()
+	{
+		when(cm.getConfiguration("runelite", SNAP)).thenReturn("broken");
+		org.mockito.Mockito.clearInvocations(cm); // exclude startup
+		frames();
+		verify(cm).getConfiguration("runelite", SNAP);
+	}
+
+	@Test
+	public void repairWaitsForStableCanvasAndRespectsCheckedProfiles()
+	{
+		var messages = chat();
+		saved = null;
+		corner = new Point(-900, 0);
+		org.mockito.Mockito.doAnswer(i -> corner = null).when(cm).unsetConfiguration("runelite", SNAP);
+		p.onProfileChanged(new ProfileChanged());
+		frame();
+		assertTrue(messages.isEmpty());
+		when(client.getRealDimensions()).thenReturn(new Dimension(1001, 800));
+		frame();
+		assertTrue(messages.isEmpty());
+		frames();
+		assertEquals(1, messages.size());
+		assertMinimapAt(new Point(789, 0));
+		assertTrue(messages.get(0).contains("moved the minimap corner back"));
+		org.mockito.Mockito.verify(cm).setConfiguration("runelite", SNAP, "0:0");
+		org.mockito.Mockito.verify(cm).unsetConfiguration("runelite", SNAP);
+		org.mockito.Mockito.verify(cm).setConfiguration(SuperOrbsConfig.GROUP, "minimapCornerChecked", "3");
+		// A deliberate move after repair survives the next profile load.
+		corner = new Point(-700, 0);
+		when(cm.getConfiguration(SuperOrbsConfig.GROUP, "minimapCornerChecked")).thenReturn("3");
+		p.onProfileChanged(new ProfileChanged());
+		frames();
+		assertEquals(1, messages.size());
+		assertMinimapAt(new Point(90, 0));
 	}
 }

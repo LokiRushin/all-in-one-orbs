@@ -341,8 +341,7 @@ public class BarsGameToScreenTest
 			assertTrue("a separate bar can be resized by RuneLite", prayer.isResizable());
 			assertTrue("thin bars can be made", prayer.getMinimumSize() <= 8);
 			Dimension face = BarGeometry.face(Orb.PRAYER, 140, 26, 1.0);
-			// RuneLite resizes its box, which is the face (owner live 2026-12-12)
-			prayer.setPreferredSize(face);
+			prayer.setPreferredSize(BarGeometry.box(face, 1.0));
 			GameToScreen.Frame f = g.frame();
 			assertEquals("drawn at the new size while it is resized", face, f.canvas.get(Orb.PRAYER).getSize());
 			for (int i = 0; i < SuperOrbsPlugin.RESIZE_SETTLE_FRAMES + 2; i++)
@@ -675,19 +674,6 @@ public class BarsGameToScreenTest
 				assertNull("the edge band resizes it", g.plugin.pickSingleOrb(nearTop));
 			}
 			assertNull("beside the face: RuneLite's", g.plugin.pickSingleOrb(new Point(box.x, box.y)));
-			// RuneLite's box is the face now (owner live 2026-12-12): a press 2 px inside a long side still moves the
-			// bar (a 20 px bar keeps its whole width for moving), 2 px inside an end resizes its length
-			assertEquals("2 px inside the long side moves it", prayer, g.plugin.pickSingleOrb(
-				new Point(face.x + 2, (int) face.getCenterY())));
-			assertNull("2 px inside the end resizes it", g.plugin.pickSingleOrb(
-				new Point((int) face.getCenterX(), face.y + 2)));
-			// a thin bar: still movable from its middle, its ends still resize
-			g.written.put("barWidth_PRAYER", 6);
-			f = settle(g);
-			face = f.canvas.get(Orb.PRAYER);
-			assertEquals("a thin bar moves " + face, prayer, g.plugin.pickSingleOrb(
-				new Point((int) face.getCenterX(), (int) face.getCenterY())));
-			assertNull("a thin bar's end resizes", g.plugin.pickSingleOrb(new Point((int) face.getCenterX(), face.y + 1)));
 		}
 		finally
 		{

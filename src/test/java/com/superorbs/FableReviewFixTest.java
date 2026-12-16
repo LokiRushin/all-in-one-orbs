@@ -3,7 +3,6 @@ package com.superorbs;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -201,20 +200,10 @@ public class FableReviewFixTest
 			{
 				f = g.frame();
 			}
-			// the big prayer ring has no room by the minimap (which ring gives way depends on the exact spots)
-			Orb dropped = null;
-			for (Orb o : new Orb[]{Orb.PRAYER, Orb.RUN})
-			{
-				if (!f.drawn(o))
-				{
-					dropped = o;
-				}
-			}
-			assertNotNull("the scenario drops a ring " + f.canvas, dropped);
-			assertTrue("the game's orb is visible", f.gameOrbVisible(dropped));
-			String name = dropped + ": ";
+			assertFalse("the scenario drops the run ring", f.drawn(Orb.RUN));
+			assertTrue("the game's run orb is visible", f.gameOrbVisible(Orb.RUN));
 			assertTrue(Failsafe.recentWarnings().toString(),
-				Failsafe.recentWarnings().stream().anyMatch(l -> l.startsWith(name)));
+				Failsafe.recentWarnings().stream().anyMatch(l -> l.startsWith("RUN: ")));
 		}
 		finally
 		{

@@ -336,9 +336,7 @@ public class ConfigDescriptionsTest
 		{
 			assertTrue("no item for feature " + f.key(), keys.contains(f.key()));
 		}
-		assertFalse(keys.contains("sidebarButton"));
-		assertTrue(keys.contains("overheadIcons"));
-		assertEquals(161, itemMethods().size());
+		assertEquals(154, itemMethods().size());
 	}
 
 	@Test

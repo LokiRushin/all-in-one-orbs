@@ -187,11 +187,9 @@ public class FrameCostTest
 		// and +3/+4 config reads (its switch); widget calls unchanged
 		// review 2, item 8: the prayers are read from their varps, 30 switches only when those change (was 56); with no
 		// game part hidden, GameParts reads only the four minimap masks (getWidget 175 / 197 -> 121 / 143)
-		// owner 2026-12-13, Detached minimap on by default: +2 getWidget (the minimap container looked up for the
-		// layout cache's inputs, both layouts while none is shown, as in this harness); widget calls unchanged
-		// owner 2026-12-13, no orb over the game's tooltips: +12 getWidget (the 12 tooltip widgets, once per frame)
-		pin("GROUP", steadyFrame(), 760, 135, 0, 170);
-		pin("SINGLE", steadyFrame("groupOrbs", false), 820, 157, 0, 171);
+		// Check the twelve game tooltip widgets once per frame for all orbs.
+		pin("GROUP", steadyFrame(), 760, 133, 0, 170);
+		pin("SINGLE", steadyFrame("groupOrbs", false), 820, 155, 0, 171);
 	}
 
 	@Test
@@ -239,7 +237,7 @@ public class FrameCostTest
 	}
 
 	@Test
-	public void onlyTheHoveredBarMoves()
+	public void hoveringABarLeavesItsButtonInPlace()
 	{
 		GameToScreen g = BarsGameToScreenTest.bars("barLength_PRAYER", 200);
 		try

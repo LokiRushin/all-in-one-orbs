@@ -1,7 +1,6 @@
 package com.superorbs.timer;
 
 import java.util.OptionalInt;
-import static java.lang.Math.*;
 
 /**
  * Prayer drain countdown. The server keeps a hidden counter: each tick it adds the drain effect
@@ -10,113 +9,152 @@ import static java.lang.Math.*;
  * interval [lo, hi] that every observed point loss (or non-loss) narrows. The countdown shown is
  * the one for hi, the earlier drain, so a warning is never late.
  */
-public final class PrayerDrain {
-	private static final int BASE_RESISTANCE=60;
-	// Keep the displayed estimate separate from the earliest possible warning.
-	private int counted;
+public final class PrayerDrain
+{
+	private static final int BASE_RESISTANCE = 60;
+
 	private int lo;
 	private int hi;
-	private int lastPoints=-1;
+	private int lastPoints = -1;
 	private int lastEffect;
-	private int lastResistance=BASE_RESISTANCE;
+	private int lastResistance = BASE_RESISTANCE;
 	private boolean calibrated;
-	public PrayerDrain() { reset(); }
+
+	public PrayerDrain()
+	{
+		reset();
+	}
 
 	/** Call once per game tick with the current drain effect, prayer bonus and prayer points. */
-	public void tick(int drainEffect,int prayerBonus,int points) {
-		int r=BASE_RESISTANCE+2*prayerBonus;
-		lastEffect=drainEffect;
-		lastResistance=r;
-		if(!calibrated) {
+	public void tick(int drainEffect, int prayerBonus, int points)
+	{
+		int r = BASE_RESISTANCE + 2 * prayerBonus;
+		lastEffect = drainEffect;
+		lastResistance = r;
+		if (!calibrated)
+		{
 			// M3: before the first point drop the hidden counter can be anywhere up to r, so hi starts there
 			// (never at the base 60): the countdown stays early, never late
-			hi=max(hi,r);
+			hi = Math.max(hi, r);
 		}
 
-		if(points<=0) {
-			deathRestored();
-			lastPoints=points;
+		if (points <= 0)
+		{
+			// nothing left to count down
+			lo = 0;
+			hi = 0;
+			calibrated = true;
+			lastPoints = points;
+			return;
+		}
+		if (lastPoints < 0)
+		{
+			// first observation: no previous value to compare with
+			lastPoints = points;
 			return;
 		}
 
-		int drop=lastPoints < 0 ? 0 : lastPoints-points;
-		lastPoints=points;
-		int total=counted+drainEffect;
-		if(drop > 0) {
-			// Carry a plausible remainder. An unexpected loss invalidates the estimate.
-			int remainder=total-drop*r;
-			counted=remainder > 0 && remainder<=r ? remainder : 0;
-			if(drainEffect==0 || drop > 1) {
-				lo=hi=counted;
-				calibrated=true;
-				return;
-			}
-		} else if(drainEffect > 0) { counted=min(total,r); }
-		if(drainEffect<=0) return;
-		int e=drainEffect;
+		int drop = lastPoints - points;
+		lastPoints = points;
+		if (drainEffect <= 0)
+		{
+			return;
+		}
+
+		int e = drainEffect;
 		lo += e;
 		hi += e;
-		if(drop==1) {
+		if (drop == 1)
+		{
 			// normal drain: the counter exceeded r this tick
-			int newLo=max(lo,r+1);
-			int newHi=min(hi,r+e);
-			if(newLo > newHi) {
-				newLo=r+1;
-				newHi=r+e;
+			int newLo = Math.max(lo, r + 1);
+			int newHi = Math.min(hi, r + e);
+			if (newLo > newHi)
+			{
+				newLo = r + 1;
+				newHi = r + e;
 			}
-			lo=newLo-r;
-			hi=newHi-r;
-			calibrated=true;
-		} else {
-			// no drain: the counter is still at most r
-			hi=min(hi,r);
-			if(lo > hi) lo=0;
+			lo = newLo - r;
+			hi = newHi - r;
+			calibrated = true;
 		}
+		else if (drop <= 0)
+		{
+			// no drain: the counter is still at most r
+			hi = Math.min(hi, r);
+			if (lo > hi)
+			{
+				lo = 0;
+			}
+		}
+		// a bigger drop is an external drain (Fight Caves bats and the like): leave the counter alone
 	}
 
 	/** Prayer was restored after death: the counter is exactly 0. */
-	public void deathRestored() {
-		counted=0;
-		lo=0;
-		hi=0;
-		calibrated=true;
+	public void deathRestored()
+	{
+		lo = 0;
+		hi = 0;
+		calibrated = true;
 	}
 
-	public void reset() {
-		counted=0;
-		lo=0;
-		hi=BASE_RESISTANCE;
-		lastPoints=-1;
-		lastEffect=0;
-		lastResistance=BASE_RESISTANCE;
-		calibrated=false;
+	public void reset()
+	{
+		lo = 0;
+		hi = BASE_RESISTANCE;
+		lastPoints = -1;
+		lastEffect = 0;
+		lastResistance = BASE_RESISTANCE;
+		calibrated = false;
 	}
 
-	public boolean calibrated() { return calibrated; }
+	public boolean calibrated()
+	{
+		return calibrated;
+	}
 
 	/** Ticks until the next point is lost at last tick's drain effect; empty until calibrated or not draining. */
-	public OptionalInt ticksToNextPoint() { return ticksToNextPoint(lastEffect); }
+	public OptionalInt ticksToNextPoint()
+	{
+		return ticksToNextPoint(lastEffect);
+	}
 
 	/**
 	 * Ticks until the next point is lost if the prayers on now (drain effect {@code effectNow}) stay on; empty until
-	 * calibrated or when nothing is on. Only the rate uses live switches, so a prayer switched on or an overhead swapped shows a time on the same tick, never "?" again.
+	 * calibrated or when nothing is on. The counter is the one counted with the flick rule; only the rate shown is
+	 * today's, so a prayer switched on or an overhead swapped shows a time on the same tick, never "?" again.
 	 */
-	public OptionalInt ticksToNextPoint(int effectNow) {
-		if(!calibrated || effectNow<=0) return OptionalInt.empty();
-		return OptionalInt.of(max(0,lastResistance-hi)/effectNow+1);
+	public OptionalInt ticksToNextPoint(int effectNow)
+	{
+		if (!calibrated || effectNow <= 0)
+		{
+			return OptionalInt.empty();
+		}
+		return OptionalInt.of(Math.max(0, lastResistance - hi) / effectNow + 1);
 	}
 
 	/** Seconds until all points are gone at last tick's drain effect. */
-	public OptionalInt secondsLeft(int points) { return secondsLeft(points,lastEffect); }
-
-	/** Seconds until all points are gone with the prayers on now; empty when not calibrated or nothing is on. */
-	public OptionalInt secondsLeft(int points,int effectNow) {
-		if(!calibrated || effectNow<=0 || points<=0) return OptionalInt.empty();
-		long remaining=max(0L,(long) points*lastResistance-hi);
-		long ticks=max(points,remaining/effectNow+1);
-		return OptionalInt.of((int) round(0.6*ticks));
+	public OptionalInt secondsLeft(int points)
+	{
+		return secondsLeft(points, lastEffect);
 	}
 
-	/** Fraction toward the next point. Use observed ticks even before countdown calibration. */
-	public double progress() { return max(0.0,min(1.0,(double) counted/lastResistance)); }
+	/** Seconds until all points are gone with the prayers on now; empty when not calibrated or nothing is on. */
+	public OptionalInt secondsLeft(int points, int effectNow)
+	{
+		if (!calibrated || effectNow <= 0 || points <= 0)
+		{
+			return OptionalInt.empty();
+		}
+		long remaining = Math.max(0L, (long) points * lastResistance - hi);
+		long ticks = Math.max(points, remaining / effectNow + 1);
+		return OptionalInt.of((int) Math.round(0.6 * ticks));
+	}
+
+	/** Fraction toward the next point. Before calibration, use only the drain counted so far. */
+	public double progress()
+	{
+		int counted = calibrated ? hi : lo;
+		return Math.max(0.0, Math.min(1.0, (double) counted / lastResistance));
+	}
 }

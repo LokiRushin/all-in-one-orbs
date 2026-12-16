@@ -128,7 +128,7 @@ public class OwnerRound1Test
 		}
 		assertAllOurs(g, f);
 		assertApart(f);
-		int pad = OrbPainter.radius(1.0); // RuneLite's box is the face: its corner is the centre less the radius
+		int pad = OrbPainter.pad(1.0);
 		for (Orb o : new Orb[] {Orb.HP, Orb.RUN, Orb.SPEC})
 		{
 			Point tl = canvas(SAVED.get(o));
@@ -182,7 +182,7 @@ public class OwnerRound1Test
 		Point hpAt = centre(f.canvas.get(Orb.HP));
 		// the player Alt-drags RUN and lets go right on top of prayer (RuneLite sets the location in its own terms)
 		Overlay run = single(g, Orb.RUN);
-		int pad = OrbPainter.radius(1.0); // RuneLite's box is the face: its corner is the centre less the radius
+		int pad = OrbPainter.pad(1.0);
 		Point drop = new Point(prayerAt.x - pad - CW, prayerAt.y - pad - CH + 3);
 		run.setPreferredLocation(drop);
 		for (int i = 0; i < 5; i++)

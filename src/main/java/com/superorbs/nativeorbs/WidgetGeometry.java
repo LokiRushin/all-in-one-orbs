@@ -31,41 +31,55 @@
  */
 package com.superorbs.nativeorbs;
 
-import java.awt.*;
-import java.util.*;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import net.runelite.api.widgets.Widget;
 
 /**
  * Widget positions computed from relative positions up the parent chain. Correct right after a
  * {@code revalidate()}, unlike {@code getCanvasLocation()}, which may be the last drawn position.
  */
-final class WidgetGeometry {
+final class WidgetGeometry
+{
 	/** client thread only, like every caller; reused to avoid garbage (Interface Layout does the same) */
-	private static final Set<Widget> VISITED=Collections.newSetFromMap(new IdentityHashMap<>());
-	private WidgetGeometry() {}
+	private static final Set<Widget> VISITED = Collections.newSetFromMap(new IdentityHashMap<>());
 
-	static Point location(Widget widget) {
-		int x=0;
-		int y=0;
-		var visited=VISITED;
+	private WidgetGeometry()
+	{
+	}
+
+	static Point location(Widget widget)
+	{
+		int x = 0;
+		int y = 0;
+		Set<Widget> visited = VISITED;
 		visited.clear();
-		for(var current=widget; current!=null && visited.add(current);) {
+		for (Widget current = widget; current != null && visited.add(current);)
+		{
 			x += current.getRelativeX();
 			y += current.getRelativeY();
-			var parent=current.getParent();
-			if(parent!=null) {
+			Widget parent = current.getParent();
+			if (parent != null)
+			{
 				x -= parent.getScrollX();
 				y -= parent.getScrollY();
 			}
-			current=parent;
+			current = parent;
 		}
 		visited.clear();
-		return new Point(x,y);
+		return new Point(x, y);
 	}
 
-	static Rectangle bounds(Widget widget) {
-		if(widget==null) return new Rectangle();
-		var p=location(widget);
-		return new Rectangle(p.x,p.y,widget.getWidth(),widget.getHeight());
+	static Rectangle bounds(Widget widget)
+	{
+		if (widget == null)
+		{
+			return new Rectangle();
+		}
+		Point p = location(widget);
+		return new Rectangle(p.x, p.y, widget.getWidth(), widget.getHeight());
 	}
 }

@@ -6,11 +6,9 @@ import java.util.OptionalInt;
  * One immutable reading of everything the orbs show: raw game values (read on the client thread by
  * {@link VitalsCollector}) plus the timers' outputs at that moment. The state builder only ever reads this.
  */
-public final class Vitals
-{
+public final class Vitals {
 	/** Not logged in: nothing is drawn. */
-	public static final Vitals LOGGED_OUT = builder().loggedIn(false).build();
-
+	public static final Vitals LOGGED_OUT=builder().loggedIn(false).build();
 	public final boolean loggedIn;
 	/** The frame (BeforeRender counter) this reading was taken in; -1 for a reading made outside a frame. */
 	public final long frame;
@@ -20,6 +18,7 @@ public final class Vitals
 	/** Boosted and real prayer. */
 	public final int prayer;
 	public final int prayerMax;
+	public final boolean warming;
 	/** Run energy 0..100 (the game's 0..10000 divided by 100, as the game's own orb shows it). */
 	public final int runEnergy;
 	/** Run energy as the client reports it, 0..10000 (the run ring shows the hundredths). */
@@ -61,6 +60,7 @@ public final class Vitals
 	public final double regenPotionProgress;
 	/** Points one dose of the best carried prayer restore gives (0 = none carried); for the dose ghost. */
 	public final int doseRestore;
+	public final String doseName;
 	/** A prayer regeneration potion is in the inventory. */
 	public final boolean regenPotionCarried;
 	/** The game's quick-prayers switch is on (read every frame). */
@@ -80,91 +80,88 @@ public final class Vitals
 	public final int prayerBonus;
 	/** False when a worn item has no stats in RuneLite (it counts 0 in the sum). */
 	public final boolean prayerBonusKnown;
-
-	private Vitals(Builder b)
-	{
-		loggedIn = b.loggedIn;
-		frame = b.frame;
-		hp = b.hp;
-		hpMax = b.hpMax;
-		prayer = b.prayer;
-		prayerMax = b.prayerMax;
-		runEnergy = b.runEnergy;
-		runEnergyRaw = b.runEnergyRaw >= 0 ? b.runEnergyRaw : b.runEnergy * 100;
-		running = b.running;
-		stamina = b.stamina;
-		staminaProgress = b.staminaProgress;
-		specEnergy = b.specEnergy;
-		specArmed = b.specArmed;
-		weaponId = b.weaponId;
-		weaponKnown = b.weaponKnown;
-		weaponHasSpecial = b.weaponHasSpecial;
-		weaponCost = b.weaponCost;
-		soulreaperWielded = b.soulreaperWielded;
-		soulStacks = b.soulStacks;
-		rondacheWorn = b.rondacheWorn;
-		rondacheCharges = b.rondacheCharges;
-		anyPrayerOn = b.anyPrayerOn;
-		prayerOffTicks = b.prayerOffTicks;
-		poisonVarp = b.poisonVarp;
-		diseaseVarp = b.diseaseVarp;
-		poisonActive = b.poisonActive;
-		poisonHitProgress = b.poisonHitProgress;
-		poisonExact = b.poisonExact;
-		hpRegenProgress = b.hpRegenProgress;
-		hpRegenExact = b.hpRegenExact;
-		specRegenProgress = b.specRegenProgress;
-		specRegenExact = b.specRegenExact;
-		drainProgress = b.drainProgress;
-		prayerSeconds = b.prayerSeconds;
-		prayerTicks = b.prayerTicks;
-		regenPotionActive = b.regenPotionActive;
-		regenPotionProgress = b.regenPotionProgress;
-		doseRestore = b.doseRestore;
-		regenPotionCarried = b.regenPotionCarried;
-		quickPrayersOn = b.quickPrayersOn;
-		steadyQuickPrayer = b.steadyQuickPrayer;
-		quickPrayerOffTicks = b.quickPrayerOffTicks;
-		region = b.region;
-		hpRegenTicks = b.hpRegenTicks;
-		specRegenTicks = b.specRegenTicks;
-		specRegenPeriod = b.specRegenPeriod;
-		poisonTicks = b.poisonTicks;
-		prayerBonus = b.prayerBonus;
-		prayerBonusKnown = b.prayerBonusKnown;
+	private Vitals(Builder b) {
+		loggedIn=b.loggedIn;
+		frame=b.frame;
+		hp=b.hp;
+		hpMax=b.hpMax;
+		prayer=b.prayer;
+		prayerMax=b.prayerMax;
+		warming=b.warming;
+		runEnergy=b.runEnergy;
+		runEnergyRaw=b.runEnergyRaw>=0 ? b.runEnergyRaw : b.runEnergy*100;
+		running=b.running;
+		stamina=b.stamina;
+		staminaProgress=b.staminaProgress;
+		specEnergy=b.specEnergy;
+		specArmed=b.specArmed;
+		weaponId=b.weaponId;
+		weaponKnown=b.weaponKnown;
+		weaponHasSpecial=b.weaponHasSpecial;
+		weaponCost=b.weaponCost;
+		soulreaperWielded=b.soulreaperWielded;
+		soulStacks=b.soulStacks;
+		rondacheWorn=b.rondacheWorn;
+		rondacheCharges=b.rondacheCharges;
+		anyPrayerOn=b.anyPrayerOn;
+		prayerOffTicks=b.prayerOffTicks;
+		poisonVarp=b.poisonVarp;
+		diseaseVarp=b.diseaseVarp;
+		poisonActive=b.poisonActive;
+		poisonHitProgress=b.poisonHitProgress;
+		poisonExact=b.poisonExact;
+		hpRegenProgress=b.hpRegenProgress;
+		hpRegenExact=b.hpRegenExact;
+		specRegenProgress=b.specRegenProgress;
+		specRegenExact=b.specRegenExact;
+		drainProgress=b.drainProgress;
+		prayerSeconds=b.prayerSeconds;
+		prayerTicks=b.prayerTicks;
+		regenPotionActive=b.regenPotionActive;
+		regenPotionProgress=b.regenPotionProgress;
+		doseRestore=b.doseRestore;
+		doseName=b.doseName;
+		regenPotionCarried=b.regenPotionCarried;
+		quickPrayersOn=b.quickPrayersOn;
+		steadyQuickPrayer=b.steadyQuickPrayer;
+		quickPrayerOffTicks=b.quickPrayerOffTicks;
+		region=b.region;
+		hpRegenTicks=b.hpRegenTicks;
+		specRegenTicks=b.specRegenTicks;
+		specRegenPeriod=b.specRegenPeriod;
+		poisonTicks=b.poisonTicks;
+		prayerBonus=b.prayerBonus;
+		prayerBonusKnown=b.prayerBonusKnown;
 	}
 
 	/** Defaults: logged in, everything full, nothing on, unarmed. */
-	public static Builder builder()
-	{
-		return new Builder();
-	}
+	public static Builder builder() { return new Builder(); }
 
-	public static final class Builder
-	{
-		private boolean loggedIn = true;
-		private long frame = -1;
-		private int hp = 99;
-		private int hpMax = 99;
-		private int prayer = 99;
-		private int prayerMax = 99;
-		private int runEnergy = 100;
-		private int runEnergyRaw = -1;
+	public static final class Builder {
+		private boolean loggedIn=true;
+		private long frame=-1;
+		private int hp=99;
+		private int hpMax=99;
+		private int prayer=99;
+		boolean warming;
+		private int prayerMax=99;
+		private int runEnergy=100;
+		private int runEnergyRaw=-1;
 		private boolean running;
 		private boolean stamina;
 		private double staminaProgress;
-		private int specEnergy = 100;
+		private int specEnergy=100;
 		private boolean specArmed;
-		private int weaponId = -1;
-		private boolean weaponKnown = true;
+		private int weaponId=-1;
+		private boolean weaponKnown=true;
 		private boolean weaponHasSpecial;
-		private OptionalInt weaponCost = OptionalInt.empty();
+		private OptionalInt weaponCost=OptionalInt.empty();
 		private boolean soulreaperWielded;
 		private int soulStacks;
 		private boolean rondacheWorn;
 		private int rondacheCharges;
 		private boolean anyPrayerOn;
-		private int prayerOffTicks = 999;
+		private int prayerOffTicks=999;
 		private int poisonVarp;
 		private int diseaseVarp;
 		private boolean poisonActive;
@@ -175,208 +172,179 @@ public final class Vitals
 		private double specRegenProgress;
 		private boolean specRegenExact;
 		private double drainProgress;
-		private OptionalInt prayerSeconds = OptionalInt.empty();
-		private OptionalInt prayerTicks = OptionalInt.empty();
+		private OptionalInt prayerSeconds=OptionalInt.empty();
+		private OptionalInt prayerTicks=OptionalInt.empty();
 		private boolean regenPotionActive;
 		private double regenPotionProgress;
 		private int doseRestore;
+		String doseName;
 		private boolean regenPotionCarried;
 		private boolean quickPrayersOn;
 		private boolean steadyQuickPrayer;
 		private int quickPrayerOffTicks;
-		private int region = -1;
+		private int region=-1;
 		private int hpRegenTicks;
 		private int specRegenTicks;
-		private int specRegenPeriod = 50;
+		private int specRegenPeriod=50;
 		private int poisonTicks;
 		private int prayerBonus;
-		private boolean prayerBonusKnown = true;
-
-		public Builder frame(long v)
-		{
-			frame = v;
+		private boolean prayerBonusKnown=true;
+		public Builder frame(long v) {
+			frame=v;
 			return this;
 		}
 
-		public Builder loggedIn(boolean v)
-		{
-			loggedIn = v;
+		public Builder loggedIn(boolean v) {
+			loggedIn=v;
 			return this;
 		}
 
-		public Builder hp(int current, int max)
-		{
-			hp = current;
-			hpMax = max;
+		public Builder hp(int current,int max) {
+			hp=current;
+			hpMax=max;
 			return this;
 		}
 
-		public Builder prayer(int current, int max)
-		{
-			prayer = current;
-			prayerMax = max;
+		public Builder prayer(int current,int max) {
+			prayer=current;
+			prayerMax=max;
 			return this;
 		}
 
-		public Builder run(int energy, boolean isRunning)
-		{
-			runEnergy = energy;
-			running = isRunning;
+		public Builder run(int energy,boolean isRunning) {
+			runEnergy=energy;
+			running=isRunning;
 			return this;
 		}
 
 		/** The client's 0..10000 energy; without it the whole-percent value times 100 is used. */
-		public Builder runRaw(int raw)
-		{
-			runEnergyRaw = raw;
+		public Builder runRaw(int raw) {
+			runEnergyRaw=raw;
 			return this;
 		}
 
-		public Builder stamina(boolean active, double progress)
-		{
-			stamina = active;
-			staminaProgress = progress;
+		public Builder stamina(boolean active,double progress) {
+			stamina=active;
+			staminaProgress=progress;
 			return this;
 		}
 
-		public Builder spec(int energy, boolean armed)
-		{
-			specEnergy = energy;
-			specArmed = armed;
+		public Builder spec(int energy,boolean armed) {
+			specEnergy=energy;
+			specArmed=armed;
 			return this;
 		}
 
-		public Builder weaponKnown(boolean v)
-		{
-			weaponKnown = v;
+		public Builder weaponKnown(boolean v) {
+			weaponKnown=v;
 			return this;
 		}
 
-		public Builder weapon(int id, boolean hasSpecial, OptionalInt cost)
-		{
-			weaponId = id;
-			weaponHasSpecial = hasSpecial;
-			weaponCost = cost == null ? OptionalInt.empty() : cost;
+		public Builder weapon(int id,boolean hasSpecial,OptionalInt cost) {
+			weaponId=id;
+			weaponHasSpecial=hasSpecial;
+			weaponCost=cost==null ? OptionalInt.empty() : cost;
 			return this;
 		}
 
-		public Builder soulreaper(boolean wielded, int stacks)
-		{
-			soulreaperWielded = wielded;
-			soulStacks = stacks;
+		public Builder soulreaper(boolean wielded,int stacks) {
+			soulreaperWielded=wielded;
+			soulStacks=stacks;
 			return this;
 		}
 
-		public Builder rondache(boolean worn, int charges)
-		{
-			rondacheWorn = worn;
-			rondacheCharges = charges;
+		public Builder rondache(boolean worn,int charges) {
+			rondacheWorn=worn;
+			rondacheCharges=charges;
 			return this;
 		}
 
-		public Builder prayerOffTicks(int v)
-		{
-			prayerOffTicks = v;
+		public Builder prayerOffTicks(int v) {
+			prayerOffTicks=v;
 			return this;
 		}
 
-		public Builder anyPrayerOn(boolean v)
-		{
-			anyPrayerOn = v;
+		public Builder anyPrayerOn(boolean v) {
+			anyPrayerOn=v;
 			return this;
 		}
 
-		public Builder conditions(int poison, int disease)
-		{
-			poisonVarp = poison;
-			diseaseVarp = disease;
+		public Builder conditions(int poison,int disease) {
+			poisonVarp=poison;
+			diseaseVarp=disease;
 			return this;
 		}
 
-		public Builder poisonTimer(boolean active, double progress, boolean exact)
-		{
-			poisonActive = active;
-			poisonHitProgress = progress;
-			poisonExact = exact;
+		public Builder poisonTimer(boolean active,double progress,boolean exact) {
+			poisonActive=active;
+			poisonHitProgress=progress;
+			poisonExact=exact;
 			return this;
 		}
 
-		public Builder hpRegen(double progress, boolean exact)
-		{
-			hpRegenProgress = progress;
-			hpRegenExact = exact;
+		public Builder hpRegen(double progress,boolean exact) {
+			hpRegenProgress=progress;
+			hpRegenExact=exact;
 			return this;
 		}
 
-		public Builder specRegen(double progress, boolean exact)
-		{
-			specRegenProgress = progress;
-			specRegenExact = exact;
+		public Builder specRegen(double progress,boolean exact) {
+			specRegenProgress=progress;
+			specRegenExact=exact;
 			return this;
 		}
 
-		public Builder drain(double progress, OptionalInt seconds, OptionalInt ticks)
-		{
-			drainProgress = progress;
-			prayerSeconds = seconds == null ? OptionalInt.empty() : seconds;
-			prayerTicks = ticks == null ? OptionalInt.empty() : ticks;
+		public Builder drain(double progress,OptionalInt seconds,OptionalInt ticks) {
+			drainProgress=progress;
+			prayerSeconds=seconds==null ? OptionalInt.empty() : seconds;
+			prayerTicks=ticks==null ? OptionalInt.empty() : ticks;
 			return this;
 		}
 
-		public Builder regenPotion(boolean active, double progress)
-		{
-			regenPotionActive = active;
-			regenPotionProgress = progress;
+		public Builder regenPotion(boolean active,double progress) {
+			regenPotionActive=active;
+			regenPotionProgress=progress;
 			return this;
 		}
 
 		/** What the inventory holds for prayer: one dose's restore (0 = none) and whether a regen potion is there. */
-		public Builder carried(int restorePerDose, boolean regenPotion)
-		{
-			doseRestore = restorePerDose;
-			regenPotionCarried = regenPotion;
+		public Builder carried(int restorePerDose,boolean regenPotion) {
+			doseRestore=restorePerDose;
+			regenPotionCarried=regenPotion;
 			return this;
 		}
 
-		public Builder quickPrayers(boolean on, int ticksOff)
-		{
-			quickPrayersOn = on;
-			quickPrayerOffTicks = ticksOff;
+		public Builder quickPrayers(boolean on,int ticksOff) {
+			quickPrayersOn=on;
+			quickPrayerOffTicks=ticksOff;
 			return this;
 		}
 
-		public Builder steadyQuickPrayer(boolean value)
-		{
-			steadyQuickPrayer = value;
+		public Builder steadyQuickPrayer(boolean value) {
+			steadyQuickPrayer=value;
 			return this;
 		}
 
-		public Builder region(int v)
-		{
-			region = v;
+		public Builder region(int v) {
+			region=v;
 			return this;
 		}
 
 		/** Task 11: ticks left on the regeneration and poison clocks (for the hover boxes). */
-		public Builder ticksLeft(int hpRegen, int specRegen, int specPeriod, int poison)
-		{
-			hpRegenTicks = hpRegen;
-			specRegenTicks = specRegen;
-			specRegenPeriod = specPeriod;
-			poisonTicks = poison;
+		public Builder ticksLeft(int hpRegen,int specRegen,int specPeriod,int poison) {
+			hpRegenTicks=hpRegen;
+			specRegenTicks=specRegen;
+			specRegenPeriod=specPeriod;
+			poisonTicks=poison;
 			return this;
 		}
 
-		public Builder prayerBonus(int v, boolean known)
-		{
-			prayerBonus = v;
-			prayerBonusKnown = known;
+		public Builder prayerBonus(int v,boolean known) {
+			prayerBonus=v;
+			prayerBonusKnown=known;
 			return this;
 		}
 
-		public Vitals build()
-		{
-			return new Vitals(this);
-		}
+		public Vitals build() { return new Vitals(this); }
 	}
 }

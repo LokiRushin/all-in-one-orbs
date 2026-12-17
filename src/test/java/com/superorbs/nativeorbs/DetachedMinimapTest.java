@@ -103,9 +103,11 @@ public class DetachedMinimapTest
 		frame();
 		frame();
 		assertFalse(b.isApplied());
+		assertNull("hidden: nothing to drag", b.shownAt());
 		map.hidden = false;
 		frame();
-		assertTrue(b.isApplied());
+		assertFalse("never moved: the game's own minimap, not taken over", b.isApplied());
+		assertEquals(new Rectangle(789, 0, 211, 207), b.shownAt());
 		drag(100, 200);
 		frame();
 		assertEquals(100, map.canvasX());
@@ -123,8 +125,14 @@ public class DetachedMinimapTest
 		assertEquals(map.homeRelY, map.relY);
 		assertEquals(new Dimension(211, 207), b.size());
 		assertEquals(new Dimension(211, 207), handle.render(null));
-		assertTrue(b.isApplied());
-		assertTrue("minimap never clicks through", mask.noClickThrough);
+		// owner 2026-12-13 (the option is on by default now): a never-moved block is the game's own minimap, untouched
+		assertFalse(b.isApplied());
+		assertFalse("the game's own click flag", mask.noClickThrough);
+		int before = WidgetWrites.count();
+		frame();
+		frame();
+		assertEquals("never moved: not one widget write per frame", before, WidgetWrites.count());
+		assertEquals(map.homeRelX, map.relX);
 	}
 
 	@Test
@@ -421,6 +429,9 @@ public class DetachedMinimapTest
 	{
 		assertFalse(n.isActive());
 		frame();
+		assertFalse("never moved: nothing of the game's is held", n.isActive());
+		drag(100, 200);
+		frame();
 		assertTrue(n.isActive());
 		b.setWanted(false);
 		frame();
@@ -510,6 +521,9 @@ public class DetachedMinimapTest
 		when(client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT)).thenReturn(1);
 		frame();
 		assertEquals(new Dimension(211, 207), b.size());
+		drag(100, 200);
+		frame();
+		assertEquals(100, map.canvasX());
 		assertTrue(mask.noClickThrough);
 	}
 
@@ -565,6 +579,20 @@ public class DetachedMinimapTest
 		fail[0] = false;
 		com.superorbs.Failsafe.quietly(b::restore);
 		assertEquals("the container is put back on the retry", map.homeRelX, map.relX);
+		assertEquals(map.homeRelY, map.relY);
+	}
+
+	/** Hotfix 2026-12-16: RuneLite's snap corner applies in resizable mode only; Fixed keeps the game's own minimap. */
+	@Test
+	public void aMovedSnapCornerIsIgnoredInFixedMode()
+	{
+		b.setWanted(false);
+		b.setCorner(new Point(-300, 0));
+		assertTrue("resizable: RuneLite places the container", b.followsRuneLite());
+		when(client.isResized()).thenReturn(false);
+		assertFalse("fixed: no corner", b.followsRuneLite());
+		frame();
+		assertEquals(map.homeRelX, map.relX);
 		assertEquals(map.homeRelY, map.relY);
 	}
 }

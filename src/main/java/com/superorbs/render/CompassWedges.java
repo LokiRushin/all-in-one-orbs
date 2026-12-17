@@ -25,26 +25,21 @@
  */
 package com.superorbs.render;
 
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.geom.Arc2D;
-import java.awt.geom.Line2D;
+import java.awt.*;
+import java.awt.geom.*;
 import java.awt.image.BufferedImage;
-import java.util.Arrays;
-import java.util.Objects;
+import java.util.*;
+import static java.awt.RenderingHints.*;
+import static java.lang.Math.*;
 
 /** What the compass ring draws for its click wedges and letters in one frame (immutable, compared for repaints). */
-public final class CompassWedges
-{
+public final class CompassWedges {
 	/** The game's own compass options, indexed clockwise from north (the wedge order). */
-	public static final String[] LOOK_OPTIONS = {"Look North", "Look East", "Look South", "Look West"};
-	static final String[] LETTERS = {"N", "E", "S", "W"};
+	public static final String[] LOOK_OPTIONS={"Look North","Look East","Look South","Look West"};
+	static final String[] LETTERS={"N","E","S","W"};
 	/** Compass Quadrants' proportions: letters at 0.62 of the face radius, a 20 degree north slice on the rim. */
-	static final double LETTER_RADIUS = 0.62;
-	private static final double MARKER_ARC_DEGREES = 20;
-
+	static final double LETTER_RADIUS=0.62;
+	private static final double MARKER_ARC_DEGREES=20;
 	/** The wedge under the pointer while a click there faces that way (0 = north, clockwise), or -1. */
 	public final int hovered;
 	public final boolean guides;
@@ -54,247 +49,186 @@ public final class CompassWedges
 	/** The face's turn: north's clockwise bearing on screen, radians (the same angle the compass art turns by). */
 	public final double faceRotation;
 	public final boolean allLetters;
-	public final Color guideColour, highlightColour, northLetter, otherLetter, northMark;
+	public final Color guideColour,highlightColour,northLetter,otherLetter,northMark;
 	/** The letter colours were changed from their defaults (the dark square faces keep light letters until then). */
 	public final boolean customLetters;
-
-	public CompassWedges(int hovered, boolean guides, boolean highlight, boolean followFace, double faceRotation,
-		boolean allLetters, Color guideColour, Color highlightColour, Color northLetter, Color otherLetter,
-		Color northMark, boolean customLetters)
-	{
-		this.hovered = hovered;
-		this.guides = guides;
-		this.highlight = highlight;
-		this.followFace = followFace;
-		this.faceRotation = faceRotation;
-		this.allLetters = allLetters;
-		this.guideColour = guideColour;
-		this.highlightColour = highlightColour;
-		this.northLetter = northLetter;
-		this.otherLetter = otherLetter;
-		this.northMark = northMark;
-		this.customLetters = customLetters;
+	public CompassWedges(int hovered,boolean guides,boolean highlight,boolean followFace,double faceRotation,
+		boolean allLetters,Color guideColour,Color highlightColour,Color northLetter,Color otherLetter,
+		Color northMark,boolean customLetters) {
+		this.hovered=hovered;
+		this.guides=guides;
+		this.highlight=highlight;
+		this.followFace=followFace;
+		this.faceRotation=faceRotation;
+		this.allLetters=allLetters;
+		this.guideColour=guideColour;
+		this.highlightColour=highlightColour;
+		this.northLetter=northLetter;
+		this.otherLetter=otherLetter;
+		this.northMark=northMark;
+		this.customLetters=customLetters;
 	}
 
 	/** The same wedges without our letters (a resource pack's compass brings its own). */
-	public CompassWedges withoutLetters()
-	{
-		return allLetters ? new CompassWedges(hovered, guides, highlight, followFace, faceRotation, false, guideColour,
-			highlightColour, northLetter, otherLetter, northMark, customLetters) : this;
+	public CompassWedges withoutLetters() {
+		return allLetters ? new CompassWedges(hovered,guides,highlight,followFace,faceRotation,false,guideColour,
+			highlightColour,northLetter,otherLetter,northMark,customLetters) : this;
 	}
 
 	/** How far the wedges and letters are turned (radians): the face's turn, or none while they stay still. */
-	public double wedgeRotation()
-	{
-		return followFace ? faceRotation : 0;
-	}
+	public double wedgeRotation() { return followFace ? faceRotation : 0; }
 
 	/**
 	 * The wedge at this offset from the compass centre (screen pixels, y down), clockwise from north. The wedges are
 	 * split on the diagonals, so each direction sits in the middle of its own wedge (Compass Quadrants' quadrantAt).
 	 */
-	public static int quadrant(double dx, double dy, double wedgeRotation)
-	{
-		double bearing = Math.toDegrees(Math.atan2(dx, -dy));
-		double angle = (bearing - Math.toDegrees(wedgeRotation) + 45) % 360;
-		if (angle < 0)
-		{
-			angle += 360;
-		}
-		return Math.min(3, (int) (angle / 90));
+	public static int quadrant(double dx,double dy,double wedgeRotation) {
+		double bearing=toDegrees(atan2(dx,-dy));
+		double angle=(bearing-toDegrees(wedgeRotation)+45)%360;
+		if(angle < 0) angle += 360;
+		return min(3,(int) (angle/90));
 	}
 
 	/** Shade of the hovered wedge, then the guide lines. Graphics centred on the compass and clipped to its face. */
-	void paintFace(Graphics2D g, int inner)
-	{
-		Graphics2D w = (Graphics2D) g.create();
-		try
-		{
-			w.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			double reach = inner * 1.5; // past the corners of the square faces; the face clip trims it
-			double offset = Math.toDegrees(wedgeRotation());
-			if (highlight && hovered >= 0)
-			{
-				double endBearing = hovered * 90 + 45 + offset;
+	void paintFace(Graphics2D g,int inner) {
+		var w=(Graphics2D) g.create();
+		try {
+			w.setRenderingHint(KEY_ANTIALIASING,VALUE_ANTIALIAS_ON);
+			double reach=inner*1.5; // past the corners of the square faces; the face clip trims it
+			double offset=toDegrees(wedgeRotation());
+			if(highlight && hovered>=0) {
+				double endBearing=hovered*90+45+offset;
 				w.setColor(highlightColour);
-				w.fill(new Arc2D.Double(-reach, -reach, 2 * reach, 2 * reach, 90 - endBearing, 90, Arc2D.PIE));
+				w.fill(new Arc2D.Double(-reach,-reach,2*reach,2*reach,90-endBearing,90,Arc2D.PIE));
 			}
-			if (guides)
-			{
+			if(guides) {
 				w.setColor(guideColour);
 				w.setStroke(new BasicStroke(1f));
-				for (int i = 0; i < 4; i++)
-				{
-					double bearing = Math.toRadians(i * 90 + 45 + offset);
-					w.draw(new Line2D.Double(0, 0, reach * Math.sin(bearing), -reach * Math.cos(bearing)));
+				for(int i=0; i < 4; i++) {
+					double bearing=toRadians(i*90+45+offset);
+					w.draw(new Line2D.Double(0,0,reach*sin(bearing),-reach*cos(bearing)));
 				}
 			}
-		}
-		finally
-		{
-			w.dispose();
-		}
+		} finally { w.dispose(); }
 	}
 
 	/** The true-north slice on the rim while the wedges stay still. Graphics centred, unclipped. */
-	void paintNorthMark(Graphics2D g, java.awt.Shape rim, int radius, int rimWidth)
-	{
-		if (followFace)
-		{
-			return;
-		}
-		Graphics2D m = (Graphics2D) g.create();
-		try
-		{
-			m.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+	void paintNorthMark(Graphics2D g,java.awt.Shape rim,int radius,int rimWidth) {
+		if(followFace) return;
+		var m=(Graphics2D) g.create();
+		try {
+			m.setRenderingHint(KEY_ANTIALIASING,VALUE_ANTIALIAS_ON);
 			m.clip(rim);
-			double width = Math.max(2, rimWidth);
-			double r = radius - width / 2.0;
-			double start = Math.toDegrees(faceRotation) + MARKER_ARC_DEGREES / 2;
+			double width=max(2,rimWidth);
+			double r=radius-width/2.0;
+			double start=toDegrees(faceRotation)+MARKER_ARC_DEGREES/2;
 			m.setColor(northMark);
-			m.setStroke(new BasicStroke((float) (width + 2), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
-			m.draw(new Arc2D.Double(-r, -r, 2 * r, 2 * r, 90 - start, MARKER_ARC_DEGREES, Arc2D.OPEN));
-		}
-		finally
-		{
-			m.dispose();
-		}
+			m.setStroke(new BasicStroke((float) (width+2),BasicStroke.CAP_BUTT,BasicStroke.JOIN_MITER));
+			m.draw(new Arc2D.Double(-r,-r,2*r,2*r,90-start,MARKER_ARC_DEGREES,Arc2D.OPEN));
+		} finally { m.dispose(); }
 	}
 
-	@Override
-	public boolean equals(Object o)
-	{
-		if (this == o)
-		{
-			return true;
-		}
-		if (!(o instanceof CompassWedges))
-		{
-			return false;
-		}
-		CompassWedges w = (CompassWedges) o;
-		return hovered == w.hovered && guides == w.guides && highlight == w.highlight && followFace == w.followFace
-			&& Double.doubleToLongBits(faceRotation) == Double.doubleToLongBits(w.faceRotation)
-			&& allLetters == w.allLetters && customLetters == w.customLetters
-			&& Objects.equals(guideColour, w.guideColour) && Objects.equals(highlightColour, w.highlightColour)
-			&& Objects.equals(northLetter, w.northLetter) && Objects.equals(otherLetter, w.otherLetter)
-			&& Objects.equals(northMark, w.northMark);
+	@Override public boolean equals(Object o) {
+		if(this==o) return true;
+		if(!(o instanceof CompassWedges)) return false;
+		var w=(CompassWedges) o;
+		return hovered==w.hovered && guides==w.guides && highlight==w.highlight && followFace==w.followFace
+			&& Double.doubleToLongBits(faceRotation)==Double.doubleToLongBits(w.faceRotation)
+			&& allLetters==w.allLetters && customLetters==w.customLetters
+			&& Objects.equals(guideColour,w.guideColour) && Objects.equals(highlightColour,w.highlightColour)
+			&& Objects.equals(northLetter,w.northLetter) && Objects.equals(otherLetter,w.otherLetter)
+			&& Objects.equals(northMark,w.northMark);
 	}
 
-	@Override
-	public int hashCode()
-	{
-		return Objects.hash(hovered, guides, highlight, followFace, faceRotation, allLetters, customLetters, guideColour,
-			highlightColour, northLetter, otherLetter, northMark);
+	@Override public int hashCode() {
+		return Objects.hash(hovered,guides,highlight,followFace,faceRotation,allLetters,customLetters,guideColour,
+			highlightColour,northLetter,otherLetter,northMark);
 	}
 
-	private static final Object ERASED_LOCK = new Object();
+	private static final Object ERASED_LOCK=new Object();
 	private static BufferedImage erasedFrom;
 	private static BufferedImage erased;
-
 	/** The game's compass art without its N (kept for the same source image), so all four letters can be ours. */
-	public static BufferedImage withoutNorthLetter(BufferedImage source)
-	{
-		synchronized (ERASED_LOCK)
-		{
-			if (source != erasedFrom)
-			{
-				erased = eraseNorthLetter(source);
-				erasedFrom = source;
+	public static BufferedImage withoutNorthLetter(BufferedImage source) {
+		synchronized (ERASED_LOCK) {
+			if(source!=erasedFrom) {
+				erased=eraseNorthLetter(source);
+				erasedFrom=source;
 			}
 			return erased;
 		}
 	}
 
-	private static final double LETTER_INNER_EDGE = 0.35;
-	private static final double LETTER_OUTER_EDGE = 0.86;
-	private static final double LETTER_SECTOR_DEGREES = 35;
-	private static final int LETTER_DIFFERENCE = 60;
-
+	private static final double LETTER_INNER_EDGE=0.35;
+	private static final double LETTER_OUTER_EDGE=0.86;
+	private static final double LETTER_SECTOR_DEGREES=35;
+	private static final int LETTER_DIFFERENCE=60;
 	/**
 	 * Adapted from Compass Quadrants: the face is a radial gradient, so the median colour at each radius rebuilds the
 	 * background behind the letter; anything in the northern sector far enough from that is the letter and is painted
 	 * over with it. The needle and the tick marks stay.
 	 */
-	static BufferedImage eraseNorthLetter(BufferedImage compass)
-	{
-		int width = compass.getWidth();
-		int height = compass.getHeight();
-		int[] source = compass.getRGB(0, 0, width, height, null, 0, width);
-		int[] pixels = source.clone();
-		double cx = (width - 1) / 2.0;
-		double cy = (height - 1) / 2.0;
-		double half = Math.min(cx, cy);
-		int bins = (int) Math.ceil(Math.hypot(cx, cy)) + 1;
-		int[] counts = new int[bins];
-		for (int y = 0; y < height; y++)
-		{
-			for (int x = 0; x < width; x++)
-			{
-				counts[radiusOf(x, y, cx, cy)]++;
+	static BufferedImage eraseNorthLetter(BufferedImage compass) {
+		int width=compass.getWidth();
+		int height=compass.getHeight();
+		var source=compass.getRGB(0,0,width,height,null,0,width);
+		var pixels=source.clone();
+		double cx=(width-1)/2.0;
+		double cy=(height-1)/2.0;
+		double half=min(cx,cy);
+		int bins=(int) ceil(hypot(cx,cy))+1;
+		var counts=new int[bins];
+		for(int y=0; y < height; y++) {
+			for(int x=0; x < width; x++) counts[radiusOf(x,y,cx,cy)]++;
+		}
+		var reds=new int[bins][];
+		var greens=new int[bins][];
+		var blues=new int[bins][];
+		for(int i=0; i < bins; i++) {
+			reds[i]=new int[counts[i]];
+			greens[i]=new int[counts[i]];
+			blues[i]=new int[counts[i]];
+		}
+		var next=new int[bins];
+		for(int y=0; y < height; y++) {
+			for(int x=0; x < width; x++) {
+				int bin=radiusOf(x,y,cx,cy);
+				int rgb=source[y*width+x];
+				int at=next[bin]++;
+				reds[bin][at]=(rgb >> 16) & 0xFF;
+				greens[bin][at]=(rgb >> 8) & 0xFF;
+				blues[bin][at]=rgb & 0xFF;
 			}
 		}
-		int[][] reds = new int[bins][];
-		int[][] greens = new int[bins][];
-		int[][] blues = new int[bins][];
-		for (int i = 0; i < bins; i++)
-		{
-			reds[i] = new int[counts[i]];
-			greens[i] = new int[counts[i]];
-			blues[i] = new int[counts[i]];
-		}
-		int[] next = new int[bins];
-		for (int y = 0; y < height; y++)
-		{
-			for (int x = 0; x < width; x++)
-			{
-				int bin = radiusOf(x, y, cx, cy);
-				int rgb = source[y * width + x];
-				int at = next[bin]++;
-				reds[bin][at] = (rgb >> 16) & 0xFF;
-				greens[bin][at] = (rgb >> 8) & 0xFF;
-				blues[bin][at] = rgb & 0xFF;
-			}
-		}
-		for (int i = 0; i < bins; i++)
-		{
+		for(int i=0; i < bins; i++) {
 			Arrays.sort(reds[i]);
 			Arrays.sort(greens[i]);
 			Arrays.sort(blues[i]);
 		}
-		for (int y = 0; y < height; y++)
-		{
-			for (int x = 0; x < width; x++)
-			{
-				double dx = x - cx;
-				double dy = y - cy;
-				double distance = Math.hypot(dx, dy);
-				if (distance < half * LETTER_INNER_EDGE || distance > half * LETTER_OUTER_EDGE
-					|| Math.abs(Math.toDegrees(Math.atan2(dx, -dy))) > LETTER_SECTOR_DEGREES)
-				{
-					continue;
-				}
-				int bin = radiusOf(x, y, cx, cy);
-				int middle = counts[bin] / 2;
-				int index = y * width + x;
-				int rgb = source[index];
-				int difference = Math.abs(((rgb >> 16) & 0xFF) - reds[bin][middle])
-					+ Math.abs(((rgb >> 8) & 0xFF) - greens[bin][middle])
-					+ Math.abs((rgb & 0xFF) - blues[bin][middle]);
-				if (difference > LETTER_DIFFERENCE)
-				{
-					pixels[index] = (rgb & 0xFF000000) | (reds[bin][middle] << 16) | (greens[bin][middle] << 8)
+		for(int y=0; y < height; y++) {
+			for(int x=0; x < width; x++) {
+				double dx=x-cx;
+				double dy=y-cy;
+				double distance=hypot(dx,dy);
+				if(distance < half*LETTER_INNER_EDGE || distance > half*LETTER_OUTER_EDGE
+					|| abs(toDegrees(atan2(dx,-dy))) > LETTER_SECTOR_DEGREES) { continue; }
+				int bin=radiusOf(x,y,cx,cy);
+				int middle=counts[bin]/2;
+				int index=y*width+x;
+				int rgb=source[index];
+				int difference=abs(((rgb >> 16) & 0xFF)-reds[bin][middle])
+					+ abs(((rgb >> 8) & 0xFF)-greens[bin][middle])
+					+ abs((rgb & 0xFF)-blues[bin][middle]);
+				if(difference > LETTER_DIFFERENCE) {
+					pixels[index]=(rgb & 0xFF000000) | (reds[bin][middle] << 16) | (greens[bin][middle] << 8)
 						| blues[bin][middle];
 				}
 			}
 		}
-		BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-		out.setRGB(0, 0, width, height, pixels, 0, width);
+		var out=new BufferedImage(width,height,BufferedImage.TYPE_INT_ARGB);
+		out.setRGB(0,0,width,height,pixels,0,width);
 		return out;
 	}
 
-	private static int radiusOf(int x, int y, double cx, double cy)
-	{
-		return (int) Math.round(Math.hypot(x - cx, y - cy));
-	}
+	private static int radiusOf(int x,int y,double cx,double cy) { return (int) round(hypot(x-cx,y-cy)); }
 }

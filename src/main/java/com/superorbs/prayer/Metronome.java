@@ -28,65 +28,50 @@ package com.superorbs.prayer;
  * that is more than {@link #LATE_MS} overdue (a stall, a loading screen) is dropped, so there is never a catch-up
  * burst; a new game tick drops whatever the previous one left.
  */
-public final class Metronome
-{
-	public static final int TICK = 1;
-	public static final int TOCK = 2;
+public final class Metronome {
+	public static final int TICK=1;
+	public static final int TOCK=2;
 	/** The sounds One Tick Flick Metronome plays (SoundEffectID.GE_INCREMENT_PLOP / GE_DECREMENT_PLOP). */
-	public static final int TICK_SOUND = 3929;
-	public static final int TOCK_SOUND = 3930;
-	static final long TICK_DELAY_MS = 85;
-	static final long TOCK_DELAY_MS = 515;
-	static final long LATE_MS = 100;
-
+	public static final int TICK_SOUND=3929;
+	public static final int TOCK_SOUND=3930;
+	static final long TICK_DELAY_MS=85;
+	static final long TOCK_DELAY_MS=515;
+	static final long LATE_MS=100;
 	private long tickAt;
 	private long tockAt;
 	private boolean tickArmed;
 	private boolean tockArmed;
-
 	/** A game tick happened at this time. */
-	public synchronized void onTick(long nowMs)
-	{
-		tickAt = nowMs + TICK_DELAY_MS;
-		tockAt = nowMs + TOCK_DELAY_MS;
-		tickArmed = true;
-		tockArmed = true;
+	public synchronized void onTick(long nowMs) {
+		tickAt=nowMs+TICK_DELAY_MS;
+		tockAt=nowMs+TOCK_DELAY_MS;
+		tickArmed=true;
+		tockArmed=true;
 	}
 
 	/** The sounds due now ({@link #TICK} | {@link #TOCK}), each at most once per game tick. */
-	public synchronized int poll(long nowMs)
-	{
-		int due = 0;
-		if (tickArmed && nowMs >= tickAt)
-		{
-			tickArmed = false;
-			if (nowMs - tickAt <= LATE_MS)
-			{
-				due |= TICK;
-			}
+	public synchronized int poll(long nowMs) {
+		int due=0;
+		if(tickArmed && nowMs>=tickAt) {
+			tickArmed=false;
+			if(nowMs-tickAt<=LATE_MS) due |= TICK;
 		}
-		if (tockArmed && nowMs >= tockAt)
-		{
-			tockArmed = false;
-			if (nowMs - tockAt <= LATE_MS)
-			{
-				due |= TOCK;
-			}
+		if(tockArmed && nowMs>=tockAt) {
+			tockArmed=false;
+			if(nowMs-tockAt<=LATE_MS) due |= TOCK;
 		}
 		return due;
 	}
 
 	/** Forget the armed sounds (switched off, logged out). */
-	public synchronized void reset()
-	{
-		tickArmed = false;
-		tockArmed = false;
+	public synchronized void reset() {
+		tickArmed=false;
+		tockArmed=false;
 	}
 
 	/** A volume setting in percent as the game's sound volume, 0 (muted) .. 127. */
-	public static int volume(int percent)
-	{
-		int p = Math.max(0, Math.min(100, percent));
-		return (int) Math.round(p * 127 / 100.0);
+	public static int volume(int percent) {
+		int p=Math.max(0,Math.min(100,percent));
+		return (int) Math.round(p*127/100.0);
 	}
 }

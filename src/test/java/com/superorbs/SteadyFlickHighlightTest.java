@@ -52,7 +52,7 @@ public class SteadyFlickHighlightTest
 						assertFalse(look + " flick " + i + ", frame " + frame, off.dimmed);
 						assertSame("Classic keeps its active sprite", active.classicArt, off.classicArt);
 						assertEquals("63", off.text);
-						assertEquals("the drain ring reads off", 1.0, off.fraction, 0.0);
+						assertEquals("between-tick switches hold drain", active.fraction, off.fraction, 0.0);
 						assertFalse("the dot reads off", off.flickLit);
 						assertTrue("trainer stays timed", Double.isFinite(off.trainerHand));
 						game.written.put("steadyFlickHighlight", false);

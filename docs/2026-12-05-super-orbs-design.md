@@ -93,7 +93,7 @@ Anti-goals (a failure even if it "works")
 - Clicks that stop working or fall through to the game world.
 - Icons or symbols drawn inside the orbs (owner removed them). Redrawn game art (owner wants the game's own art).
 - Timers that look exact but drift.
-- A settings panel like Interface Layout's 122 items with no structure.
+- A settings list like Interface Layout's 122 items with no structure.
 
 ## 3. Constraints
 
@@ -416,7 +416,8 @@ v1 = in the first release; later = after v1; out = not carried, with the reason.
     native orb widgets" rule does not apply (lead ruling, Fable 7b review I1 option B). Ignored during cutscenes;
     a short closed-flag on world hop must not drop the rings (Compact Orbs notes it).
   - **Detached minimap (owner, 2026-12-05: "add detached mini map cause this will hopefully be an approved plugin so its
-    for EVERYONE")**: option `detachedMinimap` (default off, resizable layouts). When on, the game minimap and its
+    for EVERYONE")**: option `detachedMinimap` (default off, resizable layouts; default ON since 2026-12-13, Lubyx's report: with default
+    settings the minimap must Alt-drag like every face, and a never-moved minimap is left completely untouched). When on, the game minimap and its
     cluster (compass, world map orb, XP orb, store, activity adviser, wiki banner, Logout-X; our orbs keep their own
     placement) become one movable block: Alt-drag it anywhere like the orbs; it stays fully clickable (walk-here
     clicks, compass click, the cluster's buttons, right-click menus), never clicks through to the world, and goes
@@ -471,14 +472,14 @@ include 440, so there may be no hub-legal way to replace head icons. Customize a
 | Prayer ticks to next point / time left | drain counter: +sum(drain effects) per tick vs resistance 60 + 2 x bonus | "?" until the first observed drain, then exact while prayers/bonus unchanged |
 | Prayer regen potion interval | 12 ticks | exact after the first point |
 | Run time to empty / full | weight + agility formula (core Run Energy) | estimate |
-The settings panel shows "(estimate)" next to the estimated ones.
+The settings list shows "(estimate)" next to the estimated ones.
 
 ## 11. Settings (simple first)
 
 **Every setting explains itself (owner, 2026-12-05: "Make sure each setting gets an explanation tool tip")**: every
 config item and section has a description (RuneLite shows it as the hover tooltip) in plain words: what it does, what
 you see when it is on, its default and range or unit where it has one, and any setting it depends on (e.g. "Needs Flick
-line on"). One or two short sentences, no jargon, no internal names; British spelling as in the rest of the panel.
+line on"). One or two short sentences, no jargon, no internal names; British spelling as in the rest of the list.
 
 Top: **Preset**: Minimal (default) / PvM / Everything / Custom. A preset only sets the tick boxes below; changing any
 box switches to Custom.
@@ -493,7 +494,7 @@ Every item: plain name, one-line tooltip, applies live. Loud features default of
 **Simple to use, room to fine-tune (owner, 2026-12-05: "Make sure its simple for people to navigate and use and
 fine tuning for those who like to")**. Three levels, so a new player never has to open more than the top:
 1. **Works with no setup.** Installing it gives sensible orbs (Minimal) next to the minimap; nothing needs changing.
-2. **Top of the panel, no section, always visible (at most 4 items):** Preset, UI scale, Arrangement (Row / Column /
+2. **Top of the list, no section, always visible (at most 4 items):** Preset, UI scale, Arrangement (Row / Column /
    2x2 / Arc), Number colours by level. Everyday choices only.
 3. **Sections, all collapsed:** Layout · Look · Hitpoints · Prayer · Run · Special attack · Alerts & sounds · Hide game
    parts · **Fine tuning** (last). Inside a section: the on/off features first, most used at the top; a feature's own
@@ -508,7 +509,7 @@ item names a feature that exists; no item for an unbuilt feature.
 ### Every feature has its own toggle (owner, 2026-12-05: "I want a toggle for every feature")
 
 Each row is one tick box (or a value next to its tick box). Presets only set these boxes. M = Minimal, P = PvM,
-E = Everything (x = on). Updated 2026-12-07 to match the build (one row per box, panel order; overheads, slosh and
+E = Everything (x = on). Updated 2026-12-07 to match the build (one row per box, settings order; overheads, slosh and
 per-orb scale are not in this release and come back with their own plans).
 
 | Section | Toggle (key) | M | P | E |
@@ -526,7 +527,7 @@ per-orb scale are not in this release and come back with their own plans).
 | Layout | Right-click Toggle minimap `minimapToggleMenu` (+ hotkey `minimapToggleKey`) | x | x | x |
 | Layout | Minimap eye button `minimapToggleButton` | - | - | - |
 | Layout | Hide orbs with the side panel `hideWithSidePanel` | | | |
-| Layout | Detached minimap `detachedMinimap` | | | |
+| Layout | Detached minimap `detachedMinimap` | x | x | x |
 | Look | Number in hitpoints orb `showNumber_HP` | x | x | x |
 | Look | Number in prayer orb `showNumber_PRAYER` | x | x | x |
 | Look | Number in run orb `showNumber_RUN` | x | x | x |
@@ -548,8 +549,10 @@ per-orb scale are not in this release and come back with their own plans).
 | Prayer | Flick line `flickLine` (+ colour `flickLineColour`, always show `flickLineAlways`) | x | x | x |
 | Prayer | Flick dot `flickDot` | | x | x |
 | Prayer | Dose ghost line `doseGhost` | | x | x |
+| Prayer | Prayer dose preview `prayerDosePreview` | | | |
 | Prayer | Regen-potion interval line `regenPotionLine` | x | x | x |
 | Prayer | Low prayer flash `lowPrayerFlash` (+ `lowPrayerAt`, default 10) | x | x | x |
+| Prayer | Soft low-prayer pulse `lowPrayerPulse` (brightens the current fill every two seconds in place of the flash, steady with reduced motion) | | | |
 | Prayer | Low prayer optional pulse `lowPrayerRim` | | | |
 | Prayer | Prayer hover tooltip `prayerTooltip` | | x | x |
 | Prayer | Quick prayers in the tooltip `quickPrayerPreview` | | x | x |
@@ -569,6 +572,8 @@ per-orb scale are not in this release and come back with their own plans).
 | Special attack | Hide when no special `hideSpecWithoutSpecial` | | | |
 | Special attack | Special hover tooltip `specTooltip` | | x | x |
 | Alerts & sounds | Low prayer notification `lowPrayerNotify` | | | x |
+| Alerts & sounds | Low hitpoints alert `lowHpNotify` | | | |
+| Alerts & sounds | Low run alert `lowRunNotify` | | | |
 | Alerts & sounds | Quick-prayers-off reminder `quickPrayerReminder` (+ regions, delay) | | | x |
 | Alerts & sounds | Quick-prayers-off screen tint `reminderTint` | | | |
 | Alerts & sounds | Regen-potion reminder rim `regenPotionReminder` | | x | x |

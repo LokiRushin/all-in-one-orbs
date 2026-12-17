@@ -32,6 +32,57 @@ public class CustomColoursGameToScreenTest
 	private static final Color INNER = new Color(0xEF23B9);
 
 	@Test
+	public void prayerColourOnRings() { checkPrayerColour(OrbLook.RINGS); }
+
+	@Test
+	public void prayerColourOnBars() { checkPrayerColour(OrbLook.BARS); }
+
+	private static void checkPrayerColour(OrbLook look)
+	{
+		OrbColours c = OrbColours.PRAYER;
+		for (boolean keep : new boolean[]{false, true})
+		{
+			for (boolean custom : new boolean[]{true, false})
+			{
+				SuperOrbsConfig cfg = Cfg.with("look", look, "prayerKeepColourWhenOn", keep,
+					c.ringToggleKey, custom, c.ringColourKey, RING, c.innerToggleKey, custom, c.innerColourKey, INNER,
+					"alwaysUseMyColours", false, "dimWhenOff", true, "flickLine", false, "drainLine", false);
+				OrbState off = new StateBuilder(cfg, () -> vitals().build()).state(Orb.PRAYER, 0).orElseThrow();
+				OrbState on = new StateBuilder(cfg, () -> vitals().anyPrayerOn(true).quickPrayers(true, 0).build())
+					.state(Orb.PRAYER, 0).orElseThrow();
+				assertTrue(on.lit);
+				assertEquals(keep ? off.ringColour : Palette.PRAYER, on.ringColour);
+				assertEquals(keep ? off.discColour : Palette.PRAYER, on.discColour);
+				assertEquals(off.textColour, on.textColour);
+				BufferedImage a = prayerImage(look, off), b = prayerImage(look, on);
+				assertEquals(keep, a.getRGB(35, 48) == b.getRGB(35, 48));
+				if (keep)
+				{
+					int x = look == OrbLook.BARS ? 52 : 40 + OrbPainter.radius(1) + 1;
+					assertEquals(0, a.getRGB(x, 40));
+					Color glow = new Color(b.getRGB(x, 40), true);
+					assertTrue(glow.getAlpha() > 25);
+					assertEquals(off.ringColour.getRed(), glow.getRed(), 3.0);
+					assertEquals(off.ringColour.getGreen(), glow.getGreen(), 3.0);
+					assertEquals(off.ringColour.getBlue(), glow.getBlue(), 3.0);
+				}
+			}
+		}
+	}
+
+	private static BufferedImage prayerImage(OrbLook look, OrbState state)
+	{
+		BufferedImage image = new BufferedImage(80, 80, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = image.createGraphics();
+		if (look == OrbLook.BARS)
+			com.superorbs.render.BarPainter.paint(g, state, new java.awt.Rectangle(28, 10, 24, 60), 1, 0, true, false);
+		else
+			OrbPainter.paint(g, state, 40, 40, 1, 0, true);
+		g.dispose();
+		return image;
+	}
+
+	@Test
 	public void ringAndInnerCanEachBeUsedAloneOrTogetherAcrossAllLooks()
 	{
 		GameToScreen game = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, "scalePercent", 125, "dimWhenOff", false,
@@ -54,6 +105,10 @@ public class CustomColoursGameToScreenTest
 				GameToScreen.Frame normal = settled(game);
 				for (Orb orb : Orb.values())
 				{
+					if (orb == Orb.WORLD_MAP || orb == Orb.XP_ORB)
+					{
+						continue; // the game's own art: no colour choices
+					}
 					OrbColours colours = OrbColours.valueOf(orb.name());
 					game.written.put(colours.ringColourKey, RING);
 					game.written.put(colours.innerColourKey, INNER);

@@ -41,14 +41,17 @@ public class WiringMatrixTest
 
 	static
 	{
+		COVERED.put(Feature.LOW_HP_NOTIFY, "GameToScreenTest#lowAlertsRespectRecoveryAndWarmup");
+		COVERED.put(Feature.LOW_RUN_NOTIFY, "GameToScreenTest#lowAlertsRespectRecoveryAndWarmup");
+		COVERED.put(Feature.PRAYER_DOSE_PREVIEW, "GameToScreenTest#bestDosePreview");
 		COVERED.put(Feature.MINIMAP_TOGGLE_MENU, "NativeOrbsWiringTest#menuEntryIsAbsentWithTheTickBoxOff");
 		COVERED.put(Feature.MINIMAP_TOGGLE_BUTTON, "MinimapEyeTest#optionalEyeTogglesOnlyTheMinimapAndConsumesItsOwnClick");
 		COVERED.put(Feature.HIDE_WITH_SIDE_PANEL, "NativeOrbsWiringTest#sidePanelClosedHidesTheRingsAndTheGameOrbBoxesAndOpenPlacesThemAgain");
-		COVERED.put(Feature.DETACHED_MINIMAP, "DetachedMinimapWiringTest#offByDefaultRegistersNothing");
-		String mapControls = "MapControlsGameToScreenTest#everyLookAndRimPaintsBothControlsAndKeepsTheirNativeOperationsWithMinimapHidden";
+		COVERED.put(Feature.DETACHED_MINIMAP, "DetachedMinimapWiringTest#onByDefaultTheHandleIsThereAndTheMinimapUntouched");
+		String mapControls = "MapControlsGameToScreenTest#everyLookAndRimPaintsOnlyTheCompassAndKeepsTheirNativeOperationsWithMinimapHidden";
 		COVERED.put(Feature.ORB_ENABLED_COMPASS, mapControls);
 		COVERED.put(Feature.ORB_ENABLED_WORLD_MAP, mapControls);
-		COVERED.put(Feature.ORB_ENABLED_XP_ORB, "MapControlsGameToScreenTest#xpOrbIsARingWithTheGameButtonUnderIt");
+		COVERED.put(Feature.ORB_ENABLED_XP_ORB, "MapControlsGameToScreenTest#xpUsesTheGameButtonInEveryLook");
 		for (Feature f : new Feature[] {Feature.HIDE_MINIMAP, Feature.HIDE_XP_ORB, Feature.HIDE_WORLD_MAP, Feature.HIDE_STORE,
 			Feature.HIDE_ACTIVITY_ADVISER, Feature.HIDE_WIKI, Feature.HIDE_COMPASS, Feature.HIDE_LOGOUT_X})
 		{
@@ -56,8 +59,8 @@ public class WiringMatrixTest
 		}
 	}
 
-	/** Items read only by user input (a key press), which a frame never does. */
-	private static final Set<String> READ_ON_INPUT = new HashSet<>(java.util.Arrays.asList("minimapToggleKey"));
+	/** Settings read outside the game frame. */
+	private static final Set<String> READ_OUTSIDE_FRAME = Set.of("minimapToggleKey");
 
 	/** OrbState fields / constants the game cannot produce yet, with their task. */
 	private static final Map<String, String> PLANNED_STATE = new LinkedHashMap<>();
@@ -183,6 +186,8 @@ public class WiringMatrixTest
 			}),
 			Scenarios.with("look", com.superorbs.model.OrbLook.SQUARE, "compassFace", com.superorbs.model.CompassFace.GAME,
 			"compassWedges", true), m);
+		run(Preset.MINIMAL, Scenarios.s("prayer keeps its colour and glows", g ->
+			g.pray(net.runelite.api.Prayer.PIETY).frame()), Scenarios.with("prayerKeepColourWhenOn", true), m);
 		run(Preset.MINIMAL, Scenarios.s("the bars draw, single and in the group, the prayer bar lit, icons at the top", g ->
 		{
 			OwnerRound1Test.iconRows(g);
@@ -223,14 +228,6 @@ public class WiringMatrixTest
 				"customCompassInnerColour", true,
 				"ringColourCompass", java.awt.Color.CYAN,
 				"innerColourCompass", java.awt.Color.MAGENTA,
-				"customWorldMapRingColour", true,
-				"customWorldMapInnerColour", true,
-				"ringColourWorldMap", java.awt.Color.CYAN,
-				"innerColourWorldMap", java.awt.Color.MAGENTA,
-				"customXpOrbRingColour", true,
-				"customXpOrbInnerColour", true,
-				"ringColourXpOrb", java.awt.Color.CYAN,
-				"innerColourXpOrb", java.awt.Color.MAGENTA,
 				"alwaysUseMyColours", true), m);
 		run(Preset.MINIMAL, Scenarios.s("run shows its solid border", g -> g.energy(6070, true).frame()),
 			Scenarios.with("runRingMode", com.superorbs.model.RunRingMode.NONE), m);
@@ -315,7 +312,7 @@ public class WiringMatrixTest
 			}
 			String key = ci.keyName();
 			boolean read = m.reads.contains(me.getName());
-			if (!read && !PLANNED_IN_CODE.containsKey(key) && !READ_ON_INPUT.contains(key)
+			if (!read && !PLANNED_IN_CODE.containsKey(key) && !READ_OUTSIDE_FRAME.contains(key)
 				&& !COVERED.containsKey(featureOf(key)))
 			{
 				bad.add(key + " is never read by the plugin in a start-up, tick or frame");

@@ -161,6 +161,12 @@ public class OwnerShot2Test
 			assertEquals(4, chat.size());
 			for (int i = 0; i < names.size(); i++)
 			{
+				if (names.get(i).equals("Regeneration Meter"))
+				{
+					assertEquals("All-in-One Orbs: Regeneration Meter draws behind All-in-One Orbs;"
+						+ " the orbs already show HP and spec regen - turn its circles off", chat.get(i));
+					continue;
+				}
 				assertEquals("All-in-One Orbs: " + names.get(i) + " draws its ring where the game's orb used to be."
 					+ " Switch it off: All-in-One Orbs shows the same timer.", chat.get(i));
 			}

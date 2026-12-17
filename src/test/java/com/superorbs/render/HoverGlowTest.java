@@ -1,5 +1,6 @@
 package com.superorbs.render;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
@@ -17,6 +18,26 @@ public class HoverGlowTest
 {
 	private static final int CENTRE = 64;
 	private static final int SIZE = 2 * CENTRE;
+
+	@Test
+	public void mapControlsNeverDrawHoverGlow()
+	{
+		for (OrbLook look : OrbLook.values())
+		{
+			for (Orb orb : Orb.MAP_CONTROLS)
+			{
+				OrbState state = OrbState.builder().orb(orb).look(look)
+					.icon(new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB)).ringColour(Palette.PRAYER).build();
+				int[] base = paint(state, 1, 0, true).getRGB(0, 0, SIZE, SIZE, null, 0, SIZE);
+				for (int level = 1; level <= 3; level++)
+				{
+					BufferedImage hovered = paint(state, 1, level, true);
+					assertArrayEquals(look + " " + orb + " level " + level, base,
+						hovered.getRGB(0, 0, SIZE, SIZE, null, 0, SIZE));
+				}
+			}
+		}
+	}
 
 	@Test
 	public void glowFollowsEveryLookOutsideItsFootprintWithTwoStrengths()

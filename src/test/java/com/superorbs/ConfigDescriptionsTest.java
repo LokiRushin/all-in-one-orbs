@@ -337,7 +337,8 @@ public class ConfigDescriptionsTest
 			assertTrue("no item for feature " + f.key(), keys.contains(f.key()));
 		}
 		assertFalse(keys.contains("sidebarButton"));
-		assertEquals(159, itemMethods().size());      // owner 2026-12-15: + Snap when dragging
+		assertTrue(keys.contains("overheadIcons"));
+		assertEquals(162, itemMethods().size());      // owner 2026-12-15: + Snap when dragging
 	}
 
 	@Test

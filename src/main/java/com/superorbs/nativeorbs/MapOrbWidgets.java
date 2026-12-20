@@ -214,21 +214,8 @@ final class MapOrbWidgets
 	{
 		var c = controls.get(orb);
 		if (c == null)
-		{
 			return -1;
-		}
-		if (orb == Orb.COMPASS)
-		{
-			return net.runelite.api.gameval.SpriteID.COMPASS;
-		}
-		if (orb == Orb.XP_ORB)
-		{
-			// the game's own on/off art, from the setting itself (the widget's sprite also has hover variants)
-			return client.getVarbitValue(VarbitID.XPDROPS_ENABLED) == 1 ? SpriteID.MINIMAP_ORB_XP_ACTIVATED
-				: SpriteID.MINIMAP_ORB_XP;
-		}
-		int sprite = c.art.getSpriteId();
-		return sprite > 0 ? sprite : SpriteID.MINIMAP_ORB_WORLD_MAP_PLANET;
+		return orb == Orb.COMPASS ? net.runelite.api.gameval.SpriteID.COMPASS : -1;
 	}
 
 	List<Dimension> buttonSizes(Orb orb, int radius, OrbShape shape)

@@ -18,22 +18,6 @@ import net.runelite.client.input.*;
 import net.runelite.client.ui.overlay.*;
 import net.runelite.api.gameval.InterfaceID.*;
 import static javax.swing.SwingUtilities.*;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Graphics2D;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
-import javax.swing.SwingUtilities;
-import net.runelite.api.gameval.InterfaceID;
-import net.runelite.api.widgets.Widget;
-import net.runelite.client.input.MouseAdapter;
-import net.runelite.client.input.MouseListener;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
 
 /** Optional eye beside the minimap. Its only action flips this plugin's Hide minimap setting. */
 public final class MinimapEyeOverlay extends Overlay
@@ -80,6 +64,22 @@ public final class MinimapEyeOverlay extends Overlay
 		var p = getPreferredLocation();
 		var b = getBounds();
 		origin = p == null ? new Point() : new Point(b.x - p.x, b.y - p.y);
+	}
+
+	void move(Point at, boolean drop)
+	{
+		var b = getBounds();
+		var d = client.getRealDimensions();
+		if (d == null)
+			return;
+		int x = clamp(at.x, d.width, b.width);
+		int y = clamp(at.y, d.height, b.height);
+		if (!drop || getPreferredLocation() != null || b.x != x || b.y != y)
+		{
+			setPreferredLocation(new Point(x - origin.x, y - origin.y));
+			if (drop)
+				save.accept(this);
+		}
 	}
 
 	private boolean pressed;

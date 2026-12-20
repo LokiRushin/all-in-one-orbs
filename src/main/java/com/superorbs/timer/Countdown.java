@@ -19,9 +19,7 @@ public final class Countdown
 	{
 		remaining--;
 		if (remaining <= 0)
-		{
 			remaining = ticks;
-		}
 	}
 
 	public int remaining()

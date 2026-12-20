@@ -31,11 +31,8 @@
  */
 package com.superorbs.nativeorbs;
 
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.Collections;
-import java.util.IdentityHashMap;
-import java.util.Set;
+import java.awt.*;
+import java.util.*;
 import net.runelite.api.widgets.Widget;
 
 /**
@@ -55,13 +52,13 @@ final class WidgetGeometry
 	{
 		int x = 0;
 		int y = 0;
-		Set<Widget> visited = VISITED;
+		var visited = VISITED;
 		visited.clear();
-		for (Widget current = widget; current != null && visited.add(current);)
+		for (var current = widget; current != null && visited.add(current);)
 		{
 			x += current.getRelativeX();
 			y += current.getRelativeY();
-			Widget parent = current.getParent();
+			var parent = current.getParent();
 			if (parent != null)
 			{
 				x -= parent.getScrollX();
@@ -76,10 +73,8 @@ final class WidgetGeometry
 	static Rectangle bounds(Widget widget)
 	{
 		if (widget == null)
-		{
 			return new Rectangle();
-		}
-		Point p = location(widget);
+		var p = location(widget);
 		return new Rectangle(p.x, p.y, widget.getWidth(), widget.getHeight());
 	}
 }

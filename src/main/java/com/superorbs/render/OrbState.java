@@ -9,6 +9,9 @@ import com.superorbs.model.RingThickness;
 import com.superorbs.model.RimStyle;
 import java.awt.Color;
 import java.util.OptionalDouble;
+import com.superorbs.model.*;
+import java.awt.image.BufferedImage;
+import java.util.*;
 
 /**
  * Everything the painter needs for one orb. Immutable; the painter never reads config.

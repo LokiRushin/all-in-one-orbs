@@ -10,6 +10,8 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.Map;
 import net.runelite.api.Prayer;
+import java.util.*;
+import static net.runelite.api.Prayer.*;
 
 /**
  * Prayer drain effect per prayer (the value added to the drain counter every tick the prayer is

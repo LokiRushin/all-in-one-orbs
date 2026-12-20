@@ -42,6 +42,17 @@ import net.runelite.client.ui.overlay.components.ComponentOrientation;
 import net.runelite.client.ui.overlay.components.ImageComponent;
 import net.runelite.client.ui.overlay.components.LineComponent;
 import net.runelite.client.ui.overlay.components.PanelComponent;
+import com.superorbs.*;
+import com.superorbs.model.*;
+import com.superorbs.render.*;
+import java.awt.*;
+import java.util.*;
+import java.util.function.*;
+import net.runelite.api.*;
+import net.runelite.client.ui.overlay.*;
+import net.runelite.client.ui.overlay.components.*;
+import static java.lang.Math.*;
+import static net.runelite.api.gameval.ItemID.*;
 
 /**
  * Task 11: the hover boxes of the rings, drawn by this overlay (not RuneLite's tooltip list, which puts the box at the

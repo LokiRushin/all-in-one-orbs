@@ -12,6 +12,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import org.junit.Test;
+import static org.junit.Assert.assertArrayEquals;
 
 public class HoverGlowTest
 {

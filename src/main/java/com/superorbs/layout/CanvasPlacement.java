@@ -2,11 +2,13 @@ package com.superorbs.layout;
 
 import com.superorbs.SuperOrbsConfig;
 import com.superorbs.nativeorbs.DetachedMinimap.SavedSpot;
-import java.awt.Dimension;
-import java.awt.Point;
+import java.awt.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.overlay.Overlay;
+import java.awt.Dimension;
+import java.awt.Point;
 
 /** Resolves the overlay's saved free position before RuneLite draws it. Client thread only, except for invalidation. */
 public final class CanvasPlacement
@@ -22,7 +24,6 @@ public final class CanvasPlacement
 	private int resolvedWidth;
 	private int resolvedHeight;
 	private Point resolved;
-
 	public CanvasPlacement(ConfigManager config, Overlay overlay)
 	{
 		this.config = config;
@@ -43,9 +44,7 @@ public final class CanvasPlacement
 	public void refresh(int width, int height)
 	{
 		if (config == null || width <= 0 || height <= 0)
-		{
 			return;
-		}
 		int update = pending.getAndSet(0);
 		if (update == 0)
 		{
@@ -70,7 +69,7 @@ public final class CanvasPlacement
 			source = null;
 			return;
 		}
-		String signature = saved.x + "," + saved.y + "," + mode + "," + x + "," + y;
+		var signature = saved.x + "," + saved.y + "," + mode + "," + x + "," + y;
 		boolean changed = !signature.equals(source);
 		source = signature;
 		String stored = config.getConfiguration(SuperOrbsConfig.GROUP, key);
@@ -80,7 +79,7 @@ public final class CanvasPlacement
 		}
 		if (update == 2 && changed && anchor == null && (mode == null || "AUTO".equals(mode)))
 		{
-			Point at = runeLiteSpot.at(new Dimension(width, height));
+			var at = runeLiteSpot.at(new Dimension(width, height));
 			if (at != null)
 			{
 				anchor = Anchor.nearest(at, overlay.getBounds().getSize(), width, height);
@@ -126,11 +125,11 @@ public final class CanvasPlacement
 		dragAnchor = null;
 		resolvedWidth = -1;
 		if (config != null)
-		{
 			config.unsetConfiguration(SuperOrbsConfig.GROUP, dragKey());
-		}
 	}
 
+	/** Marks a spot saved as the face's own corner (see {@link #legacyInset}). */
+	private static final String FACE = ",F";
 	private String dragKey()
 	{
 		return overlay.getName() + "DragAnchor";
@@ -195,11 +194,9 @@ public final class CanvasPlacement
 
 		static Anchor parse(String stored)
 		{
-			String[] fields = stored == null ? new String[0] : stored.split(",", -1);
+			var fields = stored == null ? new String[0] : stored.split(",", -1);
 			if (fields.length != 4)
-			{
 				return null;
-			}
 			try
 			{
 				return new Anchor(Edge.valueOf(fields[0]), Edge.valueOf(fields[1]),

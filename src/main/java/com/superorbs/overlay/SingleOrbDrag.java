@@ -9,6 +9,8 @@ import javax.swing.SwingUtilities;
 import net.runelite.client.config.Keybind;
 import net.runelite.client.input.MouseAdapter;
 import net.runelite.client.util.HotkeyListener;
+import java.util.function.*;
+import static javax.swing.SwingUtilities.*;
 
 /** Takes over a drag that starts on a single orb. Mouse events arrive in RuneLite's logical canvas coordinates. */
 public final class SingleOrbDrag extends MouseAdapter

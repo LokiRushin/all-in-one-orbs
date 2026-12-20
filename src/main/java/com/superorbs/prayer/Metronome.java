@@ -61,17 +61,13 @@ public final class Metronome
 		{
 			tickArmed = false;
 			if (nowMs - tickAt <= LATE_MS)
-			{
 				due |= TICK;
-			}
 		}
 		if (tockArmed && nowMs >= tockAt)
 		{
 			tockArmed = false;
 			if (nowMs - tockAt <= LATE_MS)
-			{
 				due |= TOCK;
-			}
 		}
 		return due;
 	}

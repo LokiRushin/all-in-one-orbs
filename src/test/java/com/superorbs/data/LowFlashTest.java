@@ -9,6 +9,8 @@ import com.superorbs.SuperOrbsConfig;
 import com.superorbs.model.Orb;
 import com.superorbs.render.OrbState;
 import org.junit.Test;
+import com.superorbs.render.OrbPainter;
+import java.awt.Color;
 
 /** Spec "Low warnings v2.1": the inner flash of a low value. */
 public class LowFlashTest

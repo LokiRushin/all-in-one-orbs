@@ -1,9 +1,11 @@
 package com.superorbs;
 
+import com.superorbs.model.*;
+import com.superorbs.render.*;
+import java.awt.Dimension;
 import com.superorbs.model.Orb;
 import com.superorbs.render.BarGeometry;
 import com.superorbs.render.OrbPainter;
-import java.awt.Dimension;
 
 /**
  * The Bars look's sizes (owner, 2026-12-12): each bar has its own length and thickness in pixels at normal scale,

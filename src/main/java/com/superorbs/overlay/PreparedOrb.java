@@ -13,6 +13,10 @@ import java.awt.image.BufferedImage;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
+import com.superorbs.render.*;
+import java.awt.*;
+import static com.superorbs.Failsafe.*;
+import static com.superorbs.render.OrbPainter.*;
 
 /** A client-thread raster. A failed or partial paint never becomes eligible for presentation. */
 final class PreparedOrb

@@ -4,6 +4,9 @@ import com.superorbs.model.Orb;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Rectangle;
+import com.superorbs.model.*;
+import java.awt.*;
+import static java.lang.Math.*;
 
 /**
  * Pure geometry of the Bars look ("Fine rails", owner 2026-12-12): where a bar's face, its body (the fill and the

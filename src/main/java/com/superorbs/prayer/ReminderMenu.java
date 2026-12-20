@@ -9,6 +9,8 @@ import net.runelite.api.Client;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
+import java.util.function.*;
+import net.runelite.api.*;
 
 /**
  * The prayer orb's right-click entry "Remind me here" / "Stop reminding here" (spec section 6, Prayer Reminder row).

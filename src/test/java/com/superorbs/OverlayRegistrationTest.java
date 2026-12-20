@@ -17,6 +17,14 @@ import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayManager;
 import org.junit.Test;
+import static org.junit.Assert.assertEquals;
+import static org.mockito.ArgumentMatchers.anyInt;
+import com.superorbs.model.OverheadStyle;
+import java.util.ArrayList;
+import java.util.List;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginManager;
+import net.runelite.client.ui.overlay.OverlayLayer;
 
 public class OverlayRegistrationTest
 {

@@ -22,6 +22,16 @@ import java.util.Set;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import com.superorbs.layout.*;
+import com.superorbs.model.*;
+import com.superorbs.render.*;
+import java.awt.*;
+import java.util.*;
+import java.util.function.*;
+import net.runelite.client.ui.overlay.*;
+import static com.superorbs.render.OrbPainter.*;
+import static java.lang.Math.*;
+import static java.util.Collections.*;
 
 /** All enabled orbs as one movable group in the chosen arrangement. */
 public class OrbGroupOverlay extends Overlay implements OrbBounds

@@ -46,17 +46,11 @@ public final class Palette
 	{
 		double f = Math.max(0.0, Math.min(1.0, fraction));
 		if (f >= 0.80)
-		{
 			return HP_HIGH;
-		}
 		if (f >= 0.50)
-		{
 			return lerp(HP_MID, HP_HIGH, (f - 0.50) / 0.30);
-		}
 		if (f > 0.25)
-		{
 			return lerp(HP_LOW, HP_MID, (f - 0.25) / 0.25);
-		}
 		return HP_LOW;
 	}
 

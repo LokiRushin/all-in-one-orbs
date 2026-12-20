@@ -1,6 +1,7 @@
 package com.superorbs.model;
 
 import java.awt.Color;
+import static java.lang.Math.*;
 
 /** Number colour by how full an orb is (spec section 4, "Number colours by level"). */
 public final class NumberColour
@@ -17,15 +18,13 @@ public final class NumberColour
 	 */
 	public static Color of(double fraction, Color full, Color low, boolean fade)
 	{
-		double f = Double.isNaN(fraction) ? 0 : Math.max(0, Math.min(1, fraction));
-		Color mid = new Color(Math.max(full.getRed(), low.getRed()), Math.max(full.getGreen(), low.getGreen()),
-			Math.max(full.getBlue(), low.getBlue()));
+		double f = Double.isNaN(fraction) ? 0 : max(0, min(1, fraction));
+		var mid = new Color(max(full.getRed(), low.getRed()), max(full.getGreen(), low.getGreen()),
+							max(full.getBlue(), low.getBlue()));
 		if (!fade)
 		{
 			if (f > 0.5)
-			{
 				return opaque(full);
-			}
 			return f <= 0.25 ? opaque(low) : mid;
 		}
 		return f >= 0.5 ? lerp(mid, full, 2 * f - 1) : lerp(low, mid, 2 * f);
@@ -43,6 +42,6 @@ public final class NumberColour
 
 	private static int ch(int a, int b, double t)
 	{
-		return (int) Math.max(0, Math.min(255, Math.round(a + (b - a) * t)));
+		return (int) max(0, min(255, round(a + (b - a) * t)));
 	}
 }

@@ -49,6 +49,9 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayManager;
 import com.superorbs.nativeorbs.Fake;
+import java.lang.reflect.Constructor;
+import net.runelite.client.config.RuneLiteConfig;
+import net.runelite.client.input.MouseManager;
 
 /**
  * The end-to-end harness (wiring audit, section 6): a fake {@link Client} backed by maps, the REAL

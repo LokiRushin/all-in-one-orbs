@@ -34,9 +34,7 @@ public final class FlickClock
 				count = Math.min(samples.length, count + 1);
 				long sum = 0;
 				for (int i = 0; i < count; i++)
-				{
 					sum += samples[i];
-				}
 				tickMs = sum / (double) count;
 			}
 		}
@@ -64,9 +62,7 @@ public final class FlickClock
 	public double phase(long nowMs)
 	{
 		if (!ticked)
-		{
 			return Double.NaN;
-		}
 		double p = (nowMs - lastTickMs) / tickMs;
 		return Math.max(0, Math.min(1, p));
 	}

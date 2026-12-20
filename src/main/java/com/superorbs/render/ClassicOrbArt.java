@@ -4,6 +4,8 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Shape;
 import java.awt.image.BufferedImage;
+import java.awt.*;
+import static java.lang.Math.*;
 
 /** Native artwork, scaled into the same disc as the rings. */
 public final class ClassicOrbArt

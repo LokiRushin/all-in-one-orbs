@@ -1,15 +1,10 @@
 package com.superorbs.prayer;
 
 import com.superorbs.Failsafe;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.FontMetrics;
-import java.awt.Graphics2D;
+import java.awt.*;
 import java.util.function.BooleanSupplier;
 import net.runelite.client.ui.FontManager;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
+import net.runelite.client.ui.overlay.*;
 
 /**
  * "Regen-potion reminder text" (spec section 6, Prayer Regeneration Helper's reminder box; off by default, a loud
@@ -43,11 +38,9 @@ public final class RegenPotionBanner extends Overlay implements ScreenCue
 		try
 		{
 			if (!due.getAsBoolean())
-			{
 				return null;
-			}
 			g.setFont(FontManager.getRunescapeFont());
-			FontMetrics fm = g.getFontMetrics();
+			var fm = g.getFontMetrics();
 			int w = fm.stringWidth(TEXT) + 2 * PAD;
 			int h = fm.getHeight() + 2 * PAD;
 			g.setColor(BACK);

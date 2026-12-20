@@ -309,6 +309,7 @@ public class ClickBoxMatrixTest
 		}
 	}
 
+	// ported from the fixes-only release (hotfix 2026-12-16)
 	@Test
 	public void wholeStatusFaceClicksAndRoundedCornersDoNot()
 	{

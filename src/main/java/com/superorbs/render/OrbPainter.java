@@ -20,6 +20,17 @@ import java.awt.image.DataBufferInt;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.runelite.client.ui.FontManager;
+import com.superorbs.model.*;
+import java.awt.*;
+import java.awt.geom.*;
+import java.awt.image.*;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Predicate;
+import static com.superorbs.Failsafe.*;
+import static com.superorbs.model.Palette.*;
+import static java.awt.Color.*;
+import static java.awt.RenderingHints.*;
+import static java.lang.Math.*;
 
 /**
  * Draws one ring-style orb (spec section 4, "Look v2"): a flat solid disc and every ring layer rasterised by our own anti-aliased coverage test (Java2D only does the text and the flick line); near-black outline, track + value ring,

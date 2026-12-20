@@ -4,6 +4,8 @@ import java.awt.geom.Point2D;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.*;
+import static java.lang.Math.*;
 
 /** Cached coverage and clockwise perimeter position of the samples in a square band. */
 final class SquareBands

@@ -6,6 +6,9 @@ import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
+import java.awt.*;
+import java.awt.geom.*;
+import static java.lang.Math.*;
 
 /**
  * The geometry shared by orb paint, placement and pointer tests. Radii are half the width.

@@ -2,6 +2,7 @@ package com.superorbs.prayer;
 
 import java.util.OptionalDouble;
 import net.runelite.api.gameval.ItemID;
+import static net.runelite.api.gameval.ItemID.*;
 
 /**
  * The dose ghost (spec section 4, "Prayer dose fits"): where one carried prayer-restoring dose would take the prayer

@@ -18,6 +18,7 @@ import net.runelite.api.events.MenuOpened;
 import net.runelite.api.gameval.InterfaceID;
 import org.junit.After;
 import org.junit.Test;
+import com.superorbs.model.OrbLook;
 
 /**
  * Task 9 (prayer features in ring language), game to screen: every cue starts from fake game state (items carried,

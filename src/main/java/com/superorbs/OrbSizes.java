@@ -17,9 +17,7 @@ public final class OrbSizes
 	{
 		int ui = config.scalePercent();
 		if (config.groupOrbs() || orb == null)
-		{
 			return ui;
-		}
 		int raw = own(config, orb);
 		int size = raw <= 0 ? 100 : Math.max(50, Math.min(200, raw)); // 0 = never set: same as the others
 		return Math.max(60, Math.min(200, (int) Math.round(ui * size / 100.0)));

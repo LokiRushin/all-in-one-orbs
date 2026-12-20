@@ -1,6 +1,7 @@
 package com.superorbs.timer;
 
 import java.util.OptionalInt;
+import static java.lang.Math.*;
 
 /**
  * Prayer drain countdown. The server keeps a hidden counter: each tick it adds the drain effect

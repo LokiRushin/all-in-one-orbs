@@ -4,19 +4,22 @@ import com.superorbs.render.OrbShape;
 import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
 import java.util.Collection;
+import java.util.function.*;
+import net.runelite.api.*;
+import net.runelite.api.Menu;
+import net.runelite.api.gameval.VarClientID;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.Keybind;
+import net.runelite.client.util.HotkeyListener;
+import net.runelite.api.gameval.InterfaceID.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.runelite.api.Client;
-import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.Point;
 import net.runelite.api.gameval.InterfaceID;
-import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.widgets.Widget;
-import net.runelite.client.callback.ClientThread;
-import net.runelite.client.config.Keybind;
-import net.runelite.client.util.HotkeyListener;
 
 /**
  * Compact Orbs parity: show or hide the game minimap with a hotkey and with a right-click entry on the orb rings. Both
@@ -33,10 +36,13 @@ public class MinimapToggle
 	static final String SHOW = "Show minimap";
 	static final String HIDE = "Hide minimap";
 	static final String SHOW_WORLD_MAP = "Show world map orb";
+	static final String HIDE_XP = "Hide XP orb";
+	static final String SHOW_XP = "Show XP orb";
 	private BooleanSupplier minimapHidden = () -> false;
 	private BooleanSupplier worldMapHidden = () -> false;
-	private Runnable showWorldMap = () -> { };
-
+	private Runnable showWorldMap = () ->
+	{
+	};
 	/** Whether the minimap is hidden now: the entry reads "Show minimap", else "Hide minimap". */
 	public void minimapHidden(BooleanSupplier hidden)
 	{
@@ -49,6 +55,7 @@ public class MinimapToggle
 		worldMapHidden = hidden;
 		showWorldMap = show;
 	}
+
 	private static final String PRESS_ENTER = "press enter to chat";
 
 	private final Client client;
@@ -82,18 +89,14 @@ public class MinimapToggle
 			{
 				// text is being entered: the listener never sees the key (so it is neither used nor consumed)
 				if (!key.get().matches(e))
-				{
 					return;
-				}
-				Sample now = sampled;
-				Boolean typingNow = now == null ? null : now.typing;
-				Boolean lockedNow = now == null ? null : now.locked;
+				var now = sampled;
+				var typingNow = now == null ? null : now.typing;
+				var lockedNow = now == null ? null : now.locked;
 				// Fable review m7: no sample yet (before the first client tick, or the last one failed) counts as
 				// typing: the key is left alone rather than reading widgets here on the AWT thread
 				if (typingNow == null || lockedNow == null || typingNow || (plainPrintable(e) && !lockedNow))
-				{
 					return;
-				}
 				super.keyPressed(e);
 			}
 
@@ -129,7 +132,7 @@ public class MinimapToggle
 	{
 		try
 		{
-			Keybind k = key.get();
+			var k = key.get();
 			if (k == null || Keybind.NOT_SET.equals(k))
 			{
 				sampled = null;
@@ -172,8 +175,8 @@ public class MinimapToggle
 	/** Key Remapping's lock is on and showing "Press Enter to Chat...": plain keys are free for hotkeys. */
 	boolean chatLocked()
 	{
-		Widget input = client.getWidget(InterfaceID.Chatbox.INPUT);
-		String text = input == null ? null : input.getText();
+		var input = client.getWidget(Chatbox.INPUT);
+		var text = input == null ? null : input.getText();
 		return text != null && text.toLowerCase(java.util.Locale.ROOT).contains(PRESS_ENTER);
 	}
 
@@ -181,60 +184,48 @@ public class MinimapToggle
 	boolean typing()
 	{
 		if (client.getFocusedInputFieldWidget() != null)
-		{
 			return true;
-		}
 		// text already in the chat line
-		String line = client.getVarcStrValue(VarClientID.CHATINPUT);
+		var line = client.getVarcStrValue(VarClientID.CHATINPUT);
 		if (line != null && !line.isEmpty())
-		{
 			return true;
-		}
 		// a chat-box dialog (bank / GE search, Enter amount, names ...), as Key Remapping's isDialogOpen
-		if (selfHidden(InterfaceID.Chatbox.MES_LAYER_HIDE) || selfHidden(InterfaceID.Chatbox.CHATDISPLAY)
-			|| shown(InterfaceID.BankpinKeypad.UNIVERSE))
+		if (selfHidden(Chatbox.MES_LAYER_HIDE) || selfHidden(Chatbox.CHATDISPLAY) || shown(BankpinKeypad.UNIVERSE))
 		{
 			return true;
 		}
 		// report abuse and the display-name box, as Key Remapping's chatboxFocused
-		if (client.getWidget(InterfaceID.Reportabuse.UNIVERSE) != null
-			|| (client.getWidget(InterfaceID.DisplaynameMenu.ENTERNAME) != null
-			&& client.getVarcIntValue(VarClientID.DISPLAYNAME_INPUT_LISTENING) == 1))
+		if (client.getWidget(Reportabuse.UNIVERSE) != null || (client.getWidget(DisplaynameMenu.ENTERNAME) != null && client.getVarcIntValue(VarClientID.DISPLAYNAME_INPUT_LISTENING) == 1))
 		{
 			return true;
 		}
 		// world map search box
-		return client.getWidget(InterfaceID.Worldmap.MAPLIST_DISPLAY) != null
-			&& client.getVarcIntValue(VarClientID.WORLDMAP_SEARCHING) == 1;
+		return client.getWidget(Worldmap.MAPLIST_DISPLAY) != null && client.getVarcIntValue(VarClientID.WORLDMAP_SEARCHING) == 1;
 	}
 
 	private boolean selfHidden(int id)
 	{
-		Widget w = client.getWidget(id);
+		var w = client.getWidget(id);
 		return w != null && w.isSelfHidden();
 	}
 
 	private boolean shown(int id)
 	{
-		Widget w = client.getWidget(id);
+		var w = client.getWidget(id);
 		return w != null && !w.isSelfHidden();
 	}
 
 	/** True while the mouse is over one of our drawn rings. */
 	private boolean overRing()
 	{
-		Point m = client.getMouseCanvasPosition();
+		var m = client.getMouseCanvasPosition();
 		if (m == null)
-		{
 			return false;
-		}
-		OrbShape drawnShape = shape.get();
+		var drawnShape = shape.get();
 		for (Rectangle r : rings.get())
 		{
 			if (drawnShape.containsPixel(r, m.getX(), m.getY(), r.width / 2.0))
-			{
 				return true;
-			}
 		}
 		return false;
 	}

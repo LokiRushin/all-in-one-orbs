@@ -1,11 +1,9 @@
 package com.superorbs.render;
 
 import java.awt.image.BufferedImage;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 import java.util.function.Supplier;
-import net.runelite.api.Client;
-import net.runelite.api.SpritePixels;
+import net.runelite.api.*;
 import net.runelite.client.game.SpriteManager;
 
 /**
@@ -42,7 +40,7 @@ public final class GameSprites
 	/** A resource pack (or another plugin) has replaced this sprite with its own art. */
 	public boolean overridden(int spriteId)
 	{
-		Map<Integer, SpritePixels> packs = client == null ? null : client.getSpriteOverrides();
+		var packs = client == null ? null : client.getSpriteOverrides();
 		return packs != null && packs.get(spriteId) != null;
 	}
 
@@ -50,17 +48,15 @@ public final class GameSprites
 	public synchronized BufferedImage get(int spriteId)
 	{
 		if (spriteId < 0)
-		{
 			return null;
-		}
-		Map<Integer, SpritePixels> packs = client == null ? null : client.getSpriteOverrides();
-		SpritePixels pack = packs == null ? null : packs.get(spriteId);
+		var packs = client == null ? null : client.getSpriteOverrides();
+		var pack = packs == null ? null : packs.get(spriteId);
 		if (pack != null)
 		{
-			Converted done = overrides.get(spriteId);
+			var done = overrides.get(spriteId);
 			if (done == null || done.pixels != pack)
 			{
-				BufferedImage image = pack.toBufferedImage();
+				var image = pack.toBufferedImage();
 				if (image != null && image.getWidth() > 0 && image.getHeight() > 0)
 				{
 					done = new Converted(pack, image);
@@ -72,16 +68,14 @@ public final class GameSprites
 				}
 			}
 			if (done != null)
-			{
 				return done.image;
-			}
 		}
 		else
 		{
 			overrides.remove(spriteId);
 		}
 		// the SpriteManager keeps loaded sprites itself (the same image each time)
-		SpriteManager m = manager == null ? null : manager.get();
+		var m = manager == null ? null : manager.get();
 		return m == null ? null : m.getSprite(spriteId, 0);
 	}
 }

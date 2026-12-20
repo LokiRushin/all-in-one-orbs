@@ -26,6 +26,14 @@ import net.runelite.client.input.MouseListener;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import static com.superorbs.layout.CanvasPlacement.clamp;
+import com.superorbs.render.*;
+import java.awt.*;
+import net.runelite.api.gameval.SpriteID;
+import net.runelite.client.input.*;
+import net.runelite.client.ui.overlay.*;
+import net.runelite.api.gameval.InterfaceID.*;
+import static javax.swing.SwingUtilities.*;
 
 /** Optional eye beside the minimap. Its only action flips this plugin's Hide minimap setting. */
 public final class MinimapEyeOverlay extends Overlay

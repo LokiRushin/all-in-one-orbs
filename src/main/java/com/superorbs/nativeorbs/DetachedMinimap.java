@@ -39,18 +39,27 @@
  */
 package com.superorbs.nativeorbs;
 
+import static com.superorbs.nativeorbs.WidgetWrites.*;
+import static com.superorbs.nativeorbs.WidgetGeometry.*;
+import java.awt.*;
+import java.util.*;
+import java.util.List;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.gameval.VarbitID;
+import net.runelite.api.widgets.Widget;
+import org.slf4j.*;
+import net.runelite.api.gameval.InterfaceID.*;
+import static com.superorbs.Failsafe.*;
+import static java.lang.Math.*;
+import static java.util.Collections.*;
 import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Map;
-import net.runelite.api.Client;
-import net.runelite.api.GameState;
 import net.runelite.api.gameval.InterfaceID;
-import net.runelite.api.gameval.VarbitID;
-import net.runelite.api.widgets.Widget;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -98,16 +107,15 @@ public class DetachedMinimap
 	public static final String[] CORE_OVERLAYS = {"RESIZABLE_MINIMAP_WIDGET", "RESIZABLE_MINIMAP_STONES_WIDGET"};
 
 	/** The parts of the block, per layout: minimap, compass picture + click area, Logout-X (modern only). */
-	private static final int[] CLASSIC_PARTS = {InterfaceID.ToplevelOsrsStretch.MINIMAP,
-		InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC6, InterfaceID.ToplevelOsrsStretch.COMPASSCLICK,
-		InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC9};
-	private static final int[] MODERN_PARTS = {InterfaceID.ToplevelPreEoc.MINIMAP,
-		InterfaceID.ToplevelPreEoc.MAP_MINIMAP_GRAPHIC6, InterfaceID.ToplevelPreEoc.COMPASSCLICK,
-		InterfaceID.ToplevelPreEoc.STONE10, InterfaceID.ToplevelPreEoc.ICON10, InterfaceID.ToplevelPreEoc.MAP_MINIMAP_GRAPHIC9};
+	private static final int[] CLASSIC_PARTS = {ToplevelOsrsStretch.MINIMAP,
+												ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC6, ToplevelOsrsStretch.COMPASSCLICK,
+												ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC9};
+	private static final int[] MODERN_PARTS = {ToplevelPreEoc.MINIMAP,
+											   ToplevelPreEoc.MAP_MINIMAP_GRAPHIC6, ToplevelPreEoc.COMPASSCLICK,
+											   ToplevelPreEoc.STONE10, ToplevelPreEoc.ICON10, ToplevelPreEoc.MAP_MINIMAP_GRAPHIC9};
 	/** Buttons of the orbs interface (group 160) that sit in the block. The four status orbs are not: rings own them. */
-	private static final int[] BUTTONS = {InterfaceID.Orbs.XP_DROPS, InterfaceID.Orbs.ORB_STORE,
-		InterfaceID.Orbs.ORB_CONTENTRECOM, InterfaceID.Orbs.WIKI};
-
+	private static final int[] BUTTONS = {Orbs.XP_DROPS, Orbs.ORB_STORE,
+										  Orbs.ORB_CONTENTRECOM, Orbs.WIKI};
 	private final Client client;
 	private final WidgetBoundsExpander expander;
 	private volatile boolean wanted;
@@ -127,7 +135,6 @@ public class DetachedMinimap
 	private boolean applied;
 	/** the handle position this class set itself (= not dragged by the player) */
 	private Point lastDefault;
-
 	void remember(LayoutState state)
 	{
 		expander.remember(state);
@@ -150,10 +157,10 @@ public class DetachedMinimap
 		Point target = null;
 		if (pref != null && !pref.equals(lastDefault))
 		{
-			Point saved = h.savedCanvasLocation(canvas());
+			var saved = h.savedCanvasLocation(canvas());
 			target = saved == null ? h.drawnLocation() : saved;
 		}
-		Widget c = wanted || corner != null || classicSpot != null || modernSpot != null ? container() : null;
+		var c = wanted || corner != null || classicSpot != null || modernSpot != null ? container() : null;
 		return new Object[] {wanted, classicSpot, modernSpot, corner, h, pref == null ? null : new Point(pref),
 			target == null ? null : new Point(target), c, c != null && c.isHidden()};
 	}
@@ -202,6 +209,7 @@ public class DetachedMinimap
 		Widget c = container();
 		if (c == null)
 		{
+			// nothing saved: no widget lookups on a steady frame (the option is on by default)
 			return false;
 		}
 		return (c == client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER) ? modernSpot : classicSpot) != null;
@@ -245,12 +253,10 @@ public class DetachedMinimap
 		public Point at(Dimension real)
 		{
 			if (real == null)
-			{
 				return null;
-			}
-			String o = origin;
-			String ox = originX;
-			String oy = originY;
+			var o = origin;
+			var ox = originX;
+			var oy = originY;
 			if (o == null || ox == null || oy == null)
 			{
 				// RuneLite keeps its defaults (AUTO, LEFT, TOP) unless all three are saved
@@ -259,11 +265,9 @@ public class DetachedMinimap
 				oy = "TOP";
 			}
 			if (!"AUTO".equals(o) && !"MANUAL".equals(o))
-			{
 				return null;
-			}
-			Integer x = axis(ox, "LEFT", "RIGHT", real.width, saved.x);
-			Integer y = axis(oy, "TOP", "BOTTOM", real.height, saved.y);
+			var x = axis(ox, "LEFT", "RIGHT", real.width, saved.x);
+			var y = axis(oy, "TOP", "BOTTOM", real.height, saved.y);
 			return x == null || y == null ? null : new Point(x, y);
 		}
 	}
@@ -271,17 +275,11 @@ public class DetachedMinimap
 	private static Integer axis(String origin, String start, String end, int size, int value)
 	{
 		if (start.equals(origin))
-		{
 			return value;
-		}
 		if (end.equals(origin))
-		{
 			return size + value;
-		}
 		if ("CENTER".equals(origin))
-		{
 			return size / 2 + value;
-		}
 		return null;
 	}
 
@@ -307,9 +305,7 @@ public class DetachedMinimap
 		for (Widget part : blocking.keySet())
 		{
 			if (!part.isHidden())
-			{
-				bounds.add(WidgetGeometry.bounds(part));
-			}
+				bounds.add(bounds(part));
 		}
 		return bounds;
 	}
@@ -331,17 +327,13 @@ public class DetachedMinimap
 		return client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) != 0;
 	}
 
-	/**
-	 * The current layout's container; the other layout's when the first is not there or hidden (the layout varbit and
-	 * the loaded interface could disagree for a moment; logged when it happens).
-	 */
 	private Widget container()
 	{
 		boolean modern = modern();
-		Widget c = client.getWidget(modern ? InterfaceID.ToplevelPreEoc.MAP_CONTAINER : InterfaceID.ToplevelOsrsStretch.MAP_CONTAINER);
+		var c = client.getWidget(modern ? ToplevelPreEoc.MAP_CONTAINER : ToplevelOsrsStretch.MAP_CONTAINER);
 		if (c == null || c.isHidden())
 		{
-			Widget other = client.getWidget(modern ? InterfaceID.ToplevelOsrsStretch.MAP_CONTAINER : InterfaceID.ToplevelPreEoc.MAP_CONTAINER);
+			var other = client.getWidget(modern ? ToplevelOsrsStretch.MAP_CONTAINER : ToplevelPreEoc.MAP_CONTAINER);
 			if (other != null && !other.isHidden())
 			{
 				why("layout varbit says " + (modern ? "modern" : "classic") + " but only the other layout's minimap is shown");
@@ -354,7 +346,7 @@ public class DetachedMinimap
 	/** RuneLite's canvas size for overlays (before stretching); the game's canvas size when unknown. */
 	private Dimension canvas()
 	{
-		Dimension d = client.getRealDimensions();
+		var d = client.getRealDimensions();
 		return d != null ? d : new Dimension(client.getCanvasWidth(), client.getCanvasHeight());
 	}
 
@@ -364,24 +356,18 @@ public class DetachedMinimap
 	 */
 	public boolean followsRuneLite()
 	{
-		// WidgetOverlay forces the container for a moved snap corner even without a widget preference.
+		// WidgetOverlay also forces a repositioned corner, even during our own drag (resizable only: Fixed has no corner)
 		if (corner != null && client.isResized())
-		{
 			return true;
-		}
-		SavedSpot classic = classicSpot;
-		SavedSpot modern = modernSpot;
+		var classic = classicSpot;
+		var modern = modernSpot;
 		if (wanted || (classic == null && modern == null))
-		{
 			return false;
-		}
 		// Fable review m10: only the spot of the layout shown now is followed (the same test apply() uses)
-		Widget c = container();
+		var c = container();
 		if (c == null || c.isHidden())
-		{
 			return false;
-		}
-		SavedSpot saved = c == client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER) ? modern : classic;
+		var saved = c == client.getWidget(ToplevelPreEoc.MAP_CONTAINER) ? modern : classic;
 		return saved != null && saved.at(canvas()) != null;
 	}
 
@@ -392,35 +378,28 @@ public class DetachedMinimap
 	 */
 	public void restore()
 	{
-		Widget container = moved;
-		boolean containerBack = container == null
-			|| com.superorbs.Failsafe.attempt(() -> WidgetWrites.write(container).setForcedPosition(-1, -1));
+		var container = moved;
+		boolean containerBack = container == null || attempt(() -> write(container).setForcedPosition(-1, -1));
 		List<Widget> extrasLeft = new ArrayList<>();
 		for (Widget w : extras)
 		{
-			if (!com.superorbs.Failsafe.attempt(() -> WidgetWrites.write(w).setForcedPosition(-1, -1)))
-			{
+			if (!attempt(() -> write(w).setForcedPosition(-1, -1)))
 				extrasLeft.add(w);
-			}
 		}
-		com.superorbs.Failsafe.quietly(expander::restore);
+		quietly(expander::restore);
 		// after the expander: a grown parent's restore would otherwise put back the value we had set
 		Map<Widget, Boolean> flagsLeft = new IdentityHashMap<>();
 		for (Map.Entry<Widget, Boolean> e : blocking.entrySet())
 		{
-			if (!com.superorbs.Failsafe.attempt(() -> WidgetWrites.write(e.getKey()).setNoClickThrough(e.getValue())))
+			if (!attempt(() -> write(e.getKey()).setNoClickThrough(e.getValue())))
 			{
 				flagsLeft.put(e.getKey(), e.getValue());
 			}
 		}
 		if (container != null)
-		{
-			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(container).revalidate());
-		}
+			quietly(() -> write(container).revalidate());
 		for (Widget w : extras)
-		{
-			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).revalidate());
-		}
+			quietly(() -> write(w).revalidate());
 		moved = containerBack ? null : container;
 		extras.clear();
 		extras.addAll(extrasLeft);
@@ -461,16 +440,16 @@ public class DetachedMinimap
 			size = null;
 			return;
 		}
-		Widget c = container();
+		var c = container();
 		if (c == null || c.isHidden())
 		{
 			why(c == null ? "no minimap container" : "minimap container hidden");
 			size = null;
 			return;
 		}
-		boolean modernC = c == client.getWidget(InterfaceID.ToplevelPreEoc.MAP_CONTAINER);
-		SavedSpot saved = modernC ? modernSpot : classicSpot;
-		Point spot = saved == null ? null : saved.at(canvas());
+		boolean modernC = c == client.getWidget(ToplevelPreEoc.MAP_CONTAINER);
+		var saved = modernC ? modernSpot : classicSpot;
+		var spot = saved == null ? null : saved.at(canvas());
 		boolean follow = !wanted;
 		if (follow && spot == null && offset == null)
 		{
@@ -481,31 +460,27 @@ public class DetachedMinimap
 		{
 			// take hold of the container: a spot forced before (RuneLite's own minimap overlay, now taken out) is not
 			// the game's place
-			WidgetWrites.write(c).setForcedPosition(-1, -1);
-			WidgetWrites.write(c).revalidate();
+			write(c).setForcedPosition(-1, -1);
+			write(c).revalidate();
 			moved = c;
 		}
-		Rectangle home = WidgetGeometry.bounds(c);
+		var home = bounds(c);
 		if (home.width <= 0 || home.height <= 0)
 		{
 			if (log.isDebugEnabled())
-			{
 				why("minimap container has no size " + home);
-			}
 			size = null;
 			return;
 		}
 		// CANVAS_TOP_RIGHT subtracts the widget width before clamping. Use its native
 		// width here, before the orb expander replaces it with the canvas width.
 		if (spot == null && offset != null)
-		{
 			spot = new Point(canvas().width + offset.x - home.width, offset.y);
-		}
 		applied = true;
 		if (follow)
 		{
 			// The compass and globe can live outside the container that RuneLite moves.
-			Point t = clamp(spot, home);
+			var t = clamp(spot, home);
 			if (log.isDebugEnabled())
 			{
 				why("off, kept on RuneLite's own spot " + t + " (game's place " + home.getLocation() + ")");
@@ -514,9 +489,7 @@ public class DetachedMinimap
 			{
 				List<Widget> controls = new ArrayList<>();
 				for (int id : GameParts.Part.COMPASS.ids)
-				{
 					add(controls, id);
-				}
 				addWorldMap(controls);
 				if (!moveParts(c, home, t, controls))
 				{
@@ -526,7 +499,7 @@ public class DetachedMinimap
 			return;
 		}
 		size = new Dimension(home.width, home.height);
-		Point target = target(home, spot);
+		var target = target(home, spot);
 		if (log.isDebugEnabled())
 		{
 			why("detached: home " + home + ", target " + (target == null ? "own place" : target.toString())
@@ -538,9 +511,7 @@ public class DetachedMinimap
 		for (Widget w : parts)
 		{
 			if (!w.isHidden())
-			{
 				blocking.putIfAbsent(w, w.getNoClickThrough());
-			}
 		}
 		if (home.width > canvas().width || home.height > canvas().height
 			|| (target != null && !moveParts(c, home, target, parts)))
@@ -553,9 +524,7 @@ public class DetachedMinimap
 		for (Widget w : parts)
 		{
 			if (blocking.containsKey(w))
-			{
-				WidgetWrites.write(w).setNoClickThrough(true);
-			}
+				write(w).setNoClickThrough(true);
 		}
 	}
 
@@ -613,14 +582,14 @@ public class DetachedMinimap
 
 	private void move(Widget w, Point canvas)
 	{
-		Widget parent = w.getParent();
-		Rectangle pb = WidgetGeometry.bounds(parent);
+		var parent = w.getParent();
+		var pb = bounds(parent);
 		// -1 means "no forced position" to the game, so never go negative. For the container the parent sits at the
 		// canvas origin after the expander and the target is clamped into the canvas, so the guard does nothing there;
 		// it is reached only by parts kept outside the container that would end left of / above their parent
-		WidgetWrites.write(w).setForcedPosition(Math.max(0, canvas.x - pb.x + parent.getScrollX()),
-			Math.max(0, canvas.y - pb.y + parent.getScrollY()));
-		WidgetWrites.write(w).revalidate();
+		write(w).setForcedPosition(max(0, canvas.x - pb.x + parent.getScrollX()),
+								   max(0, canvas.y - pb.y + parent.getScrollY()));
+		write(w).revalidate();
 	}
 
 	/**
@@ -629,11 +598,10 @@ public class DetachedMinimap
 	 */
 	private Point clamp(Point p, Rectangle home)
 	{
-		Dimension d = canvas();
-		return new Point(Math.max(0, Math.min(p.x, d.width - home.width)),
-			Math.max(0, Math.min(p.y, d.height - home.height)));
+		var d = canvas();
+		return new Point(max(0, min(p.x, d.width - home.width)),
+						 max(0, min(p.y, d.height - home.height)));
 	}
-
 	private Point target(Rectangle home, Point spot)
 	{
 		Handle h = handle;
@@ -646,25 +614,21 @@ public class DetachedMinimap
 		Point own = home.getLocation();
 		// never dragged: starts where the player sees the minimap now (RuneLite's own spot if it was moved there,
 		// else the game's place), and follows that on a resize
-		Point start = spot == null ? own : clamp(spot, home);
+		var start = spot == null ? own : clamp(spot, home);
 		if (pref == null || pref.equals(lastDefault))
 		{
 			// our own default is written while the origin is the top-left, so it is a canvas spot
 			if (!start.equals(pref))
-			{
 				h.setPreferredLocation(new Point(start));
-			}
 			lastDefault = new Point(start);
 			return start.equals(own) ? null : start;
 		}
 		// Resolve saved drags before the draw. An in-progress drag can use the last position seen from RuneLite.
-		Point saved = h.savedCanvasLocation(canvas());
-		Point drawn = saved == null ? h.drawnLocation() : saved;
+		var saved = h.savedCanvasLocation(canvas());
+		var drawn = saved == null ? h.drawnLocation() : saved;
 		if (drawn == null)
-		{
 			return null;
-		}
-		Point t = clamp(drawn, home);
+		var t = clamp(drawn, home);
 		return saved == null && t.equals(own) ? null : t;
 	}
 
@@ -686,30 +650,24 @@ public class DetachedMinimap
 	private void addWorldMap(List<Widget> out)
 	{
 		for (int id : GameParts.Part.WORLD_MAP.ids)
-		{
 			add(out, id);
-		}
 	}
 
 	private void add(List<Widget> out, int id)
 	{
-		Widget w = client.getWidget(id);
+		var w = client.getWidget(id);
 		if (w != null && w.getParent() != null)
-		{
 			out.add(w);
-		}
 	}
 
 	/** True when {@code ancestor} is one of {@code w}'s parents. */
 	private static boolean under(Widget w, Widget ancestor)
 	{
 		int depth = 0;
-		for (Widget p = w.getParent(); p != null && depth < 32; p = p.getParent(), depth++)
+		for (var p = w.getParent(); p != null && depth < 32; p = p.getParent(), depth++)
 		{
 			if (p == ancestor)
-			{
 				return true;
-			}
 		}
 		return false;
 	}
@@ -720,9 +678,7 @@ public class DetachedMinimap
 		for (Widget p : parts)
 		{
 			if (p != w && !under(p, container) && under(w, p))
-			{
 				return true;
-			}
 		}
 		return false;
 	}

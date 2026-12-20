@@ -6,6 +6,7 @@ import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
+import java.util.*;
 
 /**
  * The places where the quick-prayers reminder applies: game map region ids, kept in the hidden "reminderRegions"

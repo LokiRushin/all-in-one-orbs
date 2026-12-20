@@ -34,6 +34,11 @@ import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.Objects;
+import java.awt.*;
+import java.awt.geom.*;
+import java.util.*;
+import static java.awt.RenderingHints.*;
+import static java.lang.Math.*;
 
 /** What the compass ring draws for its click wedges and letters in one frame (immutable, compared for repaints). */
 public final class CompassWedges

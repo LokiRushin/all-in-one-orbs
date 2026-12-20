@@ -36,6 +36,11 @@ import net.runelite.api.coords.LocalPoint;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import java.awt.*;
+import java.util.function.*;
+import net.runelite.api.*;
+import net.runelite.client.ui.overlay.*;
+import static java.lang.Math.*;
 
 /**
  * "Prayer bar above player" (spec section 6; off by default, registered only while ticked): core Prayer's 30 x 5 bar

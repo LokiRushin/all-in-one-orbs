@@ -1,10 +1,7 @@
 package com.superorbs.nativeorbs;
 
 import com.superorbs.model.Orb;
-import java.util.EnumMap;
-import java.util.EnumSet;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Compares the reading behind our number with the game's own orb text, every frame (spec R1 / R2, the live version of
@@ -61,9 +58,7 @@ public final class OrbWatchdog
 					// a short disagreement (the game's text a frame late after a change) does not restart the count;
 					// only one that has itself lasted as long as a trip does
 					if (nowMs - since >= TRIP_MS)
-					{
 						goodSince.remove(o);
-					}
 				}
 				else if (nowMs - since >= TRIP_MS && n >= TRIP_SAMPLES)
 				{

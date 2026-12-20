@@ -45,6 +45,10 @@ import net.runelite.api.Client;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetSizeMode;
 import net.runelite.api.widgets.WidgetType;
+import static com.superorbs.nativeorbs.WidgetWrites.*;
+import java.util.*;
+import net.runelite.api.widgets.*;
+import static com.superorbs.Failsafe.*;
 
 /**
  * A widget placed outside its parent's box is clipped (and unclickable). This grows the widget's ancestors to cover

@@ -13,6 +13,13 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import com.superorbs.render.*;
+import java.awt.*;
+import java.util.*;
+import java.util.function.*;
+import static com.superorbs.model.Orb.*;
+import static java.lang.Math.*;
+import static java.util.Collections.*;
 
 /**
  * Keeps the single rings apart, frame by frame ({@link SingleSpots}). A ring that would lie on another one is moved

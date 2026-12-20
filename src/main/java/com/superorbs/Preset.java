@@ -1,6 +1,7 @@
 package com.superorbs;
 
 import com.superorbs.model.PrayerTextMode;
+import java.util.*;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -25,13 +26,11 @@ public enum Preset
 		return label;
 	}
 
-	/** Saved value by config key for every setting the preset owns; CUSTOM owns nothing. */
+	/** Saved value by config key for every setting the preset owns (see {@link Feature#presetOwned}); CUSTOM owns nothing. */
 	public static Map<String, String> values(Preset p)
 	{
 		if (p == CUSTOM)
-		{
 			return Collections.emptyMap();
-		}
 		Map<String, String> m = new LinkedHashMap<>();
 		for (Feature f : Feature.values())
 		{

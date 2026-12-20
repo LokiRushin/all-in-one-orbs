@@ -11,6 +11,9 @@ import java.util.Map;
 import net.runelite.api.Client;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
+import com.superorbs.render.*;
+import java.util.*;
+import net.runelite.api.gameval.InterfaceID.*;
 
 /**
  * The game's own icon of each orb ("Show orb icons"), read from the game's icon widget every frame so every state

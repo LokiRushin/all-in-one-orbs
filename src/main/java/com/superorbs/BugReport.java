@@ -4,6 +4,11 @@ import com.superorbs.data.OrbColours;
 import com.superorbs.layout.LayoutMath;
 import com.superorbs.model.Orb;
 import java.awt.Color;
+import java.util.*;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import net.runelite.client.config.Keybind;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -11,10 +16,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.function.Supplier;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import net.runelite.client.config.Keybind;
 
 final class BugReport
 {
@@ -40,7 +41,7 @@ final class BugReport
 		Map<String, String> settings = new TreeMap<>();
 		add(settings, "preset", config::preset);
 		add(settings, "arrangement", config::arrangement);
-		// Parse the same way as the layout, so arbitrary config text never enters the report.
+		// Parse the same way as the layout, so arbitrary c text never enters the report.
 		try
 		{
 			settings.put("order", LayoutMath.order(config.order(), EnumSet.allOf(Orb.class)).stream()
@@ -183,44 +184,32 @@ final class BugReport
 	private static String settingValue(Object value)
 	{
 		if (value instanceof Color)
-		{
 			return String.format(Locale.ROOT, "#%08X", ((Color) value).getRGB());
-		}
 		if (value instanceof Keybind || value instanceof Boolean || value instanceof Integer)
-		{
 			return value.toString();
-		}
 		if (value instanceof Enum<?>)
-		{
 			return ((Enum<?>) value).name();
-		}
 		return value == null ? "[unset]" : "[redacted]";
 	}
 
 	/** Formats report data supplied by the caller, with no client, clipboard or logging dependencies. */
 	static String build(List<String> details, Map<String, String> settings, List<String> recent)
 	{
-		StringBuilder out = new StringBuilder(4096).append(PLUGIN_NAME).append(" bug report\n");
+		var out = new StringBuilder(4096).append(PLUGIN_NAME).append(" bug report\n");
 		for (String line : details)
-		{
 			out.append(line).append('\n');
-		}
 		out.append("Settings (" + SuperOrbsConfig.GROUP + ")\n");
 		int index = 0;
 		for (Map.Entry<String, String> entry : settings.entrySet())
 		{
 			if (index != 0)
-			{
 				out.append(index % 4 == 0 ? "\n" : " | ");
-			}
 			out.append(entry.getKey()).append('=').append(entry.getValue());
 			index++;
 		}
 		out.append("\nRecent warnings and fallbacks (oldest first)\n");
 		if (recent.isEmpty())
-		{
 			out.append("None\n");
-		}
 		for (int i = Math.max(0, recent.size() - History.CAPACITY); i < recent.size(); i++)
 		{
 			out.append("- ").append(recent.get(i)).append('\n');

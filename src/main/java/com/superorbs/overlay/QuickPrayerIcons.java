@@ -36,6 +36,8 @@ import java.util.Map;
 import net.runelite.api.Client;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.api.gameval.VarbitID;
+import java.util.*;
+import static net.runelite.api.gameval.SpriteID.Prayeron.*;
 
 /** The quick prayers the player has chosen, as the game's own prayer icons (for the prayer orb's hover box). */
 public final class QuickPrayerIcons

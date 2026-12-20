@@ -1,9 +1,13 @@
 package com.superorbs;
 
 import com.superorbs.layout.Arrangement;
+import com.superorbs.model.*;
+import java.awt.Color;
+import net.runelite.client.config.*;
+import static com.superorbs.model.Palette.*;
+import static net.runelite.client.config.Units.*;
 import com.superorbs.model.PrayerTextMode;
 import com.superorbs.model.RunRingMode;
-import java.awt.Color;
 import net.runelite.client.config.Alpha;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
@@ -15,12 +19,24 @@ import net.runelite.client.config.Units;
 
 /**
  * Preset tick boxes are listed in {@link Feature}, with defaults matching Minimal. The colour choices,
- * arrangement, thresholds and volumes are independent of presets. Panel (spec 11, Task 12): four everyday items
+ * arrangement, thresholds and volumes are independent of presets. Settings list (spec 11, Task 12): four everyday items
  * on top, collapsed sections, rarely touched numbers in Fine tuning (last). Key names never change (saved values).
  */
 @ConfigGroup(SuperOrbsConfig.GROUP)
-public interface SuperOrbsConfig extends Config
-{
+public interface SuperOrbsConfig extends Config {
+
+	String LENGTH_HELP = " bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.";
+	String WIDTH_HELP = " bar in Bars, 6 to 80 pixels at normal scale ";
+	String RAIL_HELP = " bar's timer rail and the bar in Bars, 0 to 10 pixels at normal scale (default 1); 0 = flush.";
+	String VERTICAL_HELP = " bar's timer rail in Bars: Left and Right run along it, Top and Bottom across its ends (default Left).";
+	String HORIZONTAL_HELP = " bar's timer rail in Bars: Top and Bottom run along it, Left and Right across its ends (default Bottom).";
+	String INNER_HELP = " inner fill (default off, game colour).";
+	String RING_HELP = " ring and its empty part (default off, game colour).";
+	String LEVEL_HELP = "<br>Needs 'Number colours by level' on.";
+	String FLICK_HELP = "<br>Needs 'Flick trainer' on and a start at or before the end.";
+	String SIZE_HELP = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.";
+	String SPACE_HELP = "Space kept for the game's button, as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.";
+	String LEGACY_MOVE = "Kept for old settings: on moves the game's button with the orbs, off leaves it in the game's place.";
 	String GROUP = "superorbs";
 
 	@ConfigItem(keyName = "debugFrameTiming", name = "Debug frame timing", description = "Log layout cost every 600 frames.", hidden = true)
@@ -166,8 +182,9 @@ public interface SuperOrbsConfig extends Config
 		section = runSection
 	)
 	@Range(min = 1, max = 99)
-	@Units(Units.PERCENT)
-	default int lowRunAt()
+	@Units(PERCENT)
+	default int
+	lowRunAt()
 	{
 		return 15;
 	}
@@ -568,7 +585,7 @@ public interface SuperOrbsConfig extends Config
 		position = 12, section = lookSection)
 	default com.superorbs.model.OrbLook look()
 	{
-		return com.superorbs.model.OrbLook.RINGS;
+		return OrbLook.RINGS;
 	}
 
 	@ConfigItem(keyName = "ringThickness", name = "Ring thickness",
@@ -576,7 +593,7 @@ public interface SuperOrbsConfig extends Config
 		position = 13, section = lookSection)
 	default com.superorbs.model.RingThickness ringThickness()
 	{
-		return com.superorbs.model.RingThickness.NORMAL;
+		return RingThickness.NORMAL;
 	}
 
 	@ConfigItem(keyName = "rim", name = "Rim",
@@ -584,7 +601,7 @@ public interface SuperOrbsConfig extends Config
 		position = 14, section = lookSection)
 	default com.superorbs.model.RimStyle rim()
 	{
-		return com.superorbs.model.RimStyle.DARK;
+		return RimStyle.DARK;
 	}
 
 	@ConfigItem(keyName = "compassFace", name = "Compass face",
@@ -592,7 +609,7 @@ public interface SuperOrbsConfig extends Config
 		position = 15, section = lookSection)
 	default com.superorbs.model.CompassFace compassFace()
 	{
-		return com.superorbs.model.CompassFace.NEEDLE;
+		return CompassFace.NEEDLE;
 	}
 
 	@ConfigItem(keyName = "barLength_HP", name = "Hitpoints bar length",
@@ -684,16 +701,13 @@ public interface SuperOrbsConfig extends Config
 	)
 	default com.superorbs.model.IconPlace iconPlace()
 	{
-		return com.superorbs.model.IconPlace.OFF;
+		return IconPlace.OFF;
 	}
 
-	@ConfigItem(
-		keyName = "numberLevelColours",
-		name = "Number colours by level",
-		description = "Colours the orb numbers by how full their gauges are (default on). Switch off for white numbers.",
-		position = 3
-	)
-	default boolean numberLevelColours()
+	@ConfigItem(keyName = "numberLevelColours", name = "Number colours by level",
+				description = "Colours the orb numbers by how full their gauges are (default on). Switch off for white numbers.", position = 3)
+	default boolean
+	numberLevelColours()
 	{
 		return true;
 	}
@@ -792,7 +806,7 @@ public interface SuperOrbsConfig extends Config
 	)
 	default Color ringColourHp()
 	{
-		return com.superorbs.model.Palette.HP;
+		return HP;
 	}
 
 	@ConfigItem(
@@ -816,7 +830,7 @@ public interface SuperOrbsConfig extends Config
 	)
 	default Color innerColourHp()
 	{
-		return com.superorbs.model.Palette.HP;
+		return HP;
 	}
 
 	@ConfigItem(
@@ -840,7 +854,7 @@ public interface SuperOrbsConfig extends Config
 	)
 	default Color ringColourPrayer()
 	{
-		return com.superorbs.model.Palette.PRAYER;
+		return PRAYER;
 	}
 
 	@ConfigItem(
@@ -864,7 +878,7 @@ public interface SuperOrbsConfig extends Config
 	)
 	default Color innerColourPrayer()
 	{
-		return com.superorbs.model.Palette.PRAYER;
+		return PRAYER;
 	}
 
 	@ConfigItem(
@@ -888,7 +902,7 @@ public interface SuperOrbsConfig extends Config
 	)
 	default Color ringColourRun()
 	{
-		return com.superorbs.model.Palette.RUN;
+		return RUN;
 	}
 
 	@ConfigItem(
@@ -912,7 +926,7 @@ public interface SuperOrbsConfig extends Config
 	)
 	default Color innerColourRun()
 	{
-		return com.superorbs.model.Palette.RUN;
+		return RUN;
 	}
 
 	@ConfigItem(
@@ -936,7 +950,7 @@ public interface SuperOrbsConfig extends Config
 	)
 	default Color ringColourSpec()
 	{
-		return com.superorbs.model.Palette.SPEC;
+		return SPEC;
 	}
 
 	@ConfigItem(
@@ -960,7 +974,7 @@ public interface SuperOrbsConfig extends Config
 	)
 	default Color innerColourSpec()
 	{
-		return com.superorbs.model.Palette.SPEC;
+		return SPEC;
 	}
 
 	@ConfigItem(
@@ -1428,7 +1442,7 @@ public interface SuperOrbsConfig extends Config
 	)
 	default com.superorbs.model.QuickPreviewPlace quickPrayerPreviewPlace()
 	{
-		return com.superorbs.model.QuickPreviewPlace.OPPOSITE;
+		return QuickPreviewPlace.OPPOSITE;
 	}
 
 	@ConfigItem(
@@ -1754,7 +1768,7 @@ public interface SuperOrbsConfig extends Config
 		position = 2, section = compassSection)
 	default com.superorbs.model.WedgeGuides compassWedgeGuides()
 	{
-		return com.superorbs.model.WedgeGuides.NEVER;
+		return WedgeGuides.NEVER;
 	}
 
 	@ConfigItem(keyName = "compassWedgeShade", name = "Shade the hovered wedge",

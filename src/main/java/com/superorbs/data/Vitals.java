@@ -20,6 +20,7 @@ public final class Vitals
 	/** Boosted and real prayer. */
 	public final int prayer;
 	public final int prayerMax;
+	public final boolean warming;
 	/** Run energy 0..100 (the game's 0..10000 divided by 100, as the game's own orb shows it). */
 	public final int runEnergy;
 	/** Run energy as the client reports it, 0..10000 (the run ring shows the hundredths). */
@@ -61,6 +62,7 @@ public final class Vitals
 	public final double regenPotionProgress;
 	/** Points one dose of the best carried prayer restore gives (0 = none carried); for the dose ghost. */
 	public final int doseRestore;
+	public final String doseName;
 	/** A prayer regeneration potion is in the inventory. */
 	public final boolean regenPotionCarried;
 	/** The game's quick-prayers switch is on (read every frame). */
@@ -89,6 +91,7 @@ public final class Vitals
 		hpMax = b.hpMax;
 		prayer = b.prayer;
 		prayerMax = b.prayerMax;
+		warming = b.warming;
 		runEnergy = b.runEnergy;
 		runEnergyRaw = b.runEnergyRaw >= 0 ? b.runEnergyRaw : b.runEnergy * 100;
 		running = b.running;
@@ -121,6 +124,7 @@ public final class Vitals
 		regenPotionActive = b.regenPotionActive;
 		regenPotionProgress = b.regenPotionProgress;
 		doseRestore = b.doseRestore;
+		doseName = b.doseName;
 		regenPotionCarried = b.regenPotionCarried;
 		quickPrayersOn = b.quickPrayersOn;
 		steadyQuickPrayer = b.steadyQuickPrayer;
@@ -147,6 +151,7 @@ public final class Vitals
 		private int hp = 99;
 		private int hpMax = 99;
 		private int prayer = 99;
+		boolean warming;
 		private int prayerMax = 99;
 		private int runEnergy = 100;
 		private int runEnergyRaw = -1;
@@ -180,6 +185,7 @@ public final class Vitals
 		private boolean regenPotionActive;
 		private double regenPotionProgress;
 		private int doseRestore;
+		String doseName;
 		private boolean regenPotionCarried;
 		private boolean quickPrayersOn;
 		private boolean steadyQuickPrayer;

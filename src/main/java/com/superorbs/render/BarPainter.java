@@ -15,6 +15,14 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import static com.superorbs.render.BarGeometry.*;
+import static com.superorbs.render.OrbPainter.*;
+import com.superorbs.model.*;
+import java.awt.*;
+import java.awt.image.*;
+import static com.superorbs.Failsafe.*;
+import static java.awt.RenderingHints.*;
+import static java.lang.Math.*;
 
 /**
  * Draws one status orb as a bar, the Bars look's style A "Fine rails" (owner pick, 2026-12-12): a continuous fill from

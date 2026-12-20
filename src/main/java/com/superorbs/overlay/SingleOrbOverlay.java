@@ -15,6 +15,13 @@ import java.util.Map;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import com.superorbs.*;
+import com.superorbs.model.*;
+import com.superorbs.render.*;
+import java.awt.*;
+import java.util.function.*;
+import net.runelite.client.ui.overlay.*;
+import static java.util.Collections.*;
 
 /** One orb as its own movable overlay (used when grouping is off). */
 public class SingleOrbOverlay extends Overlay implements OrbBounds

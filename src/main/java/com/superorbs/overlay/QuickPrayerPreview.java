@@ -29,14 +29,10 @@
  */
 package com.superorbs.overlay;
 
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.image.BufferedImage;
+import java.awt.*;
 import java.util.List;
+import net.runelite.client.ui.overlay.components.*;
 import net.runelite.client.ui.overlay.components.ComponentOrientation;
-import net.runelite.client.ui.overlay.components.ImageComponent;
-import net.runelite.client.ui.overlay.components.PanelComponent;
 
 /** The quick prayer preview: the chosen quick prayers' icons in a row, near the mouse on the prayer orb or bar. */
 public final class QuickPrayerPreview
@@ -51,12 +47,12 @@ public final class QuickPrayerPreview
 	/** The row of icons; the sprite ids actually drawn (a sprite can load late) are added to {@code drawn}. */
 	static PanelComponent panel(int[] spriteIds, QuickPrayerIcons icons, Color background, List<Integer> drawn)
 	{
-		PanelComponent panel = new PanelComponent();
+		var panel = new PanelComponent();
 		panel.setOrientation(ComponentOrientation.HORIZONTAL);
 		panel.setBackgroundColor(background);
 		for (int id : spriteIds)
 		{
-			BufferedImage img = icons.icon(id);
+			var img = icons.icon(id);
 			if (img != null)
 			{
 				panel.getChildren().add(new ImageComponent(img));

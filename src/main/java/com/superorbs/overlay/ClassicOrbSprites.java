@@ -8,6 +8,9 @@ import com.superorbs.model.Orb;
 import com.superorbs.render.ClassicOrbArt;
 import java.awt.image.BufferedImage;
 import net.runelite.api.SpriteID;
+import com.superorbs.model.*;
+import com.superorbs.render.*;
+import static net.runelite.api.SpriteID.*;
 
 /** The live icon and stock gauge sprites, with a circular frame made from the game frame's right edge. */
 public final class ClassicOrbSprites

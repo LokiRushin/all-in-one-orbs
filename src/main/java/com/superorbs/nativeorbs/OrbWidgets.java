@@ -2,6 +2,7 @@ package com.superorbs.nativeorbs;
 
 import com.superorbs.model.Orb;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.InterfaceID.*;
 
 /**
  * Widget ids of the game's own orbs: the orb box (orb circle + number tab, one layer) and its button (the circle,

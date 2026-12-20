@@ -1,7 +1,6 @@
 package com.superorbs.nativeorbs;
 
-import java.util.IdentityHashMap;
-import java.util.Map;
+import java.util.*;
 import net.runelite.api.widgets.Widget;
 
 /** Last applied values, separate from the native values saved for hand-back. */
@@ -12,9 +11,7 @@ final class LayoutState
 	void remember(Widget widget)
 	{
 		if (widget != null)
-		{
 			widgets.computeIfAbsent(widget, Values::new);
-		}
 	}
 
 	boolean intact()
@@ -22,9 +19,7 @@ final class LayoutState
 		for (Map.Entry<Widget, Values> entry : widgets.entrySet())
 		{
 			if (!entry.getValue().matches(entry.getKey()))
-			{
 				return false;
-			}
 		}
 		return true;
 	}
@@ -34,21 +29,17 @@ final class LayoutState
 		if (value != w.getNoClickThrough())
 		{
 			WidgetWrites.write(w).setNoClickThrough(value);
-			Values last = widgets.get(w);
+			var last = widgets.get(w);
 			if (last != null)
-			{
 				last.blocking = value;
-			}
 		}
 	}
 
 	void move(Widget w, int x, int y)
 	{
-		Values last = widgets.get(w);
+		var last = widgets.get(w);
 		if (last != null && last.x == x && last.y == y)
-		{
 			return;
-		}
 		WidgetWrites.write(w).setForcedPosition(x, y);
 		WidgetWrites.write(w).revalidate();
 		if (last != null)

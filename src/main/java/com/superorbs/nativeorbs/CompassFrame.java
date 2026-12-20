@@ -3,12 +3,8 @@ package com.superorbs.nativeorbs;
 import com.superorbs.Failsafe;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import net.runelite.api.Client;
-import net.runelite.api.SpritePixels;
+import java.util.*;
+import net.runelite.api.*;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.game.SpriteManager;
@@ -31,36 +27,28 @@ final class CompassFrame
 
 	boolean suppress(Widget face, Widget minimap, int[] candidates)
 	{
-		Rectangle cut = WidgetGeometry.bounds(face);
+		var cut = WidgetGeometry.bounds(face);
 		cut.grow(6, 6);
-		Rectangle map = minimap == null ? new Rectangle() : WidgetGeometry.bounds(minimap);
+		var map = minimap == null ? new Rectangle() : WidgetGeometry.bounds(minimap);
 		if (!map.isEmpty())
-		{
 			map.grow(5, 5);
-		}
 		Map<Widget, Boolean> checked = new IdentityHashMap<>();
 		for (int id : candidates)
 		{
 			if (!suppress(client.getWidget(id), cut, map, checked))
-			{
 				return false;
-			}
 		}
-		Widget parent = face.getParent();
+		var parent = face.getParent();
 		for (int depth = 0; parent != null && depth < 2; depth++, parent = parent.getParent())
 		{
 			for (Widget[] children : new Widget[][]{parent.getStaticChildren(), parent.getDynamicChildren(), parent.getNestedChildren()})
 			{
 				if (children == null)
-				{
 					continue;
-				}
 				for (Widget child : children)
 				{
 					if (!suppress(child, cut, map, checked))
-					{
 						return false;
-					}
 				}
 			}
 		}
@@ -76,58 +64,44 @@ final class CompassFrame
 	private boolean suppress(Widget widget, Rectangle cut, Rectangle map, Map<Widget, Boolean> checked)
 	{
 		if (widget == null || widget.isHidden() || checked.put(widget, true) != null)
-		{
 			return true;
-		}
 		int sprite = widget.getSpriteId();
 		boolean standalone = sprite == SpriteID.COMPASS_OUTLINE || sprite == SpriteID.BORDER_MAP_COMPASS;
 		boolean combined = sprite == SpriteID.OSRS_STRETCH_MAPSURROUND || sprite == SpriteID.FIXED_MINIMAP_COVER;
 		if (!standalone && !combined)
-		{
 			return true;
-		}
-		Rectangle bounds = WidgetGeometry.bounds(widget);
+		var bounds = WidgetGeometry.bounds(widget);
 		if (!bounds.intersects(cut))
-		{
 			return true;
-		}
 		if (standalone)
 		{
 			hidden.add(widget);
 			WidgetWrites.write(widget).setHidden(true);
 			return true;
 		}
-		Map<Integer, SpritePixels> overrides = client.getWidgetSpriteOverrides();
+		var overrides = client.getWidgetSpriteOverrides();
 		if (overrides == null || sprites == null)
-		{
 			return false;
-		}
-		SpritePixels previous = overrides.get(widget.getId());
-		SpritePixels sourceOverride = previous;
+		var previous = overrides.get(widget.getId());
+		var sourceOverride = previous;
 		if (sourceOverride == null && client.getSpriteOverrides() != null)
 		{
 			sourceOverride = client.getSpriteOverrides().get(sprite);
 		}
-		Rectangle localCut = new Rectangle(cut);
-		Rectangle localMap = new Rectangle(map);
+		var localCut = new Rectangle(cut);
+		var localMap = new Rectangle(map);
 		localCut.translate(-bounds.x, -bounds.y);
 		localMap.translate(-bounds.x, -bounds.y);
-		Override entry = cache.get(widget);
-		if (entry == null || entry.sprite != sprite || entry.previous != previous || entry.source != sourceOverride
-			|| entry.width != bounds.width || entry.height != bounds.height
-			|| !entry.cut.equals(localCut) || !entry.map.equals(localMap))
+		var entry = cache.get(widget);
+		if (entry == null || entry.sprite != sprite || entry.previous != previous || entry.source != sourceOverride || entry.width != bounds.width || entry.height != bounds.height || !entry.cut.equals(localCut) || !entry.map.equals(localMap))
 		{
-			BufferedImage source = sourceOverride == null ? sprites.getSprite(sprite, 0) : sourceOverride.toBufferedImage();
+			var source = sourceOverride == null ? sprites.getSprite(sprite, 0) : sourceOverride.toBufferedImage();
 			if (source == null)
-			{
 				return false;
-			}
-			BufferedImage image = withoutCompass(source, bounds, localCut, localMap);
-			SpritePixels cropped = ImageUtil.getImageSpritePixels(image, client);
+			var image = withoutCompass(source, bounds, localCut, localMap);
+			var cropped = ImageUtil.getImageSpritePixels(image, client);
 			if (cropped == null)
-			{
 				return false;
-			}
 			entry = new Override(sprite, previous, sourceOverride, cropped, bounds.width, bounds.height, localCut, localMap);
 			cache.put(widget, entry);
 		}
@@ -140,7 +114,7 @@ final class CompassFrame
 	{
 		int width = source.getWidth();
 		int height = source.getHeight();
-		BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+		var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 		for (int y = 0; y < height; y++)
 		{
 			for (int x = 0; x < width; x++)
@@ -148,9 +122,7 @@ final class CompassFrame
 				double px = (x + 0.5) * bounds.width / width;
 				double py = (y + 0.5) * bounds.height / height;
 				if (!insideEllipse(cut, px, py) || insideEllipse(map, px, py))
-				{
 					image.setRGB(x, y, source.getRGB(x, y));
-				}
 			}
 		}
 		return image;
@@ -166,19 +138,16 @@ final class CompassFrame
 	void restore()
 	{
 		for (Widget widget : hidden)
-		{
 			Failsafe.quietly(() -> WidgetWrites.write(widget).setHidden(false));
-		}
 		hidden.clear();
 		if (!applied.isEmpty())
 		{
-			Map<Integer, SpritePixels> overrides = client.getWidgetSpriteOverrides();
+			var overrides = client.getWidgetSpriteOverrides();
 			for (Map.Entry<Widget, Override> entry : overrides == null ? java.util.Collections.<Widget, Override>emptyMap().entrySet()
 				: applied.entrySet())
 			{
-				Override frame = entry.getValue();
-				Failsafe.quietly(() ->
-				{
+				var frame = entry.getValue();
+				Failsafe.quietly(() -> {
 					int id = entry.getKey().getId();
 					if (frame.previous == null)
 					{

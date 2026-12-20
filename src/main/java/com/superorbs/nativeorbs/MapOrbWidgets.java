@@ -13,20 +13,6 @@ import net.runelite.api.widgets.*;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.api.gameval.InterfaceID.*;
 import static com.superorbs.Failsafe.*;
-import com.superorbs.Failsafe;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.Collections;
-import java.util.EnumMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import net.runelite.api.SpriteID;
-import net.runelite.api.gameval.InterfaceID;
-import net.runelite.api.widgets.Widget;
-import net.runelite.api.widgets.WidgetSizeMode;
-import net.runelite.api.widgets.WidgetType;
 
 /** Moves the original map actions. Only the compass has overlay art. */
 final class MapOrbWidgets
@@ -122,9 +108,9 @@ final class MapOrbWidgets
 
 	void readHomes()
 	{
-		candidates.clear();
-		controls.clear();
-		int layout = !client.isResized() ? 0 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? 1 : 2;
+		forgetHomes();
+		int layout = !client.isResized() ? 0 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? 1
+																												: 2;
 		if (!readCompass(layout) && client.isResized())
 			readCompass(3);
 		boolean noMap = client.getVarbitValue(VarbitID.MINIMAP_TOGGLE) == 1;
@@ -133,11 +119,10 @@ final class MapOrbWidgets
 			var globe = GLOBES[i];
 			var art = visible(globe[0]);
 			if (art == null)
-			{
 				continue;
-			}
-			Widget box = visible(globe[1]);
-			Widget button = hasActions(art) ? art : hasActions(box) ? box : null;
+			var box = visible(globe[1]);
+			var button = hasActions(art) ? art : hasActions(box) ? box
+																 : null;
 			if (button != null)
 			{
 				controls.put(Orb.WORLD_MAP, new Control(button, art, visible(globe[2]), box, globe));

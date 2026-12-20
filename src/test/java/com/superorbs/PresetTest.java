@@ -252,6 +252,36 @@ public class PresetTest
 		}
 	}
 
+	/**
+	 * Owner 2026-12-12 (side panel step 1): Minimal, PvM and Everything only change feature settings. Together or
+	 * Separate, which orbs show, the hide boxes, the minimap toggles, the number look and Reduced motion stay as the
+	 * player set them, so a Features click can never undo a layout.
+	 */
+	@Test
+	public void presetsLeaveLayoutShowHideAndMotionAlone()
+	{
+		String[] mine = {"groupOrbs", "orbEnabled_HP", "orbEnabled_PRAYER", "orbEnabled_RUN", "orbEnabled_SPEC",
+			"orbEnabled_COMPASS", "orbEnabled_WORLD_MAP", "orbEnabled_XP_ORB", "noClickThrough", "minimapToggleMenu",
+			"minimapToggleButton", "hideWithSidePanel", "detachedMinimap", "hideMinimap", "hideXpOrb", "hideWorldMap",
+			"hideStore", "hideActivityAdviser", "hideWiki", "hideCompass", "hideLogoutX", "reducedMotion",
+			"dimWhenOff", "showNumber_HP", "showNumber_PRAYER", "showNumber_RUN", "showNumber_SPEC", "showPercent",
+			"numberLevelColours", "arrangement", "order", "gap", "scalePercent", "look"};
+		for (Preset p : new Preset[]{Preset.MINIMAL, Preset.PVM, Preset.EVERYTHING})
+		{
+			Map<String, String> v = Preset.values(p);
+			for (String k : mine)
+			{
+				assertFalse(p + " " + k, v.containsKey(k));
+			}
+			for (String k : v.keySet())
+			{
+				String section = "prayerTextMode".equals(k) ? "prayer" : Feature.valueOf(featureName(k)).section();
+				assertTrue(p + " " + k + " in " + section, Arrays.asList("hitpoints", "prayer", "run", "special", "alerts")
+					.contains(section));
+			}
+		}
+	}
+
 	private static String featureName(String key)
 	{
 		for (Feature f : Feature.values())

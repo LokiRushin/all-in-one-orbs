@@ -127,6 +127,29 @@ public class MapControlsGameToScreenTest
 	}
 
 	@Test
+	public void fixedFrameKeepsItsNativeBoundsAndControls()
+	{
+		for (boolean grouped : new boolean[]{true, false})
+		{
+			GameToScreen game = game(true, grouped);
+			try
+			{
+				Fake pane = game.addWidget(InterfaceID.Toplevel.MAPCONTAINER, 750, 0, 250, 240);
+				Controls controls = new Controls(game, true, pane, false);
+				Rectangle original = pane.w.getBounds();
+				ready(game);
+				assertEquals(original, pane.w.getBounds());
+				controls.assertNative();
+				assertFalse(controls.minimap.hidden);
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	@Test
 	public void everyLookAndRimPaintsOnlyTheCompassAndKeepsTheirNativeOperationsWithMinimapHidden()
 	{
 		for (boolean fixed : new boolean[]{false, true})
@@ -834,6 +857,70 @@ public class MapControlsGameToScreenTest
 	}
 
 	@Test
+	public void compassSurroundIsRestoredAndNativeGlobeMovesWithItsBacking()
+	{
+		GameToScreen game = game(false, false);
+		try
+		{
+			Controls c = new Controls(game, false);
+			int coverId = InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC9;
+			Fake cover = game.addWidget(coverId, 782, 3, 218, 182);
+			when(cover.w.getId()).thenReturn(coverId);
+			int standaloneId = InterfaceID.ToplevelOsrsStretch.MAP_NOCLICK_0;
+			Fake standalone = game.addWidget(c.compass.parent, standaloneId, 786, 7, 43, 43);
+			c.compass.parent.children = new Widget[]{c.compass.w, c.compassButton.w, cover.w, standalone.w};
+			when(cover.w.getSpriteId()).thenReturn(net.runelite.api.gameval.SpriteID.OSRS_STRETCH_MAPSURROUND);
+			when(standalone.w.getSpriteId()).thenReturn(net.runelite.api.gameval.SpriteID.COMPASS_OUTLINE);
+			when(c.globe.w.getType()).thenReturn(net.runelite.api.widgets.WidgetType.GRAPHIC);
+			java.util.Map<Integer, net.runelite.api.SpritePixels> overrides = new java.util.HashMap<>();
+			when(game.client.getWidgetSpriteOverrides()).thenReturn(overrides);
+			net.runelite.api.SpritePixels previous = org.mockito.Mockito.mock(net.runelite.api.SpritePixels.class);
+			BufferedImage original = new BufferedImage(218, 182, BufferedImage.TYPE_INT_ARGB);
+			original.setRGB(24, 3, Color.MAGENTA.getRGB()); // the compass surround
+			original.setRGB(170, 30, Color.ORANGE.getRGB()); // the minimap surround
+			when(previous.toBufferedImage()).thenReturn(original);
+			overrides.put(coverId, previous);
+			when(game.client.createSpritePixels(org.mockito.ArgumentMatchers.any(int[].class),
+				org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(call ->
+			{
+				BufferedImage modified = new BufferedImage(call.getArgument(1), call.getArgument(2), BufferedImage.TYPE_INT_ARGB);
+				modified.setRGB(0, 0, modified.getWidth(), modified.getHeight(), call.getArgument(0), 0, modified.getWidth());
+				net.runelite.api.SpritePixels pixels = org.mockito.Mockito.mock(net.runelite.api.SpritePixels.class);
+				when(pixels.toBufferedImage()).thenReturn(modified);
+				return pixels;
+			});
+			game.written.put("look", OrbLook.ROUNDED_SQUARE);
+			game.written.put("scalePercent", 125);
+			GameToScreen.Frame before = ready(game);
+			assertTrue(before.drawn(Orb.COMPASS));
+			assertTrue(standalone.hidden);
+			BufferedImage remaining = overrides.get(coverId).toBufferedImage();
+			assertEquals(0, remaining.getRGB(24, 3));
+			assertEquals(Color.ORANGE.getRGB(), remaining.getRGB(170, 30));
+			org.mockito.Mockito.verify(c.globe.w, org.mockito.Mockito.never()).setSpriteId(org.mockito.Mockito.anyInt());
+			assertNativeMenu(game, c.globe, c.globeId, c.globeActions, c.globeOp);
+			SingleOrbDrag drag = game.plugin.singleDrag();
+			drag.hotkey().hotkeyPressed();
+			Point globe = new Point(350, 220);
+			GameToScreen.Frame moved = drop(game, drag, centre(before, Orb.WORLD_MAP), globe);
+			assertEquals(globe, centre(moved, Orb.WORLD_MAP));
+			assertEquals(globe, centre(c.globe.w.getBounds()));
+			assertGameArt(moved, Orb.WORLD_MAP, c.globe);
+			assertGameArt(moved, Orb.WORLD_MAP, c.backing);
+			when(game.spriteManager.getSprite(net.runelite.api.gameval.SpriteID.COMPASS, 0)).thenReturn(null);
+			assertFalse(ready(game).drawn(Orb.COMPASS));
+			assertSame(previous, overrides.get(coverId));
+			assertFalse(standalone.hidden);
+			assertFalse(c.compass.hidden);
+			assertFalse(c.compassButton.hidden);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	@Test
 	public void eitherControlCanTouchAnotherOrbDragToAnEdgeAndReset()
 	{
 		for (boolean fixed : new boolean[]{false, true})
@@ -1156,6 +1243,226 @@ public class MapControlsGameToScreenTest
 		game.resizeCanvas(1000, 600);
 		when(game.client.getRealDimensions()).thenReturn(new Dimension(1000, 600));
 		return game;
+	}
+
+	/**
+	 * Owner live 2026-12-12 (Alt held, RuneLite's boxes showing): each bar's or ring's RuneLite box is its FACE, not the
+	 * face with its painted margin, in every look; RuneLite clamps and aligns by that box, so the face goes flush.
+	 */
+	@Test
+	public void everySingleOverlaysRuneLiteBoxIsItsFace()
+	{
+		for (OrbLook look : new OrbLook[]{OrbLook.BARS, OrbLook.RINGS, OrbLook.CLASSIC, OrbLook.SQUARE,
+			OrbLook.ROUNDED_SQUARE})
+		{
+			GameToScreen game = ownerSized("look", look);
+			try
+			{
+				new Controls(game, false);
+				GameToScreen.Frame f = ready(game);
+				int checked = 0;
+				for (net.runelite.client.ui.overlay.Overlay ov : game.overlays())
+				{
+					if (!(ov instanceof com.superorbs.overlay.SingleOrbOverlay))
+					{
+						continue;
+					}
+					Orb o = ((com.superorbs.overlay.SingleOrbOverlay) ov).anchorOrb();
+					Rectangle face = f.canvas.get(o);
+					if (face == null || !f.drawn(o))
+					{
+						continue;
+					}
+					Rectangle box = new Rectangle(game.placed(ov), game.lastSize.get(ov));
+					// a ring's second line (its own text under the face) is the only thing added below
+					boolean line = com.superorbs.data.StateBuilder.maySecondLine(game.config, o) && look != OrbLook.BARS;
+					assertEquals(look + " " + o + " RuneLite's box " + box, face,
+						line ? new Rectangle(box.x, box.y, box.width, face.height) : box);
+					checked++;
+				}
+				assertTrue(look + ": some drawn", checked >= 3);
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	/** RuneLite's own drag (Alt on a bar) past the bottom edge: its box is clamped, and that box is the face. */
+	@Test
+	public void aBarRuneLiteDragsPastTheBottomEndsFaceFlush()
+	{
+		GameToScreen game = ownerSized("look", OrbLook.BARS);
+		try
+		{
+			new Controls(game, false);
+			ready(game);
+			com.superorbs.overlay.SingleOrbOverlay prayer = single(game, Orb.PRAYER);
+			when(game.configManager.getConfiguration("runelite", "SuperOrbsPRAYER_preferredLocation", Point.class))
+				.thenReturn(new Point(300, 590));
+			when(game.configManager.getConfiguration("runelite", "SuperOrbsPRAYER_origin")).thenReturn("AUTO");
+			when(game.configManager.getConfiguration("runelite", "SuperOrbsPRAYER_originX")).thenReturn("LEFT");
+			when(game.configManager.getConfiguration("runelite", "SuperOrbsPRAYER_originY")).thenReturn("TOP");
+			prayer.setPreferredLocation(new Point(300, 590));
+			net.runelite.client.events.ConfigChanged saved = new net.runelite.client.events.ConfigChanged();
+			saved.setGroup("runelite");
+			saved.setKey("SuperOrbsPRAYER_preferredLocation");
+			saved.setNewValue("300:590");
+			game.plugin.onConfigChanged(saved);
+			GameToScreen.Frame f = ready(game);
+			f = ready(game);
+			Rectangle face = f.canvas.get(Orb.PRAYER);
+			assertTrue("drawn " + f.canvas, f.drawn(Orb.PRAYER));
+			assertEquals("face flush with the bottom " + face, 600, face.y + face.height);
+			assertEquals("face where RuneLite put it " + face, 300, face.x);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Saved spots from before the box became the face (the owner's Main profile: our drag anchors and a RuneLite
+	 * spot) keep every face on the same pixels: they were the painted box's corner, and are read as such.
+	 */
+	@Test
+	public void theOwnersEarlierSavedSpotsKeepEveryFaceOnItsPixels()
+	{
+		GameToScreen game = ownerSized("look", OrbLook.BARS);
+		String[][] anchors = {{"PRAYER", "END,END,-238,-149"}, {"SPEC", "END,CENTRE,-208,46"},
+			{"RUN", "END,CENTRE,-108,46"}, {"COMPASS", "CENTRE,CENTRE,113,36"}};
+		for (String[] a : anchors)
+		{
+			when(game.configManager.getConfiguration("superorbs", "SuperOrbs" + a[0] + "DragAnchor")).thenReturn(a[1]);
+		}
+		try
+		{
+			new Controls(game, false);
+			game.plugin.onProfileChanged(new net.runelite.client.events.ProfileChanged());
+			GameToScreen.Frame f = ready(game);
+			f = ready(game);
+			for (String[] a : anchors)
+			{
+				Orb o = Orb.valueOf(a[0]);
+				String[] v = a[1].split(",");
+				int bx = ("END".equals(v[0]) ? 1000 : "CENTRE".equals(v[0]) ? 500 : 0) + Integer.parseInt(v[2]);
+				int by = ("END".equals(v[1]) ? 600 : "CENTRE".equals(v[1]) ? 300 : 0) + Integer.parseInt(v[3]);
+				com.superorbs.overlay.Footprint foot = single(game, o).footprintNow();
+				Point face = new Point(bx + foot.centreX - foot.faceWidth / 2, by + foot.centreY - foot.faceHeight / 2);
+				assertTrue(o + " drawn " + f.canvas, f.drawn(o));
+				assertEquals(o + " " + f.canvas.get(o), face, f.canvas.get(o).getLocation());
+			}
+			// a spot RuneLite saved before (its box's corner, no marker in the profile): moved once by the inset
+			Point legacy = new Point(300, 200);
+			when(game.configManager.getConfiguration("superorbs", "SuperOrbsHPFaceBox")).thenReturn(null);
+			when(game.configManager.getConfiguration("runelite", "SuperOrbsHP_preferredLocation", Point.class))
+				.thenReturn(legacy);
+			game.plugin.onProfileChanged(new net.runelite.client.events.ProfileChanged());
+			game.runQueued();
+			com.superorbs.overlay.SingleOrbOverlay hp = single(game, Orb.HP);
+			hp.setPreferredLocation(new Point(legacy));
+			f = ready(game);
+			com.superorbs.overlay.Footprint foot = hp.footprintNow();
+			Point in = foot.inset();
+			assertEquals("moved by the inset", new Point(legacy.x + in.x, legacy.y + in.y), hp.getPreferredLocation());
+			assertTrue("saved", game.savedOverlays.contains(hp));
+			assertEquals("marked", "1", game.written.get("SuperOrbsHPFaceBox"));
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Owner live 2026-12-12: "it's not letting me align it to the inventory". With the side panel open, the prayer bar
+	 * and the compass dropped a few pixels off the panel's left edge snap flush to it (face right edge on the panel's
+	 * left edge), and the bar's bottom lines up with the panel's bottom.
+	 */
+	@Test
+	public void barsAndControlsSnapFlushToTheSidePanel()
+	{
+		GameToScreen game = ownerSized("look", OrbLook.BARS);
+		try
+		{
+			new Controls(game, false);
+			when(game.client.getTopLevelInterfaceId()).thenReturn(InterfaceID.TOPLEVEL_OSRS_STRETCH);
+			game.addWidget(InterfaceID.ToplevelOsrsStretch.SIDE_PANELS, 760, 330, 240, 270);
+			Rectangle panel = new Rectangle(760, 330, 240, 270);
+			SingleOrbDrag drag = game.plugin.singleDrag();
+			drag.hotkey().hotkeyPressed();
+			GameToScreen.Frame f = ready(game);
+			Rectangle prayer = f.canvas.get(Orb.PRAYER);
+			// 4 px short of the panel's left edge and 3 px above its bottom
+			Point to = new Point(panel.x - 4 - prayer.width / 2, panel.y + panel.height - 3 - prayer.height / 2);
+			f = drop(game, drag, centre(prayer), to);
+			f = ready(game);
+			Rectangle face = f.canvas.get(Orb.PRAYER);
+			assertEquals("flush with the panel " + face, panel.x, face.x + face.width);
+			assertEquals("bottoms aligned " + face, panel.y + panel.height, face.y + face.height);
+			Rectangle compass = f.canvas.get(Orb.COMPASS);
+			to = new Point(panel.x - 3 - compass.width / 2, panel.y + 40 + compass.height / 2);
+			f = drop(game, drag, centre(compass), to);
+			f = ready(game);
+			Rectangle c = f.canvas.get(Orb.COMPASS);
+			assertEquals("compass flush with the panel " + c, panel.x, c.x + c.width);
+			drag.hotkey().hotkeyReleased();
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * The owner's prayer bar (Main profile 2026-12-12): a RuneLite spot (RIGHT/BOTTOM) with our stored canvas anchor
+	 * (CENTRE/END) from before the box became the face. Its face stays on the same pixels after the one-time move, at
+	 * the canvas size of that day and at another one, and the anchor keeps following the centre.
+	 */
+	@Test
+	public void theOwnersPrayerSpotWithItsStoredAnchorKeepsItsPixels()
+	{
+		for (int width : new int[]{1000, 1200})
+		{
+			GameToScreen game = ownerSized("look", OrbLook.BARS);
+			game.saveWritesSpots = true;
+			game.resizeCanvas(width, 600);
+			game.frameImageWidth = width;
+			when(game.client.getRealDimensions()).thenReturn(new Dimension(width, 600));
+			String legacy = "-362,-222,AUTO,RIGHT,BOTTOM/CENTRE,END,268,-222";
+			when(game.configManager.getConfiguration("superorbs", "SuperOrbsPRAYERFaceBox")).thenReturn(null);
+			when(game.configManager.getConfiguration("superorbs", "SuperOrbsPRAYERCanvasAnchor")).thenAnswer(i ->
+				game.written.containsKey("SuperOrbsPRAYERCanvasAnchor")
+					? String.valueOf(game.written.get("SuperOrbsPRAYERCanvasAnchor")) : legacy);
+			when(game.configManager.getConfiguration("runelite", "SuperOrbsPRAYER_preferredLocation", Point.class))
+				.thenReturn(new Point(-362, -222));
+			when(game.configManager.getConfiguration("runelite", "SuperOrbsPRAYER_origin")).thenReturn("AUTO");
+			when(game.configManager.getConfiguration("runelite", "SuperOrbsPRAYER_originX")).thenReturn("RIGHT");
+			when(game.configManager.getConfiguration("runelite", "SuperOrbsPRAYER_originY")).thenReturn("BOTTOM");
+			try
+			{
+				new Controls(game, false);
+				com.superorbs.overlay.SingleOrbOverlay prayer = single(game, Orb.PRAYER);
+				game.origin.put(prayer, () -> new Point(game.canvasW, game.canvasH));
+				prayer.setPreferredLocation(new Point(-362, -222));
+				game.plugin.onProfileChanged(new net.runelite.client.events.ProfileChanged());
+				GameToScreen.Frame f = ready(game);
+				f = ready(game);
+				com.superorbs.overlay.Footprint foot = prayer.footprintNow();
+				Dimension face = new Dimension(foot.faceWidth, foot.faceHeight);
+				Point in = com.superorbs.render.BarGeometry.inset(face, com.superorbs.BarSizes.scale(game.config));
+				// the stored anchor: the painted box's corner 268 px right of the centre, 222 px above the bottom
+				Point want = new Point(width / 2 + 268 + in.x, 600 - 222 + in.y);
+				assertTrue(width + " drawn " + f.canvas, f.drawn(Orb.PRAYER));
+				assertEquals(width + ": " + f.canvas.get(Orb.PRAYER), want, f.canvas.get(Orb.PRAYER).getLocation());
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
 	}
 
 	@Test

@@ -32,6 +32,31 @@ public class SingleDragTest
 	private static final Canvas MOUSE = new Canvas();
 
 	@Test
+	public void runBarStaysMaskedDuringScriptRefreshAtCanvasEdge()
+	{
+		GameToScreen game = game(OrbLook.BARS, 0);
+		try
+		{
+			GameToScreen.Frame first = ready(game);
+			SingleOrbDrag drag = drag(game);
+			press(drag, centre(first, Orb.RUN));
+			drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, new Point(0, 0)));
+			assertFalse(game.frame().gameOrbVisible(Orb.RUN));
+			game.plugin.onScriptPostFired(new net.runelite.api.events.ScriptPostFired(447));
+			assertFalse(game.gameOrbVisibleNow(Orb.RUN));
+			game.plugin.onScriptPreFired(new net.runelite.api.events.ScriptPreFired(907));
+			game.plugin.onScriptPostFired(new net.runelite.api.events.ScriptPostFired(907));
+			assertFalse(game.gameOrbVisibleNow(Orb.RUN));
+			drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, new Point(0, 0)));
+			assertEquals(centre(game.frame(), Orb.RUN), game.buttonCentre(Orb.RUN));
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	@Test
 	public void cornerDropsStayOnTheLogicalCanvasInEveryLookAndWindowMode()
 	{
 		for (OrbLook look : OrbLook.values())

@@ -54,15 +54,6 @@ import net.runelite.api.gameval.InterfaceID.*;
 import static com.superorbs.Failsafe.*;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.Map;
-import net.runelite.api.gameval.InterfaceID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * "Detached minimap": the game's minimap block (minimap, compass, world map, XP, store, activity adviser and wiki
@@ -773,58 +764,6 @@ public class DetachedMinimap
 		write(w).setForcedPosition(x, y);
 		write(w).revalidate();
 		return new Point(x + pb.x - parent.getScrollX(), y + pb.y - parent.getScrollY());
-	}
-
-	/** Reposition external pieces as a unit and keep the native globe on the canvas at an edge. */
-	private boolean moveParts(Widget container, Rectangle home, Point target, List<Widget> parts)
-	{
-		List<Widget> outside = new ArrayList<>();
-		List<Point> outsideHome = new ArrayList<>();
-		Rectangle extent = new Rectangle(home);
-		for (Widget w : parts)
-		{
-			if (w.isHidden())
-			{
-				continue;
-			}
-			if (!under(w, container) && !underAny(w, parts, container))
-			{
-				outside.add(w);
-				outsideHome.add(WidgetGeometry.location(w));
-			}
-			Rectangle bounds = WidgetGeometry.bounds(w);
-			if (!bounds.isEmpty())
-			{
-				extent.add(bounds);
-			}
-		}
-		Dimension screen = canvas();
-		if (extent.width > screen.width || extent.height > screen.height)
-		{
-			return false;
-		}
-		int dx = Math.max(-extent.x, Math.min(target.x - home.x, screen.width - extent.x - extent.width));
-		int dy = Math.max(-extent.y, Math.min(target.y - home.y, screen.height - extent.y - extent.height));
-		Point location = new Point(home.x + dx, home.y + dy);
-		// Grow shared ancestors before forcing any of the final positions.
-		expander.allowCanvasPosition(container);
-		for (Widget w : outside)
-		{
-			expander.allowCanvasPosition(w);
-		}
-		move(container, location);
-		if (wanted && handle != null)
-		{
-			handle.setDisplayLocation(location);
-		}
-		for (int i = 0; i < outside.size(); i++)
-		{
-			Point h = outsideHome.get(i);
-			// Astra review 4: listed before it is moved, so a move that throws half way is still put back
-			extras.add(outside.get(i));
-			move(outside.get(i), new Point(h.x + dx, h.y + dy));
-		}
-		return true;
 	}
 
 	private void move(Widget w, Point canvas)

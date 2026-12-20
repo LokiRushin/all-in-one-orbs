@@ -30,29 +30,7 @@ public class OverlayBoundsTest
 
 	private static void check(java.util.function.Function<Graphics2D, Dimension> render, String what)
 	{
-		BufferedImage img = new BufferedImage(600, 600, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D g = img.createGraphics();
-		g.translate(M, M);
-		Dimension d = render.apply(g);
-		g.dispose();
-		int outside = 0;
-		int drawn = 0;
-		for (int y = 0; y < 600; y++)
-		{
-			for (int x = 0; x < 600; x++)
-			{
-				if ((img.getRGB(x, y) >>> 24) != 0)
-				{
-					drawn++;
-					if (x < M || y < M || x >= M + d.width || y >= M + d.height)
-					{
-						outside++;
-					}
-				}
-			}
-		}
-		assertTrue(what + " drew", drawn > 0);
-		assertTrue(what + ": " + outside + " pixels outside " + d, outside == 0);
+		check(render, what, d -> new java.awt.Rectangle(d));
 	}
 
 	/** {@code allowed}: where painting may go, from the reported size (the overlay's top-left is 0,0). */

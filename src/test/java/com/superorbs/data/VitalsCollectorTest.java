@@ -944,6 +944,29 @@ public class VitalsCollectorTest
 		assertEquals(.4, tick().drainProgress, 0);
 	}
 
+	@Test public void loginWaitsForTwoValidTicks()
+	{
+		c.onGameStateChanged(GameState.LOGIN_SCREEN);
+		c.onGameStateChanged(GameState.LOGGED_IN);
+		var clock = new com.superorbs.prayer.FlickClock();
+		var states = new StateBuilder(Cfg.with("flickLine", true, "flickLineAlways", true, "lowPrayerFlash", true), this::now, clock);
+		for (int i = 0; i < 3; i++)
+		{
+			real.put(Skill.PRAYER, i == 0 ? 0 : 99);
+			boosted.put(Skill.PRAYER, i == 0 ? 0 : 5);
+			clock.onTick(i * 600);
+			tick();
+			for (int j = 0; j < 4; j++)
+			{
+				if (j % 2 == 0) active.add(Prayer.PIETY); else active.clear();
+				var s = states.state(Orb.PRAYER, i * 600 + j * 100).get();
+				assertEquals(i == 2 && j % 2 == 0, s.lit);
+				assertEquals(i < 2, Double.isNaN(s.flickLineProgress));
+				if (i < 2) assertFalse(s.flashBright);
+			}
+		}
+	}
+
 	@Test public void quickPrayerPulseWithNoIndividualEvents()
 	{
 		active.add(Prayer.PIETY);

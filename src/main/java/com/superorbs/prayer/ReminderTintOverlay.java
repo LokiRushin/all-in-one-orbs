@@ -1,14 +1,10 @@
 package com.superorbs.prayer;
 
 import com.superorbs.Failsafe;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Graphics2D;
+import java.awt.*;
 import java.util.function.BooleanSupplier;
 import net.runelite.api.Client;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
+import net.runelite.client.ui.overlay.*;
 
 /**
  * "Quick-prayers-off screen tint" (spec section 6, Prayer Reminder's full-screen colour; off by default, a loud
@@ -41,10 +37,8 @@ public final class ReminderTintOverlay extends Overlay implements ScreenCue
 		try
 		{
 			if (!due.getAsBoolean())
-			{
 				return null;
-			}
-			Color old = g.getColor();
+			var old = g.getColor();
 			g.setColor(TINT);
 			g.fillRect(0, 0, client.getCanvasWidth(), client.getCanvasHeight());
 			g.setColor(old);

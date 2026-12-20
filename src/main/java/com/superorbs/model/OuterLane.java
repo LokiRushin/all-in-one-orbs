@@ -13,9 +13,7 @@ public final class OuterLane
 	public static Lane hp(boolean poisonHit)
 	{
 		if (poisonHit)
-		{
 			return Lane.POISON_HIT;
-		}
 		return Lane.NONE;
 	}
 

@@ -1,10 +1,10 @@
 package com.superorbs.overlay;
 
-import com.superorbs.model.Orb;
 import com.superorbs.layout.CanvasPlacement;
-import java.awt.Point;
-import java.awt.Rectangle;
+import com.superorbs.model.Orb;
+import java.awt.*;
 import java.util.Map;
+import java.util.function.Supplier;
 import net.runelite.client.ui.overlay.Overlay;
 
 /** What the native-orb manager needs from a ring overlay: where its rings are, and a default spot. */
@@ -40,7 +40,7 @@ public interface OrbBounds
 	}
 
 	/** The look the plugin draws this frame (Bars in fixed mode falls back to Square); without it the setting is read. */
-	default void useLook(java.util.function.Supplier<com.superorbs.model.OrbLook> look)
+	default void useLook(Supplier<com.superorbs.model.OrbLook> look)
 	{
 	}
 
@@ -66,7 +66,7 @@ public interface OrbBounds
 	}
 
 	/** Verified native button positions for the frame being drawn. */
-	default void usePlacement(java.util.function.Supplier<Map<Orb, Rectangle>> placement)
+	default void usePlacement(Supplier<Map<Orb, Rectangle>> placement)
 	{
 	}
 
@@ -91,14 +91,10 @@ public interface OrbBounds
 	static boolean place(Overlay overlay, OrbBounds bounds, Point canvasCentre)
 	{
 		if (overlay.getPreferredLocation() != null || canvasCentre == null)
-		{
 			return false;
-		}
-		Point at = bounds.defaultLocation(canvasCentre);
+		var at = bounds.defaultLocation(canvasCentre);
 		if (at == null)
-		{
 			return false;
-		}
 		overlay.setPreferredLocation(at);
 		return true;
 	}
@@ -106,9 +102,7 @@ public interface OrbBounds
 	static Point at(Point centreOffset, Point canvasCentre)
 	{
 		if (centreOffset == null || canvasCentre == null)
-		{
 			return null;
-		}
 		return new Point(canvasCentre.x - centreOffset.x, canvasCentre.y - centreOffset.y);
 	}
 }

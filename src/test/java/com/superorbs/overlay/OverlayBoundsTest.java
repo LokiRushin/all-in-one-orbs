@@ -30,11 +30,19 @@ public class OverlayBoundsTest
 
 	private static void check(java.util.function.Function<Graphics2D, Dimension> render, String what)
 	{
+		check(render, what, d -> new java.awt.Rectangle(d));
+	}
+
+	/** {@code allowed}: where painting may go, from the reported size (the overlay's top-left is 0,0). */
+	private static void check(java.util.function.Function<Graphics2D, Dimension> render, String what,
+		java.util.function.Function<Dimension, java.awt.Rectangle> allowed)
+	{
 		BufferedImage img = new BufferedImage(600, 600, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D g = img.createGraphics();
 		g.translate(M, M);
 		Dimension d = render.apply(g);
 		g.dispose();
+		java.awt.Rectangle a = allowed.apply(d);
 		int outside = 0;
 		int drawn = 0;
 		for (int y = 0; y < 600; y++)
@@ -44,7 +52,7 @@ public class OverlayBoundsTest
 				if ((img.getRGB(x, y) >>> 24) != 0)
 				{
 					drawn++;
-					if (x < M || y < M || x >= M + d.width || y >= M + d.height)
+					if (!a.contains(x - M, y - M))
 					{
 						outside++;
 					}
@@ -65,7 +73,14 @@ public class OverlayBoundsTest
 				SuperOrbsConfig cfg = mock(SuperOrbsConfig.class, CALLS_REAL_METHODS);
 				doReturn(pct).when(cfg).scalePercent();
 				SingleOrbOverlay ov = new SingleOrbOverlay(Orb.HP, cfg, (o, now) -> Optional.of(state(o, t, "55")));
-				check(ov::render, "single " + pct + "% " + t);
+				// RuneLite's box is the face (owner live 2026-12-12): the rim and halo lie round it, inside the
+				// painted box, and the second line below
+				check(ov::render, "single " + pct + "% " + t, d ->
+				{
+					Footprint f = ov.footprintNow();
+					java.awt.Point in = f.inset();
+					return new java.awt.Rectangle(-in.x, -in.y, f.boxWidth, Math.max(f.boxHeight, in.y + d.height));
+				});
 			}
 		}
 	}

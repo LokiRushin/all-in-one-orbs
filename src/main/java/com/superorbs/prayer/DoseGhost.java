@@ -1,7 +1,7 @@
 package com.superorbs.prayer;
 
 import java.util.OptionalDouble;
-import net.runelite.api.gameval.ItemID;
+import static net.runelite.api.gameval.ItemID.*;
 
 /**
  * The dose ghost (spec section 4, "Prayer dose fits"): where one carried prayer-restoring dose would take the prayer
@@ -22,20 +22,20 @@ public final class DoseGhost
 	public static final int WRENCH = 8;
 	/** A prayer regeneration potion (the regen-potion reminder, not the dose ghost). */
 	public static final int REGEN_POTION = 16;
-
-	private static final int[] PRAYER_POTIONS = {ItemID._4DOSEPRAYERRESTORE, ItemID._3DOSEPRAYERRESTORE,
-		ItemID._2DOSEPRAYERRESTORE, ItemID._1DOSEPRAYERRESTORE, ItemID.GAUNTLET_POTION_4, ItemID.GAUNTLET_POTION_3,
-		ItemID.GAUNTLET_POTION_2, ItemID.GAUNTLET_POTION_1};
-	private static final int[] SUPER_RESTORES = {ItemID._4DOSE2RESTORE, ItemID._3DOSE2RESTORE, ItemID._2DOSE2RESTORE,
-		ItemID._1DOSE2RESTORE, ItemID.BLIGHTED_4DOSE2RESTORE, ItemID.BLIGHTED_3DOSE2RESTORE,
-		ItemID.BLIGHTED_2DOSE2RESTORE, ItemID.BLIGHTED_1DOSE2RESTORE};
-	private static final int[] SANFEWS = {ItemID.SANFEW_SALVE_4_DOSE, ItemID.SANFEW_SALVE_3_DOSE,
-		ItemID.SANFEW_SALVE_2_DOSE, ItemID.SANFEW_SALVE_1_DOSE};
-	private static final int[] WRENCHES = {ItemID.SKILLCAPE_PRAYER, ItemID.SKILLCAPE_PRAYER_TRIMMED, ItemID.SKILLCAPE_MAX,
-		ItemID.SKILLCAPE_MAX_WORN, ItemID.DEAL_WRENCH_BLESSED, ItemID.NZONE_ROTG};
-	private static final int[] REGEN_POTIONS = {ItemID._4DOSE1PRAYER_REGENERATION, ItemID._3DOSE1PRAYER_REGENERATION,
-		ItemID._2DOSE1PRAYER_REGENERATION, ItemID._1DOSE1PRAYER_REGENERATION};
-
+	private static final int[] PRAYER_POTIONS = {_4DOSEPRAYERRESTORE, _3DOSEPRAYERRESTORE,
+												 _2DOSEPRAYERRESTORE, _1DOSEPRAYERRESTORE};
+	private static final int[] EGNIOL = {GAUNTLET_POTION_4, GAUNTLET_POTION_3,
+										 GAUNTLET_POTION_2, GAUNTLET_POTION_1};
+	private static final int[] SUPER_RESTORES = {_4DOSE2RESTORE, _3DOSE2RESTORE, _2DOSE2RESTORE,
+												 _1DOSE2RESTORE};
+	private static final int[] BLIGHTED = {BLIGHTED_4DOSE2RESTORE, BLIGHTED_3DOSE2RESTORE,
+										   BLIGHTED_2DOSE2RESTORE, BLIGHTED_1DOSE2RESTORE};
+	private static final int[] SANFEWS = {SANFEW_SALVE_4_DOSE, SANFEW_SALVE_3_DOSE,
+										  SANFEW_SALVE_2_DOSE, SANFEW_SALVE_1_DOSE};
+	private static final int[] WRENCHES = {SKILLCAPE_PRAYER, SKILLCAPE_PRAYER_TRIMMED, SKILLCAPE_MAX,
+										   SKILLCAPE_MAX_WORN, DEAL_WRENCH_BLESSED, NZONE_ROTG};
+	private static final int[] REGEN_POTIONS = {_4DOSE1PRAYER_REGENERATION, _3DOSE1PRAYER_REGENERATION,
+												_2DOSE1PRAYER_REGENERATION, _1DOSE1PRAYER_REGENERATION};
 	private DoseGhost()
 	{
 	}
@@ -47,9 +47,7 @@ public final class DoseGhost
 	public static OptionalDouble level(int points, int max, int restorePerDose)
 	{
 		if (restorePerDose <= 0 || max <= 0 || points < 0 || max - points < restorePerDose)
-		{
 			return OptionalDouble.empty();
-		}
 		return OptionalDouble.of((double) (points + restorePerDose) / max);
 	}
 
@@ -59,9 +57,7 @@ public final class DoseGhost
 		boolean w = wrench || (carried & WRENCH) != 0;
 		int restored = 0;
 		if ((carried & SANFEW) != 0)
-		{
 			restored = Math.max(restored, 4 + (int) Math.floor(prayerLevel * (w ? .32 : .30)));
-		}
 		if ((carried & SUPER_RESTORE) != 0)
 		{
 			restored = Math.max(restored, 8 + (int) Math.floor(prayerLevel * (w ? .27 : .25)));
@@ -77,26 +73,23 @@ public final class DoseGhost
 	public static int kind(int itemId)
 	{
 		if (itemId <= 0)
-		{
 			return 0;
-		}
-		if (in(PRAYER_POTIONS, itemId))
-		{
+		if (in(PRAYER_POTIONS, itemId) || in(EGNIOL, itemId))
 			return PRAYER_POTION;
-		}
-		if (in(SUPER_RESTORES, itemId))
-		{
+		if (in(SUPER_RESTORES, itemId) || in(BLIGHTED, itemId))
 			return SUPER_RESTORE;
-		}
 		if (in(SANFEWS, itemId))
-		{
 			return SANFEW;
-		}
 		if (in(WRENCHES, itemId))
-		{
 			return WRENCH;
-		}
 		return in(REGEN_POTIONS, itemId) ? REGEN_POTION : 0;
+	}
+
+	public static final int HAS_EGNIOL = 32, HAS_BLIGHTED = 64;
+	public static int inventoryKind(int id)
+	{
+		return kind(id) | (in(EGNIOL, id) ? HAS_EGNIOL : in(BLIGHTED, id) ? HAS_BLIGHTED
+																		  : 0);
 	}
 
 	/** The flags of every item in a container's ids (-1 / 0 = empty slot). */
@@ -106,9 +99,7 @@ public final class DoseGhost
 		if (itemIds != null)
 		{
 			for (int id : itemIds)
-			{
 				f |= kind(id);
-			}
 		}
 		return f;
 	}
@@ -118,9 +109,7 @@ public final class DoseGhost
 		for (int i : ids)
 		{
 			if (i == id)
-			{
 				return true;
-			}
 		}
 		return false;
 	}

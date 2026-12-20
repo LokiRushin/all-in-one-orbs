@@ -21,9 +21,7 @@ public final class CentreText
 		OptionalInt ticks)
 	{
 		if (!praying)
-		{
 			return "";
-		}
 		switch (mode)
 		{
 			case TICKS:
@@ -43,31 +41,21 @@ public final class CentreText
 	public static String value(int current, int max, boolean percent)
 	{
 		if (!percent)
-		{
 			return Integer.toString(current);
-		}
 		if (max <= 0)
-		{
 			return "0%";
-		}
 		return Math.round(100.0 * current / max) + "%";
 	}
 
 	private static String time(OptionalInt seconds)
 	{
 		if (!seconds.isPresent())
-		{
 			return UNKNOWN;
-		}
 		int s = seconds.getAsInt();
 		if (s >= 600)
-		{
 			return (s / 60) + "m";
-		}
 		if (s >= 60)
-		{
 			return minutesSeconds(s);
-		}
 		return s + "s";
 	}
 

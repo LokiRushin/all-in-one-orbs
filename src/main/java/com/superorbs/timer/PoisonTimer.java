@@ -27,9 +27,7 @@ public final class PoisonTimer
 		}
 		elapsed++;
 		if (elapsed >= CYCLE)
-		{
 			elapsed = 0;
-		}
 	}
 
 	/** Login, hop or death: forget the phase (an estimate again until the next hit). */

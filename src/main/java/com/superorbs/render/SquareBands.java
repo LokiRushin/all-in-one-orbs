@@ -1,9 +1,9 @@
 package com.superorbs.render;
 
 import java.awt.geom.Point2D;
-import java.util.Arrays;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import static java.lang.Math.*;
 
 /** Cached coverage and clockwise perimeter position of the samples in a square band. */
 final class SquareBands
@@ -29,9 +29,7 @@ final class SquareBands
 		if (mask == null)
 		{
 			if (MASKS.size() >= 160)
-			{
 				MASKS.clear();
-			}
 			mask = MASKS.computeIfAbsent(key, k -> new Mask(size, shape, base, inner, outer));
 		}
 		boolean full = start == 0 && end == 1;
@@ -44,18 +42,14 @@ final class SquareBands
 			if (!full && (mask.first[i] < start || mask.last[i] > end))
 			{
 				if (mask.first[i] > end || mask.last[i] < start)
-				{
 					continue;
-				}
 				if (sharpCut)
 				{
 					double x = index % size + 0.5 - centre;
 					double y = index / size + 0.5 - centre;
 					double fraction = mask.perimeter.fraction(x, y);
 					if (fraction < start || fraction > end)
-					{
 						continue;
-					}
 				}
 				else
 				{
@@ -64,16 +58,12 @@ final class SquareBands
 					{
 						float fraction = mask.fractions[i * SAMPLES + j];
 						if (fraction >= start && fraction <= end)
-						{
 							count++;
-						}
 					}
 				}
 			}
 			if (count > 0)
-			{
 				pixels[index] = (argb & 0xFFFFFF) | (((alpha * count + SAMPLES / 2) / SAMPLES) << 24);
-			}
 		}
 	}
 
@@ -91,7 +81,7 @@ final class SquareBands
 			this.radius = radius;
 			corner = shape.corner(base, radius);
 			straight = radius - corner;
-			cornerLength = Math.PI / 2 * corner;
+			cornerLength = PI / 2 * corner;
 			quadrant = 2 * straight + cornerLength;
 		}
 
@@ -99,9 +89,7 @@ final class SquareBands
 		{
 			// Rotate each quadrant to the top-right one, where u grows right and v grows up.
 			if (y <= 0)
-			{
 				return x >= 0 ? step(x, -y, 0) : step(-y, -x, 3);
-			}
 			return x >= 0 ? step(y, x, 1) : step(-x, y, 2);
 		}
 
@@ -122,7 +110,7 @@ final class SquareBands
 			}
 			else
 			{
-				along = straight + corner * Math.atan2(u - straight, v - straight);
+				along = straight + corner * atan2(u - straight, v - straight);
 			}
 			return (float) ((quarter + along / quadrant) / 4);
 		}
@@ -147,8 +135,8 @@ final class SquareBands
 			else
 			{
 				double angle = (distance - straight) / corner;
-				u = straight + corner * Math.sin(angle);
-				v = straight + corner * Math.cos(angle);
+				u = straight + corner * sin(angle);
+				v = straight + corner * cos(angle);
 			}
 			switch (turn)
 			{
@@ -173,11 +161,11 @@ final class SquareBands
 		{
 			perimeter = new Perimeter(shape, base, (inner + outer) / 2.0);
 			int capacity = 4 * outer * outer;
-			int[] indices = new int[capacity];
-			byte[] coverage = new byte[capacity];
-			float[] first = new float[capacity];
-			float[] last = new float[capacity];
-			float[] fractions = new float[capacity * SAMPLES];
+			var indices = new int[capacity];
+			var coverage = new byte[capacity];
+			var first = new float[capacity];
+			var last = new float[capacity];
+			var fractions = new float[capacity * SAMPLES];
 			int n = 0;
 			int centre = size / 2;
 			for (int y = -outer; y < outer; y++)
@@ -185,10 +173,8 @@ final class SquareBands
 				for (int x = -outer; x < outer; x++)
 				{
 					// Skip a pixel entirely inside the inset before looking at its samples.
-					if (shape.contains(Math.max(-x, x + 1), Math.max(-y, y + 1), base, inner))
-					{
+					if (shape.contains(max(-x, x + 1), max(-y, y + 1), base, inner))
 						continue;
-					}
 					float low = 1;
 					float high = 0;
 					int count = 0;
@@ -200,8 +186,8 @@ final class SquareBands
 						if (shape.contains(sx, sy, base, outer) && !shape.contains(sx, sy, base, inner))
 						{
 							fraction = perimeter.fraction(sx, sy);
-							low = Math.min(low, fraction);
-							high = Math.max(high, fraction);
+							low = min(low, fraction);
+							high = max(high, fraction);
 							count++;
 						}
 						fractions[n * SAMPLES + j] = fraction;

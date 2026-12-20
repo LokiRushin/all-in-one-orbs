@@ -1,47 +1,26 @@
 package com.superorbs.overlay;
 
-import com.superorbs.Failsafe;
-import com.superorbs.SuperOrbsConfig;
+import com.superorbs.*;
 import com.superorbs.data.Vitals;
-import com.superorbs.model.Orb;
-import com.superorbs.model.PrayerTextMode;
+import com.superorbs.model.*;
 import com.superorbs.nativeorbs.OrbWidgets;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.Dimension;
-import java.awt.Graphics2D;
-import java.awt.Rectangle;
+import com.superorbs.render.*;
+import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashSet;
+import java.util.*;
 import java.util.List;
-import java.util.OptionalInt;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
-import java.util.function.LongSupplier;
-import java.util.function.Supplier;
-import java.util.function.ToIntFunction;
-import net.runelite.api.Client;
-import net.runelite.api.EquipmentInventorySlot;
-import net.runelite.api.Item;
-import net.runelite.api.ItemContainer;
-import net.runelite.api.Skill;
+import java.util.function.*;
+import net.runelite.api.*;
 import net.runelite.api.gameval.InventoryID;
-import net.runelite.api.gameval.ItemID;
-import net.runelite.api.widgets.Widget;
 import net.runelite.client.game.ItemVariationMapping;
 import net.runelite.client.input.MouseAdapter;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
-import net.runelite.client.ui.overlay.components.ComponentConstants;
+import net.runelite.client.ui.overlay.*;
+import net.runelite.client.ui.overlay.components.*;
 import net.runelite.client.ui.overlay.components.ComponentOrientation;
-import net.runelite.client.ui.overlay.components.ImageComponent;
-import net.runelite.client.ui.overlay.components.LineComponent;
-import net.runelite.client.ui.overlay.components.PanelComponent;
+import static java.lang.Math.*;
+import static net.runelite.api.gameval.ItemID.*;
 
 /**
  * Task 11: the hover boxes of the rings, drawn by this overlay (not RuneLite's tooltip list, which puts the box at the
@@ -66,12 +45,11 @@ public final class OrbTooltips extends Overlay
 	public static final long DWELL_MS = 500;
 	/** Gap between the box and the orbs. */
 	static final int GAP = 6;
-	private static final java.util.List<Orb> ORBS = Orb.STATUS_ORBS;
-
+	private static final List<Orb> ORBS = Orb.STATUS_ORBS;
 	private final SuperOrbsConfig config;
 	private final Client client;
 	private final ToIntFunction<Orb> hover;
-	private final java.util.function.Function<Orb, Rectangle> drawnNow;
+	private final Function<Orb, Rectangle> drawnNow;
 	private final Supplier<Collection<Rectangle>> occupied;
 	private final Supplier<OrbShape> shape;
 	private final BooleanSupplier danger;
@@ -90,15 +68,15 @@ public final class OrbTooltips extends Overlay
 	private final AtomicReference<java.awt.Point> pressed = new AtomicReference<>();
 	/** What the last frame showed (tests and the soak read it): the words, the icons' sprite ids, the box. */
 	private volatile String shownText;
-	private volatile int[] shownIcons = new int[0];
+	private static final int[] EMPTY = {};
+	private volatile int[] shownIcons = EMPTY;
 	private volatile Rectangle shownBox;
 	/** The quick prayer preview the last frame showed (its sprite ids; where, or null when handed to RuneLite). */
-	private volatile int[] shownPreview = new int[0];
+	private volatile int[] shownPreview = EMPTY;
 	private volatile Rectangle shownPreviewBox;
 	private volatile BooleanSupplier runeLiteUnderCursor = () -> true;
 	private volatile Supplier<java.awt.Color> previewBackground = () -> ComponentConstants.STANDARD_BACKGROUND_COLOR;
-	private volatile java.util.function.Predicate<PanelComponent> withOtherTooltips = p -> false;
-
+	private volatile Predicate<PanelComponent> withOtherTooltips = p -> false;
 	/** Watches presses only (never consumes one): a click on a ring hides its box until the mouse leaves it. */
 	private final MouseAdapter presses = new MouseAdapter()
 	{
@@ -109,10 +87,9 @@ public final class OrbTooltips extends Overlay
 			return e;
 		}
 	};
-
-	public OrbTooltips(SuperOrbsConfig config, Client client, ToIntFunction<Orb> hover, java.util.function.Function<Orb, Rectangle> drawnNow,
-		Supplier<Collection<Rectangle>> occupied, BooleanSupplier danger, LongSupplier clock, Supplier<Vitals> vitals,
-		QuickPrayerIcons icons, Supplier<Integer> enduranceCharges, Runnable step, Supplier<OrbShape> shape)
+	public OrbTooltips(SuperOrbsConfig config, Client client, ToIntFunction<Orb> hover, Function<Orb, Rectangle> drawnNow,
+					   Supplier<Collection<Rectangle>> occupied, BooleanSupplier danger, LongSupplier clock, Supplier<Vitals> vitals,
+					   QuickPrayerIcons icons, Supplier<Integer> enduranceCharges, Runnable step, Supplier<OrbShape> shape)
 	{
 		this.config = config;
 		this.client = client;
@@ -173,7 +150,7 @@ public final class OrbTooltips extends Overlay
 	 * a way to add a box to its tooltips (false when there is none; the preview is then drawn as Opposite).
 	 */
 	public void usePreview(BooleanSupplier underCursor, Supplier<java.awt.Color> background,
-		java.util.function.Predicate<PanelComponent> withOthers)
+						   Predicate<PanelComponent> withOthers)
 	{
 		runeLiteUnderCursor = underCursor;
 		previewBackground = background;
@@ -184,9 +161,9 @@ public final class OrbTooltips extends Overlay
 	public Dimension render(Graphics2D g)
 	{
 		shownText = null;
-		shownIcons = new int[0];
+		shownIcons = EMPTY;
 		shownBox = null;
-		shownPreview = new int[0];
+		shownPreview = EMPTY;
 		shownPreviewBox = null;
 		try
 		{
@@ -205,7 +182,7 @@ public final class OrbTooltips extends Overlay
 	private void draw(Graphics2D g)
 	{
 		Orb orb = hovered();
-		java.awt.Point press = pressed.getAndSet(null);
+		var press = pressed.getAndSet(null);
 		if (client.isMenuOpen())
 		{
 			// Fable review m6: the hover map is empty while a menu is open; keep the orb and its click, so picking an
@@ -220,17 +197,12 @@ public final class OrbTooltips extends Overlay
 			clicked = false;
 		}
 		if (orb == null)
-		{
 			return;
-		}
-		Rectangle ring = drawnNow.apply(orb);
+		var ring = drawnNow.apply(orb);
 		if (ring == null)
-		{
 			return;
-		}
 		clicked |= press != null && shape.get().containsPixel(ring, press.x, press.y, ring.width / 2.0);
-		if (orb == Orb.PRAYER && config.quickPrayerPreview()
-			&& config.quickPrayerPreviewPlace() != com.superorbs.model.QuickPreviewPlace.IN_HOVER_BOX)
+		if (orb == Orb.PRAYER && config.quickPrayerPreview() && config.quickPrayerPreviewPlace() != QuickPreviewPlace.IN_HOVER_BOX)
 		{
 			try
 			{
@@ -239,7 +211,7 @@ public final class OrbTooltips extends Overlay
 			catch (RuntimeException | LinkageError e)
 			{
 				Failsafe.reportAlone(log, "the quick prayer preview", e);
-				shownPreview = new int[0];
+				shownPreview = EMPTY;
 				shownPreviewBox = null;
 			}
 		}
@@ -249,75 +221,68 @@ public final class OrbTooltips extends Overlay
 			return;
 		}
 		if (clicked || clock.getAsLong() - dwellStart < DWELL_MS)
-		{
 			return;
-		}
-		Vitals v = vitals.get();
+		var v = vitals.get();
 		if (v == null || !v.loggedIn)
-		{
 			return;
-		}
 		String text = null;
-		int[] quick = new int[0];
+		var quick = EMPTY;
 		switch (orb)
 		{
-			case HP:
-				text = config.hpTooltip() ? hpText(v) : null;
-				break;
-			case PRAYER:
-				boolean timeOnly = config.prayerTextMode() == PrayerTextMode.TIME_ONLY
-					&& config.showNumber_PRAYER() && v.anyPrayerOn && v.prayerSeconds.isPresent();
-				if (config.prayerTooltip() || timeOnly)
+		case HP:
+			text = config.hpTooltip() ? hpText(v) : null;
+			break;
+		case PRAYER:
+			boolean timeOnly = config.prayerTextMode() == PrayerTextMode.TIME_ONLY && config.showNumber_PRAYER() && v.anyPrayerOn && v.prayerSeconds.isPresent();
+			if (config.prayerTooltip() || timeOnly)
+			{
+				text = prayerText(v);
+				if (timeOnly)
+					text = "Prayer points: " + v.prayer + "/" + v.prayerMax + BR + text;
+			}
+			if (config.prayerDosePreview() && v.doseName != null && v.prayerMax > 0 && v.prayer >= 0)
+			{
+				int gain = Math.min(v.doseRestore, Math.max(0, v.prayerMax - v.prayer));
+				text = (text == null ? "" : text + BR) + v.doseName + ": +" + gain + " points (" + (v.doseRestore - gain) + " wasted)";
+			}
+			if (config.quickPrayerPreview() && config.quickPrayerPreviewPlace() == QuickPreviewPlace.IN_HOVER_BOX)
+			{
+				// the quick prayer preview joins this box (one box, never a second one beside it)
+				var words = text == null ? "Quick prayers" : text;
+				if (QuickPrayerIcons.ruinous(client))
 				{
-					text = prayerText(v);
-					if (timeOnly)
-					{
-						text = "Prayer points: " + v.prayer + "/" + v.prayerMax + BR + text;
-					}
+					text = words + BR + "Quick-prayer icons are unavailable for Ruinous Powers";
 				}
-				if (config.quickPrayerPreview()
-					&& config.quickPrayerPreviewPlace() == com.superorbs.model.QuickPreviewPlace.IN_HOVER_BOX)
+				else
 				{
-					// the quick prayer preview joins this box (one box, never a second one beside it)
-					String words = text == null ? "Quick prayers" : text;
-					if (QuickPrayerIcons.ruinous(client))
-					{
-						text = words + BR + "Quick-prayer icons are unavailable for Ruinous Powers";
-					}
-					else
-					{
-						quick = QuickPrayerIcons.chosen(client);
-						text = quick.length == 0 && text == null ? words + BR + "None chosen" : words;
-					}
+					quick = QuickPrayerIcons.chosen(client);
+					text = quick.length == 0 && text == null ? words + BR + "None chosen" : words;
 				}
-				break;
-			case RUN:
-				text = config.runTooltip() ? runText(v.runEnergyRaw, runInputs(v)) : null;
-				break;
-			default:
-				text = config.specTooltip() ? specText(v) : null;
-				break;
+			}
+			break;
+		case RUN:
+			text = config.runTooltip() ? runText(v.runEnergyRaw, runInputs(v)) : null;
+			break;
+		default:
+			text = config.specTooltip() ? specText(v) : null;
+			break;
 		}
 		if (text == null)
-		{
 			return;
-		}
-		PanelComponent panel = new PanelComponent();
+		var panel = new PanelComponent();
 		panel.setBackgroundColor(ComponentConstants.STANDARD_BACKGROUND_COLOR);
 		for (String line : text.split(BR))
-		{
 			panel.getChildren().add(LineComponent.builder().left(line).build());
-		}
 		List<Integer> drawnIcons = new ArrayList<>();
 		if (quick.length > 0)
 		{
-			PanelComponent row = new PanelComponent();
+			var row = new PanelComponent();
 			row.setOrientation(ComponentOrientation.HORIZONTAL);
 			row.setBorder(new Rectangle());
 			row.setBackgroundColor(null);
 			for (int id : quick)
 			{
-				BufferedImage img = icons.icon(id);
+				var img = icons.icon(id);
 				if (img != null)
 				{
 					row.getChildren().add(new ImageComponent(img));
@@ -325,19 +290,17 @@ public final class OrbTooltips extends Overlay
 				}
 			}
 			if (!drawnIcons.isEmpty())
-			{
 				panel.getChildren().add(row);
-			}
 		}
 		// laid out on scratch every frame: the panel sizes its background from its previous layout, and the icons
 		// actually drawn (a sprite can load late) decide the size
-		Dimension size = measure(panel, g);
-		List<Rectangle> keepClear = keepClear();
-		Dimension canvas = client.getRealDimensions();
-		Rectangle viewport = canvas == null
-			? new Rectangle(0, 0, client.getCanvasWidth(), client.getCanvasHeight())
-			: new Rectangle(canvas);
-		Rectangle at = place(size, keepClear, MOUSE_OVER_TEXT, ring, viewport);
+		var size = measure(panel, g);
+		var keepClear = keepClear();
+		var canvas = client.getRealDimensions();
+		var viewport = canvas == null
+						   ? new Rectangle(0, 0, client.getCanvasWidth(), client.getCanvasHeight())
+						   : new Rectangle(canvas);
+		var at = place(size, keepClear, MOUSE_OVER_TEXT, ring, viewport);
 		if (at == null)
 		{
 			return; // no room anywhere without covering an orb: no box
@@ -345,11 +308,9 @@ public final class OrbTooltips extends Overlay
 		panel.setPreferredLocation(at.getLocation());
 		panel.render(g);
 		shownText = text;
-		int[] ids = new int[drawnIcons.size()];
+		var ids = new int[drawnIcons.size()];
 		for (int i = 0; i < ids.length; i++)
-		{
 			ids[i] = drawnIcons.get(i);
-		}
 		shownIcons = ids;
 		shownBox = at;
 	}
@@ -360,36 +321,27 @@ public final class OrbTooltips extends Overlay
 	 */
 	private void drawPreview(Graphics2D g)
 	{
-		Vitals v = vitals.get();
+		var v = vitals.get();
 		if (v == null || !v.loggedIn || QuickPrayerIcons.ruinous(client))
-		{
 			return;
-		}
 		List<Integer> drawn = new ArrayList<>();
-		PanelComponent panel = QuickPrayerPreview.panel(QuickPrayerIcons.chosen(client), icons, previewBackground.get(), drawn);
+		var panel = QuickPrayerPreview.panel(QuickPrayerIcons.chosen(client), icons, previewBackground.get(), drawn);
 		if (drawn.isEmpty())
-		{
 			return;
-		}
-		int[] ids = new int[drawn.size()];
+		var ids = new int[drawn.size()];
 		for (int i = 0; i < ids.length; i++)
-		{
 			ids[i] = drawn.get(i);
-		}
-		if (config.quickPrayerPreviewPlace() == com.superorbs.model.QuickPreviewPlace.WITH_OTHERS
-			&& withOtherTooltips.test(panel))
+		if (config.quickPrayerPreviewPlace() == QuickPreviewPlace.WITH_OTHERS && withOtherTooltips.test(panel))
 		{
 			shownPreview = ids;
 			return;
 		}
-		net.runelite.api.Point m = client.getMouseCanvasPosition();
+		var m = client.getMouseCanvasPosition();
 		if (m == null)
-		{
 			return;
-		}
-		Dimension size = measure(panel, g);
-		java.awt.Point at = QuickPrayerPreview.opposite(size, m.getX(), m.getY(), client.getCanvasWidth(),
-			client.getCanvasHeight(), runeLiteUnderCursor.getAsBoolean());
+		var size = measure(panel, g);
+		var at = QuickPrayerPreview.opposite(size, m.getX(), m.getY(), client.getCanvasWidth(),
+											 client.getCanvasHeight(), runeLiteUnderCursor.getAsBoolean());
 		panel.setPreferredLocation(at);
 		panel.render(g);
 		shownPreview = ids;
@@ -399,22 +351,20 @@ public final class OrbTooltips extends Overlay
 	/** The box's size, laid out on a scratch picture with the same font (nothing reaches the screen). */
 	private static Dimension measure(PanelComponent panel, Graphics2D like)
 	{
-		BufferedImage scratch = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D s = scratch.createGraphics();
+		var scratch = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+		var s = scratch.createGraphics();
 		try
 		{
 			s.setFont(like.getFont());
 			s.setRenderingHints(like.getRenderingHints());
 			// a panel reports the size of its previous layout, one pass late per level of nesting (the icon row is a
 			// panel inside the panel): lay it out until the answer stops changing
-			Dimension d = panel.render(s);
+			var d = panel.render(s);
 			for (int pass = 0; pass < 4; pass++)
 			{
-				Dimension next = panel.render(s);
+				var next = panel.render(s);
 				if (next != null && next.equals(d))
-				{
 					break;
-				}
 				d = next;
 			}
 			return d == null ? new Dimension(0, 0) : d;
@@ -440,25 +390,23 @@ public final class OrbTooltips extends Overlay
 	/** A drawn ring's disc square grown to its outermost painted band, plus a pixel. */
 	public static Rectangle ringReach(Rectangle disc)
 	{
-		int half = Math.min(disc.width, disc.height) / 2; // a bar's bands follow its thickness
+		int half = min(disc.width, disc.height) / 2; // a bar's bands follow its thickness
 		// the outermost band, or the number's own box where it reaches further (small sizes)
-		int reach = Math.max(OrbPainter.outerReach(half), OrbPainter.pad(half / 16.0));
-		int grow = Math.max(0, reach - half) + 1;
-		Rectangle r = new Rectangle(disc);
+		int reach = max(OrbPainter.outerReach(half), OrbPainter.pad(half / 16.0));
+		int grow = max(0, reach - half) + 1;
+		var r = new Rectangle(disc);
 		r.grow(grow, grow);
 		return r;
 	}
 
 	private void addIfShown(List<Rectangle> out, int widgetId)
 	{
-		Widget w = client.getWidget(widgetId);
+		var w = client.getWidget(widgetId);
 		if (w != null && !w.isHidden() && w.getOpacity() < 255)
 		{
-			Rectangle b = w.getBounds();
+			var b = w.getBounds();
 			if (b != null && b.width > 0 && b.height > 0)
-			{
 				out.add(b);
-			}
 		}
 	}
 
@@ -470,24 +418,18 @@ public final class OrbTooltips extends Overlay
 	public static Rectangle place(Dimension size, List<Rectangle> keepClear, List<Rectangle> alsoClear, Rectangle ring, Rectangle canvas)
 	{
 		if (keepClear.isEmpty() || size.width <= 0 || size.height <= 0)
-		{
 			return null;
-		}
-		Rectangle group = new Rectangle(keepClear.get(0));
+		var group = new Rectangle(keepClear.get(0));
 		for (Rectangle r : keepClear)
-		{
 			group.add(r);
-		}
-		Rectangle near = ring != null ? ring : group;
+		var near = ring != null ? ring : group;
 		// the hovered ring with what hangs on it (its label strip under the ring): the box goes beside both
-		Rectangle reach = ringReach(near);
-		Rectangle own = new Rectangle(reach);
+		var reach = ringReach(near);
+		var own = new Rectangle(reach);
 		for (Rectangle r : keepClear)
 		{
 			if (gap(r, reach) <= 2)
-			{
 				own.add(r);
-			}
 		}
 		for (Rectangle around : new Rectangle[] {group, own})
 		{
@@ -500,9 +442,8 @@ public final class OrbTooltips extends Overlay
 			java.util.Arrays.sort(sides, (a, b) -> Integer.compare(b[0], a[0]));
 			for (int[] side : sides)
 			{
-				Rectangle at = beside(side[1], around, near, size, canvas);
-				if (at != null && canvas.contains(at) && clear(at, keepClear) && clear(at, alsoClear)
-					&& (around != group || gap(at, ringReach(near)) <= Math.max(near.width, near.height)))
+				var at = beside(side[1], around, near, size, canvas);
+				if (at != null && canvas.contains(at) && clear(at, keepClear) && clear(at, alsoClear) && (around != group || gap(at, ringReach(near)) <= max(near.width, near.height)))
 				{
 					return at;
 				}
@@ -514,9 +455,9 @@ public final class OrbTooltips extends Overlay
 	/** Second review m11: pixels between two boxes (0 when they touch or overlap). */
 	public static int gap(Rectangle a, Rectangle b)
 	{
-		int dx = Math.max(0, Math.max(a.x - (b.x + b.width), b.x - (a.x + a.width)));
-		int dy = Math.max(0, Math.max(a.y - (b.y + b.height), b.y - (a.y + a.height)));
-		return Math.max(dx, dy);
+		int dx = max(0, max(a.x - (b.x + b.width), b.x - (a.x + a.width)));
+		int dy = max(0, max(a.y - (b.y + b.height), b.y - (a.y + a.height)));
+		return max(dx, dy);
 	}
 
 	private static Rectangle beside(int side, Rectangle around, Rectangle near, Dimension size, Rectangle canvas)
@@ -547,7 +488,7 @@ public final class OrbTooltips extends Overlay
 
 	private static int clamp(int v, int lo, int hi)
 	{
-		return Math.max(lo, Math.min(v, hi));
+		return max(lo, min(v, hi));
 	}
 
 	private static boolean clear(Rectangle box, List<Rectangle> keepClear)
@@ -555,9 +496,7 @@ public final class OrbTooltips extends Overlay
 		for (Rectangle r : keepClear)
 		{
 			if (box.intersects(r))
-			{
 				return false;
-			}
 		}
 		return true;
 	}
@@ -569,7 +508,7 @@ public final class OrbTooltips extends Overlay
 	private Orb hovered()
 	{
 		net.runelite.api.Point m = null;
-		OrbShape drawnShape = shape.get();
+		var drawnShape = shape.get();
 		for (Orb o : ORBS)
 		{
 			int level = hover.applyAsInt(o);
@@ -577,23 +516,17 @@ public final class OrbTooltips extends Overlay
 			{
 				continue;
 			}
-			Rectangle r = drawnNow.apply(o);
+			var r = drawnNow.apply(o);
 			if (r == null)
-			{
 				continue;
-			}
 			if (m == null)
 			{
 				m = client.getMouseCanvasPosition();
 				if (m == null)
-				{
 					return null;
-				}
 			}
 			if (drawnShape.containsPixel(r, m.getX(), m.getY(), r.width / 2.0))
-			{
 				return o;
-			}
 		}
 		return null;
 	}
@@ -605,7 +538,7 @@ public final class OrbTooltips extends Overlay
 	/** Game ticks as m:ss, rounded up (a pending event never reads 0:00). */
 	static String clock(int ticks)
 	{
-		return seconds((Math.max(0, ticks) * 6 + 9) / 10);
+		return seconds((max(0, ticks) * 6 + 9) / 10);
 	}
 
 	static String seconds(int s)
@@ -624,11 +557,11 @@ public final class OrbTooltips extends Overlay
 	/** Hitpoints: the next poison or venom hit (damage, when, when it wears off) and the next hitpoint change. */
 	static String hpText(Vitals v)
 	{
-		StringBuilder b = new StringBuilder();
+		var b = new StringBuilder();
 		if (v.poisonVarp > 0 && v.poisonActive)
 		{
 			boolean venom = v.poisonVarp >= VENOM;
-			int damage = venom ? Math.min(20, (v.poisonVarp - (VENOM - 3)) * 2) : (v.poisonVarp + 4) / 5;
+			int damage = venom ? min(20, (v.poisonVarp - (VENOM - 3)) * 2) : (v.poisonVarp + 4) / 5;
 			line(b, timed("Next " + (venom ? "venom" : "poison") + " hit: " + damage + " in ", v.poisonTicks, v.poisonExact));
 			if (!venom)
 			{
@@ -641,16 +574,14 @@ public final class OrbTooltips extends Overlay
 			line(b, timed("Next hitpoint in ", v.hpRegenTicks, v.hpRegenExact));
 		}
 		else if (v.hp > v.hpMax)
-		{
 			line(b, timed("Boost drops by 1 in ", v.hpRegenTicks, v.hpRegenExact));
-		}
 		return b.length() == 0 ? null : b.toString();
 	}
 
 	/** Prayer: time left at the current drain (always an estimate: a restore or a switch changes it) and the bonus. */
 	static String prayerText(Vitals v)
 	{
-		StringBuilder b = new StringBuilder();
+		var b = new StringBuilder();
 		if (v.prayer == 0)
 		{
 			line(b, "No prayer points left");
@@ -661,12 +592,10 @@ public final class OrbTooltips extends Overlay
 		}
 		else
 		{
-			OptionalInt s = v.prayerSeconds;
+			var s = v.prayerSeconds;
 			line(b, "Time left: " + (s.isPresent() ? seconds(s.getAsInt()) : "?") + EST);
 			if (v.regenPotionActive)
-			{
 				line(b, "Drain only. Potion restores extra points.");
-			}
 		}
 		// an item RuneLite has no stats for counts 0 here: the sum is then labelled, never shown as exact (R5)
 		line(b, "Prayer bonus: " + (v.prayerBonus >= 0 ? "+" : "") + v.prayerBonus + (v.prayerBonusKnown ? "" : EST));
@@ -676,19 +605,15 @@ public final class OrbTooltips extends Overlay
 	/** Special attack: stacked resources, what the current energy covers, and the time to full energy. */
 	static String specText(Vitals v)
 	{
-		StringBuilder b = new StringBuilder();
+		var b = new StringBuilder();
 		int e = v.specEnergy;
-		int period = Math.max(1, v.specRegenPeriod);
+		int period = max(1, v.specRegenPeriod);
 		boolean exact = v.specRegenExact;
 		if (v.soulreaperWielded)
-		{
 			line(b, "Soulreaper stacks: " + v.soulStacks + "/5");
-		}
 		if (v.rondacheWorn)
-		{
 			line(b, "Rondache charges: " + v.rondacheCharges + "/20 (10 per attack)");
-		}
-		OptionalInt costOf = v.weaponHasSpecial && !v.soulreaperWielded ? v.weaponCost : OptionalInt.empty();
+		var costOf = v.weaponHasSpecial && !v.soulreaperWielded ? v.weaponCost : OptionalInt.empty();
 		if (costOf.isPresent() && costOf.getAsInt() > 0)
 		{
 			int cost = costOf.getAsInt();
@@ -702,9 +627,7 @@ public final class OrbTooltips extends Overlay
 			}
 		}
 		if (e < 100)
-		{
 			line(b, timed("Full energy in ", ticksToReach(e, 100, v.specRegenTicks, period), exact));
-		}
 		return b.length() == 0 ? null : b.toString();
 	}
 
@@ -712,7 +635,7 @@ public final class OrbTooltips extends Overlay
 	private static int ticksToReach(int energy, int target, int ticksLeft, int period)
 	{
 		int steps = (target - energy + 9) / 10;
-		return steps <= 0 ? 0 : Math.max(1, ticksLeft) + (steps - 1) * period;
+		return steps <= 0 ? 0 : max(1, ticksLeft) + (steps - 1) * period;
 	}
 
 	/** What the run estimate needs beyond the reading; read from the game only while the run ring is hovered. */
@@ -742,8 +665,8 @@ public final class OrbTooltips extends Overlay
 	/** Run: time to empty while running and to full while resting (core Run Energy's formulas), and the weight. */
 	static String runText(int energy, RunInputs in)
 	{
-		StringBuilder b = new StringBuilder();
-		int w = Math.min(Math.max(in.weight, 0), 64);
+		var b = new StringBuilder();
+		int w = min(max(in.weight, 0), 64);
 		int loss = (int) ((60 + (67 * w / 64)) * (1 - in.agility / 300.0));
 		if (in.stamina)
 		{
@@ -764,13 +687,13 @@ public final class OrbTooltips extends Overlay
 		}
 		else
 		{
-			int ticks = (int) Math.ceil(energy / (double) Math.max(1, loss));
+			int ticks = (int) ceil(energy / (double) max(1, loss));
 			line(b, "Run to empty: " + clock(ticks) + EST);
 		}
 		if (energy < 10000)
 		{
 			double rate = (25 + in.agility / 6.0) * (1.0 + in.gracefulBoost / 100.0);
-			line(b, "Rest to full: " + seconds((int) Math.ceil((10000 - energy) / rate)) + EST);
+			line(b, "Rest to full: " + seconds((int) ceil((10000 - energy) / rate)) + EST);
 		}
 		line(b, "Weight: " + in.weight + " kg");
 		return b.toString();
@@ -779,9 +702,7 @@ public final class OrbTooltips extends Overlay
 	private static void line(StringBuilder b, String s)
 	{
 		if (b.length() > 0)
-		{
 			b.append(BR);
-		}
 		b.append(s);
 	}
 
@@ -789,20 +710,20 @@ public final class OrbTooltips extends Overlay
 
 	private RunInputs runInputs(Vitals v)
 	{
-		ItemContainer worn = client.getItemContainer(InventoryID.WORN);
-		Item[] items = worn == null ? new Item[0] : worn.getItems();
+		var worn = client.getItemContainer(InventoryID.WORN);
+		var items = worn == null ? new Item[0] : worn.getItems();
 		return new RunInputs(client.getWeight(), client.getBoostedSkillLevel(Skill.AGILITY), v.stamina,
-			worn != null && worn.count(ItemID.RING_OF_ENDURANCE) == 1, enduranceCharges.get(), gracefulBoost(items));
+							 worn != null && worn.count(RING_OF_ENDURANCE) == 1, enduranceCharges.get(), gracefulBoost(items));
 	}
 
 	/** Core Run Energy's graceful pieces: slot, boost, base items (all variations count). */
 	private static final int[][] GRACEFUL = {
-		{EquipmentInventorySlot.HEAD.getSlotIdx(), 3, ItemID.GRACEFUL_HOOD},
-		{EquipmentInventorySlot.BODY.getSlotIdx(), 4, ItemID.GRACEFUL_TOP},
-		{EquipmentInventorySlot.LEGS.getSlotIdx(), 4, ItemID.GRACEFUL_LEGS},
-		{EquipmentInventorySlot.GLOVES.getSlotIdx(), 3, ItemID.GRACEFUL_GLOVES},
-		{EquipmentInventorySlot.BOOTS.getSlotIdx(), 3, ItemID.GRACEFUL_BOOTS},
-		{EquipmentInventorySlot.CAPE.getSlotIdx(), 3, ItemID.GRACEFUL_CAPE, ItemID.SKILLCAPE_AGILITY, ItemID.SKILLCAPE_MAX_WORN},
+		{EquipmentInventorySlot.HEAD.getSlotIdx(), 3, GRACEFUL_HOOD},
+		{EquipmentInventorySlot.BODY.getSlotIdx(), 4, GRACEFUL_TOP},
+		{EquipmentInventorySlot.LEGS.getSlotIdx(), 4, GRACEFUL_LEGS},
+		{EquipmentInventorySlot.GLOVES.getSlotIdx(), 3, GRACEFUL_GLOVES},
+		{EquipmentInventorySlot.BOOTS.getSlotIdx(), 3, GRACEFUL_BOOTS},
+		{EquipmentInventorySlot.CAPE.getSlotIdx(), 3, GRACEFUL_CAPE, SKILLCAPE_AGILITY, SKILLCAPE_MAX_WORN},
 	};
 	private static final int FULL_SET_BONUS = 10;
 	private static volatile Set<Integer>[] gracefulItems;
@@ -810,7 +731,7 @@ public final class OrbTooltips extends Overlay
 	@SuppressWarnings("unchecked")
 	private static Set<Integer>[] gracefulItems()
 	{
-		Set<Integer>[] g = gracefulItems;
+		var g = gracefulItems;
 		if (g == null)
 		{
 			g = new Set[GRACEFUL.length];
@@ -818,9 +739,7 @@ public final class OrbTooltips extends Overlay
 			{
 				g[i] = new HashSet<>();
 				for (int k = 2; k < GRACEFUL[i].length; k++)
-				{
 					g[i].addAll(ItemVariationMapping.getVariations(GRACEFUL[i][k]));
-				}
 			}
 			gracefulItems = g;
 		}
@@ -829,7 +748,7 @@ public final class OrbTooltips extends Overlay
 
 	static int gracefulBoost(Item[] items)
 	{
-		Set<Integer>[] sets = gracefulItems();
+		var sets = gracefulItems();
 		int boost = 0;
 		int total = 0;
 		for (int i = 0; i < GRACEFUL.length; i++)
@@ -837,9 +756,7 @@ public final class OrbTooltips extends Overlay
 			int slot = GRACEFUL[i][0];
 			total += GRACEFUL[i][1];
 			if (slot < items.length && items[slot] != null && sets[i].contains(items[slot].getId()))
-			{
 				boost += GRACEFUL[i][1];
-			}
 		}
 		return boost == total ? boost + FULL_SET_BONUS : boost;
 	}

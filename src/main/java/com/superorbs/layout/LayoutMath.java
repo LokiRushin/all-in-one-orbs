@@ -2,19 +2,14 @@ package com.superorbs.layout;
 
 import com.superorbs.model.Orb;
 import java.awt.Point;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
+import java.util.*;
+import static java.lang.Math.*;
 
 /** Pure layout maths: where each orb centre sits, and in which order. */
 public final class LayoutMath
 {
 	/** Widest angular step allowed between neighbours on the arc. */
-	private static final double MAX_ARC_STEP = Math.toRadians(40);
-
+	private static final double MAX_ARC_STEP = toRadians(40);
 	private LayoutMath()
 	{
 	}
@@ -32,25 +27,25 @@ public final class LayoutMath
 		{
 			switch (a)
 			{
-				case COLUMN:
-					out.add(new Point(0, (int) Math.round(i * step)));
-					break;
-				case GRID_2X2:
-					out.add(new Point((int) Math.round((i % 2) * step), (int) Math.round((i / 2) * step)));
-					break;
-				case ARC:
-				{
-					double angle = arcRadius <= 0 ? 0 : 2 * Math.asin(Math.min(1.0, step / (2.0 * arcRadius)));
-					double phi = i * angle;
-					out.add(new Point(
-						(int) Math.round(arcCentre.x - arcRadius * Math.cos(phi)),
-						(int) Math.round(arcCentre.y + arcRadius * Math.sin(phi))));
-					break;
-				}
-				case ROW:
-				default:
-					out.add(new Point((int) Math.round(i * step), 0));
-					break;
+			case COLUMN:
+				out.add(new Point(0, (int) round(i * step)));
+				break;
+			case GRID_2X2:
+				out.add(new Point((int) round((i % 2) * step), (int) round((i / 2) * step)));
+				break;
+			case ARC:
+			{
+				double angle = arcRadius <= 0 ? 0 : 2 * asin(min(1.0, step / (2.0 * arcRadius)));
+				double phi = i * angle;
+				out.add(new Point(
+					(int) round(arcCentre.x - arcRadius * cos(phi)),
+					(int) round(arcCentre.y + arcRadius * sin(phi))));
+				break;
+			}
+			case ROW:
+			default:
+				out.add(new Point((int) round(i * step), 0));
+				break;
 			}
 		}
 		return out;
@@ -60,8 +55,8 @@ public final class LayoutMath
 	public static int arcRadius(int base, int spacing, double scale)
 	{
 		double chord = spacing * scale;
-		double needed = chord / (2 * Math.sin(MAX_ARC_STEP / 2));
-		return (int) Math.ceil(Math.max(base * scale, needed));
+		double needed = chord / (2 * sin(MAX_ARC_STEP / 2));
+		return (int) ceil(max(base * scale, needed));
 	}
 
 	/**
@@ -78,38 +73,30 @@ public final class LayoutMath
 			{
 				Orb o = parse(tok);
 				if (o != null && seen.add(o))
-				{
 					all.add(o);
-				}
 			}
 		}
 		for (Orb o : Orb.values())
 		{
 			if (seen.add(o))
-			{
 				all.add(o);
-			}
 		}
 		List<Orb> out = new ArrayList<>();
 		for (Orb o : all)
 		{
 			if (enabled.contains(o))
-			{
 				out.add(o);
-			}
 		}
 		return Collections.unmodifiableList(out);
 	}
 
 	private static Orb parse(String tok)
 	{
-		String t = tok.trim().toUpperCase(Locale.ROOT);
+		var t = tok.trim().toUpperCase(Locale.ROOT);
 		for (Orb o : Orb.values())
 		{
 			if (o.name().equals(t))
-			{
 				return o;
-			}
 		}
 		return null;
 	}

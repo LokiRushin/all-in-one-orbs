@@ -39,13 +39,9 @@ public final class PrayerAlerts
 	public static Breathing rim(boolean lowPrayerRim, boolean quickPrayerReminder, boolean regenPotionReminder)
 	{
 		if (lowPrayerRim)
-		{
 			return Breathing.RED;
-		}
 		if (quickPrayerReminder)
-		{
 			return Breathing.AMBER;
-		}
 		return regenPotionReminder ? Breathing.SOFT : Breathing.NONE;
 	}
 }

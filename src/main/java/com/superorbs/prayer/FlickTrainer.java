@@ -19,9 +19,7 @@
  */
 package com.superorbs.prayer;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.*;
 import java.util.function.IntSupplier;
 
 /**
@@ -93,18 +91,14 @@ public final class FlickTrainer
 	{
 		long since = clock.sinceTick(nowMs);
 		if (since < 0)
-		{
 			return;
-		}
 		long offset = since + Math.max(0, latencyMs.getAsInt());
 		double tick = tickMs();
 		if (offset >= tick)
 		{
 			// the click reaches the game in the next tick: it counts there (One Tick Flick does the same)
 			if (offset < 2 * tick)
-			{
 				next.add(new Click((int) Math.round(offset - tick), target, targetWasOn, activeBefore));
-			}
 			return;
 		}
 		current.add(new Click((int) offset, target, targetWasOn, activeBefore));
@@ -158,9 +152,7 @@ public final class FlickTrainer
 	{
 		List<Double> out = new ArrayList<>(current.size());
 		for (Click c : current)
-		{
 			out.add(c.offset / tickMs());
-		}
 		return Collections.unmodifiableList(out);
 	}
 
@@ -213,11 +205,9 @@ public final class FlickTrainer
 			marks = NONE;
 			return;
 		}
-		double[] m = new double[current.size()];
+		var m = new double[current.size()];
 		for (int i = 0; i < m.length; i++)
-		{
 			m[i] = current.get(i).offset / tickMs();
-		}
 		marks = m;
 	}
 }

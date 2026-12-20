@@ -187,9 +187,12 @@ public class FrameCostTest
 		// and +3/+4 config reads (its switch); widget calls unchanged
 		// review 2, item 8: the prayers are read from their varps, 30 switches only when those change (was 56); with no
 		// game part hidden, GameParts reads only the four minimap masks (getWidget 175 / 197 -> 121 / 143)
-		// Check the twelve game tooltip widgets once per frame for all orbs.
-		pin("GROUP", steadyFrame(), 760, 133, 0, 170);
-		pin("SINGLE", steadyFrame("groupOrbs", false), 820, 155, 0, 171);
+		// owner 2026-12-13, Detached minimap on by default: +2 getWidget (the minimap container looked up for the
+		// layout cache's inputs, both layouts while none is shown, as in this harness); widget calls unchanged
+		// owner 2026-12-13, no orb over the game's tooltips: +12 getWidget (the 12 tooltip widgets, once per frame)
+		pin("GROUP", steadyFrame(), 760, 135, 0, 170);
+		// owner 2026-12-15, Snap when dragging: +1 config read on the single-orb frame (its switch)
+		pin("SINGLE", steadyFrame("groupOrbs", false), 820, 157, 0, 172);
 	}
 
 	@Test
@@ -237,7 +240,7 @@ public class FrameCostTest
 	}
 
 	@Test
-	public void hoveringABarLeavesItsButtonInPlace()
+	public void onlyTheHoveredBarMoves()
 	{
 		GameToScreen g = BarsGameToScreenTest.bars("barLength_PRAYER", 200);
 		try
@@ -282,5 +285,33 @@ public class FrameCostTest
 			g.shutDown();
 		}
 		controls.assertNative();
+	}
+
+	// ported from the fixes-only release (hotfix 2026-12-16)
+	@Test
+	public void hoveringABarLeavesItsButtonInPlace()
+	{
+		GameToScreen g = BarsGameToScreenTest.bars("barLength_PRAYER", 200);
+		try
+		{
+			java.awt.Rectangle face = BarsGameToScreenTest.settle(g).canvas.get(Orb.PRAYER);
+			Fake box = g.gameOrb(Orb.PRAYER)[0];
+			for (int y : new int[] {face.y + 3, face.y + face.height - 4})
+			{
+				// tester 2026-12-12: the button is the whole bar, so nothing has to follow the pointer: no write at all
+				Mockito.clearInvocations(box.w);
+				g.mouseAt((int) face.getCenterX(), y, 0);
+				g.frame();
+				assertEquals(0, g.plugin.frameWrites);
+				Mockito.verify(box.w, Mockito.never()).setForcedPosition(anyInt(), anyInt());
+				assertTrue(g.gameOrb(Orb.PRAYER)[1].w.getBounds().contains((int) face.getCenterX(), y));
+				g.frame();
+				assertEquals(0, g.plugin.frameWrites);
+			}
+		}
+		finally
+		{
+			g.shutDown();
+		}
 	}
 }

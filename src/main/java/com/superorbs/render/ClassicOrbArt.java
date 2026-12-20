@@ -1,9 +1,8 @@
 package com.superorbs.render;
 
-import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.Shape;
+import java.awt.*;
 import java.awt.image.BufferedImage;
+import static java.lang.Math.*;
 
 /** Native artwork, scaled into the same disc as the rings. */
 public final class ClassicOrbArt
@@ -33,7 +32,7 @@ public final class ClassicOrbArt
 	{
 		int gauge = gaugeRadius(radius);
 		int size = 2 * gauge;
-		int filled = state.solidBorder ? 0 : (int) Math.round(size * Math.max(0, Math.min(1, state.level)));
+		int filled = state.solidBorder ? 0 : (int) round(size * max(0, min(1, state.level)));
 		int y = cy - gauge;
 		if (state.customDisc && !state.discColour.equals(lastTint))
 		{
@@ -45,9 +44,21 @@ public final class ClassicOrbArt
 		g.drawImage(state.customDisc ? tintedEmpty : empty, cx - gauge, y, size, size, null);
 		if (filled > 0)
 		{
-			Shape clip = g.getClip();
+			var clip = g.getClip();
 			g.clipRect(cx - gauge, cy + gauge - filled, size, filled);
-			g.drawImage(state.customDisc ? tintedFill : fill, cx - gauge, y, size, size, null);
+			var image = state.customDisc ? tintedFill : fill;
+			if (state.pulse > 0)
+			{
+				var lit = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+				var brush = lit.createGraphics();
+				brush.drawImage(image, 0, 0, size, size, null);
+				brush.setComposite(AlphaComposite.SrcAtop.derive((float) state.pulse));
+				brush.setColor(Color.WHITE);
+				brush.fillRect(0, 0, size, size);
+				brush.dispose();
+				image = lit;
+			}
+			g.drawImage(image, cx - gauge, y, size, size, null);
 			g.setClip(clip);
 		}
 	}
@@ -56,17 +67,17 @@ public final class ClassicOrbArt
 	{
 		int w = source.getWidth();
 		int h = source.getHeight();
-		BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+		var image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
 		for (int y = 0; y < h; y++)
 		{
 			for (int x = 0; x < w; x++)
 			{
 				int pixel = source.getRGB(x, y);
-				int value = Math.max((pixel >> 16) & 255, Math.max((pixel >> 8) & 255, pixel & 255));
+				int value = max((pixel >> 16) & 255, max((pixel >> 8) & 255, pixel & 255));
 				double shade = 0.55 + 0.45 * value / 255;
-				int r = (int) Math.round(colour.getRed() * shade);
-				int g = (int) Math.round(colour.getGreen() * shade);
-				int b = (int) Math.round(colour.getBlue() * shade);
+				int r = (int) round(colour.getRed() * shade);
+				int g = (int) round(colour.getGreen() * shade);
+				int b = (int) round(colour.getBlue() * shade);
 				image.setRGB(x, y, (pixel & 0xFF000000) | (r << 16) | (g << 8) | b);
 			}
 		}
@@ -75,15 +86,15 @@ public final class ClassicOrbArt
 
 	static int gaugeRadius(int radius)
 	{
-		return (int) Math.round(radius * 26.0 / 34);
+		return (int) round(radius * 26.0 / 34);
 	}
 
 
 	void paintFrameAndIcon(Graphics2D g, int cx, int cy, int radius)
 	{
 		g.drawImage(frame, cx - radius, cy - radius, 2 * radius, 2 * radius, null);
-		int w = Math.max(1, (int) Math.round(icon.getWidth() * (2.0 * radius) / 34));
-		int h = Math.max(1, (int) Math.round(icon.getHeight() * (2.0 * radius) / 34));
+		int w = max(1, (int) round(icon.getWidth() * (2.0 * radius) / 34));
+		int h = max(1, (int) round(icon.getHeight() * (2.0 * radius) / 34));
 		g.drawImage(icon, cx - w / 2, cy - h / 2, w, h, null);
 	}
 }

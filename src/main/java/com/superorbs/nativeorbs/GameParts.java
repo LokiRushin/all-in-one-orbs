@@ -1,16 +1,12 @@
 package com.superorbs.nativeorbs;
 
 import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumSet;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
+import java.util.function.Predicate;
 import net.runelite.api.Client;
-import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
+import net.runelite.api.gameval.InterfaceID.*;
+import static java.util.Collections.*;
 
 /**
  * The "Hide game parts" switches: hides minimap, XP orb, world map, store, activity adviser, wiki, compass and Logout-X
@@ -29,39 +25,38 @@ public class GameParts
 		 * both resizable layouts, as Compact Orbs' Minimap.COMPONENTS (CompactOrbsConstants.java:649-682). The fixed
 		 * layout's frame pieces are not listed: not verified.
 		 */
-		MINIMAP(InterfaceID.Toplevel.MINIMAP, InterfaceID.ToplevelOsrsStretch.MINIMAP, InterfaceID.ToplevelPreEoc.MINIMAP,
-			InterfaceID.ToplevelOsm.MINIMAP,
-			InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC9, InterfaceID.ToplevelPreEoc.MAP_MINIMAP_GRAPHIC9,
-			InterfaceID.ToplevelOsrsStretch.MAP_NOCLICK_0, InterfaceID.ToplevelOsrsStretch.MAP_NOCLICK_1,
-			InterfaceID.ToplevelOsrsStretch.MAP_NOCLICK_2, InterfaceID.ToplevelOsrsStretch.MAP_NOCLICK_3,
-			InterfaceID.ToplevelOsrsStretch.MAP_NOCLICK_4, InterfaceID.ToplevelOsrsStretch.MAP_NOCLICK_5,
-			InterfaceID.ToplevelPreEoc.MAP_NOCLICK_0, InterfaceID.ToplevelPreEoc.MAP_NOCLICK_1,
-			InterfaceID.ToplevelPreEoc.MAP_NOCLICK_2, InterfaceID.ToplevelPreEoc.MAP_NOCLICK_3,
-			InterfaceID.ToplevelPreEoc.MAP_NOCLICK_4, InterfaceID.ToplevelPreEoc.MAP_NOCLICK_5),
-		XP_ORB(InterfaceID.Orbs.XP_DROPS, InterfaceID.OrbsNomap.XP_DROPS, InterfaceID.OrbsOsm.XP_DROPS,
-			InterfaceID.OrbsOsmNomap.XP_DROPS),
-		WORLD_MAP(InterfaceID.Orbs.ORB_WORLDMAP, InterfaceID.Orbs.WORLDMAP_BACKING, InterfaceID.Orbs.WORLDMAP,
-			InterfaceID.OrbsNomap.ORB_WORLDMAP, InterfaceID.OrbsNomap.WORLDMAP_BACKING, InterfaceID.OrbsNomap.WORLDMAP,
-			InterfaceID.OrbsOsm.ORB_WORLDMAP, InterfaceID.OrbsOsm.WORLDMAP_BACKING, InterfaceID.OrbsOsm.WORLDMAP,
-			InterfaceID.OrbsOsmNomap.ORB_WORLDMAP, InterfaceID.OrbsOsmNomap.WORLDMAP_BACKING, InterfaceID.OrbsOsmNomap.WORLDMAP),
-		STORE(InterfaceID.Orbs.ORB_STORE, InterfaceID.OrbsNomap.ORB_STORE),
-		ACTIVITY_ADVISER(InterfaceID.Orbs.ORB_CONTENTRECOM, InterfaceID.OrbsNomap.ORB_CONTENTRECOM),
-		WIKI(InterfaceID.Orbs.WIKI, InterfaceID.OrbsNomap.WIKI),
+		MINIMAP(Toplevel.MINIMAP, ToplevelOsrsStretch.MINIMAP, ToplevelPreEoc.MINIMAP,
+				ToplevelOsm.MINIMAP,
+				ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC9, ToplevelPreEoc.MAP_MINIMAP_GRAPHIC9,
+				ToplevelOsrsStretch.MAP_NOCLICK_0, ToplevelOsrsStretch.MAP_NOCLICK_1,
+				ToplevelOsrsStretch.MAP_NOCLICK_2, ToplevelOsrsStretch.MAP_NOCLICK_3,
+				ToplevelOsrsStretch.MAP_NOCLICK_4, ToplevelOsrsStretch.MAP_NOCLICK_5,
+				ToplevelPreEoc.MAP_NOCLICK_0, ToplevelPreEoc.MAP_NOCLICK_1,
+				ToplevelPreEoc.MAP_NOCLICK_2, ToplevelPreEoc.MAP_NOCLICK_3,
+				ToplevelPreEoc.MAP_NOCLICK_4, ToplevelPreEoc.MAP_NOCLICK_5),
+		XP_ORB(Orbs.XP_DROPS, OrbsNomap.XP_DROPS, OrbsOsm.XP_DROPS,
+			   OrbsOsmNomap.XP_DROPS),
+		WORLD_MAP(Orbs.ORB_WORLDMAP, Orbs.WORLDMAP_BACKING, Orbs.WORLDMAP,
+				  OrbsNomap.ORB_WORLDMAP, OrbsNomap.WORLDMAP_BACKING, OrbsNomap.WORLDMAP,
+				  OrbsOsm.ORB_WORLDMAP, OrbsOsm.WORLDMAP_BACKING, OrbsOsm.WORLDMAP,
+				  OrbsOsmNomap.ORB_WORLDMAP, OrbsOsmNomap.WORLDMAP_BACKING, OrbsOsmNomap.WORLDMAP),
+		STORE(Orbs.ORB_STORE, OrbsNomap.ORB_STORE),
+		ACTIVITY_ADVISER(Orbs.ORB_CONTENTRECOM, OrbsNomap.ORB_CONTENTRECOM),
+		WIKI(Orbs.WIKI, OrbsNomap.WIKI),
 		/** The compass picture and its click area. */
-		COMPASS(InterfaceID.Toplevel.MAPCONTAINER_GRAPHIC5, InterfaceID.Toplevel.COMPASSCLICK,
-			InterfaceID.ToplevelOsm.MAP_MINIMAP_GRAPHIC1, InterfaceID.ToplevelOsm.COMPASSCLICK,
-			InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC6, InterfaceID.ToplevelOsrsStretch.COMPASSCLICK,
-			InterfaceID.ToplevelPreEoc.MAP_MINIMAP_GRAPHIC6, InterfaceID.ToplevelPreEoc.COMPASSCLICK),
+		COMPASS(Toplevel.MAPCONTAINER_GRAPHIC5, Toplevel.COMPASSCLICK,
+				ToplevelOsm.MAP_MINIMAP_GRAPHIC1, ToplevelOsm.COMPASSCLICK,
+				ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC6, ToplevelOsrsStretch.COMPASSCLICK,
+				ToplevelPreEoc.MAP_MINIMAP_GRAPHIC6, ToplevelPreEoc.COMPASSCLICK),
 		/** modern resizable only (Compact Orbs :681-682) */
-		LOGOUT_X(InterfaceID.ToplevelPreEoc.STONE10, InterfaceID.ToplevelPreEoc.ICON10),
+		LOGOUT_X(ToplevelPreEoc.STONE10, ToplevelPreEoc.ICON10),
 		/**
 		 * The game's own four orb boxes (both minimap groups). Hidden only while "Hide orbs with the side panel" has
 		 * the panel closed; the one place setHidden is allowed on them (lead ruling, 7b review I1).
 		 */
-		ORB_BOXES(InterfaceID.Orbs.ORB_HEALTH, InterfaceID.Orbs.ORB_PRAYER, InterfaceID.Orbs.ORB_RUNENERGY,
-			InterfaceID.Orbs.ORB_SPECENERGY, InterfaceID.OrbsNomap.ORB_HEALTH, InterfaceID.OrbsNomap.ORB_PRAYER,
-			InterfaceID.OrbsNomap.ORB_RUNENERGY, InterfaceID.OrbsNomap.ORB_SPECENERGY);
-
+		ORB_BOXES(Orbs.ORB_HEALTH, Orbs.ORB_PRAYER, Orbs.ORB_RUNENERGY,
+				  Orbs.ORB_SPECENERGY, OrbsNomap.ORB_HEALTH, OrbsNomap.ORB_PRAYER,
+				  OrbsNomap.ORB_RUNENERGY, OrbsNomap.ORB_SPECENERGY);
 		final int[] ids;
 
 		Part(int... ids)
@@ -74,9 +69,8 @@ public class GameParts
 	/** widgets this class hid, with whether they were hidden before */
 	private final Map<Widget, Boolean> hiddenByUs = new IdentityHashMap<>();
 	/** Widgets someone else of ours hid (the spec box switched off on purpose): not "the game's own" hidden state. */
-	private java.util.function.Predicate<Widget> hiddenByOurOrbs = w -> false;
-
-	public void hiddenByOurOrbs(java.util.function.Predicate<Widget> p)
+	private Predicate<Widget> hiddenByOurOrbs = w -> false;
+	public void hiddenByOurOrbs(Predicate<Widget> p)
 	{
 		hiddenByOurOrbs = p;
 	}
@@ -126,11 +120,9 @@ public class GameParts
 			// review 2, item 8: nothing to hide and nothing to give back; the pass still needs the minimap masks
 			for (int i = 0; i < MINIMAP_MASKS; i++)
 			{
-				Widget w = client.getWidget(Part.MINIMAP.ids[i]);
+				var w = client.getWidget(Part.MINIMAP.ids[i]);
 				if (w != null)
-				{
 					minimapsSeen.add(w);
-				}
 			}
 			return;
 		}
@@ -141,27 +133,19 @@ public class GameParts
 			for (int i = 0; i < p.ids.length; i++)
 			{
 				int id = p.ids[i];
-				Widget w = client.getWidget(id);
+				var w = client.getWidget(id);
 				if (w == null)
-				{
 					continue;
-				}
 				if (p == Part.MINIMAP && i < MINIMAP_MASKS)
-				{
 					minimapsSeen.add(w);
-				}
 				if (hide)
 				{
 					if (p == Part.ORB_BOXES && w.isHidden() && !hiddenByUs.containsKey(w) && !hiddenByOurOrbs.test(w))
-					{
 						continue;
-					}
 					// remember what the game itself wanted (it may have hidden the part already)
-					Boolean was = hiddenByUs.putIfAbsent(w, w.isSelfHidden() && !hiddenByOurOrbs.test(w));
+					var was = hiddenByUs.putIfAbsent(w, w.isSelfHidden() && !hiddenByOurOrbs.test(w));
 					if (p == Part.MINIMAP)
-					{
 						minimapParts.add(w);
-					}
 					if (!w.isSelfHidden())
 					{
 						if (was != null && was && !hiddenByOurOrbs.test(w))
@@ -182,37 +166,33 @@ public class GameParts
 		}
 	}
 
-	/** The visible native globe and its backing, including layouts with separately positioned graphics. */
-	public static List<Rectangle> worldMapBounds(Client client)
+	/** This part's visible game widgets (none while hidden). */
+	public static List<Rectangle> visibleBoundsOf(Client client, Part part)
 	{
-		return visibleBounds(client, Part.WORLD_MAP, Collections.emptySet());
+		return visibleBounds(client, part, emptySet());
 	}
 
 	/** The compass graphic and click area can have different positions and sizes. */
 	public static List<Rectangle> compassBounds(Client client)
 	{
-		return visibleBounds(client, Part.COMPASS, Collections.emptySet());
+		return visibleBounds(client, Part.COMPASS, emptySet());
 	}
 
 	static List<Rectangle> visibleBounds(Client client, Part part, Set<Integer> excluded)
 	{
-		List<Rectangle> result = Collections.emptyList();
+		List<Rectangle> result = emptyList();
 		for (int id : part.ids)
 		{
 			if (excluded.contains(id))
-			{
 				continue;
-			}
-			Widget widget = client.getWidget(id);
+			var widget = client.getWidget(id);
 			if (widget != null && !widget.isHidden())
 			{
-				Rectangle bounds = WidgetGeometry.bounds(widget);
+				var bounds = WidgetGeometry.bounds(widget);
 				if (!bounds.isEmpty())
 				{
 					if (result.isEmpty())
-					{
 						result = new ArrayList<>(3);
-					}
 					result.add(bounds);
 				}
 			}
@@ -244,13 +224,11 @@ public class GameParts
 		// review 3: outside the layout hook (hand-back, logout, hop, shut down) the minimap is never un-hidden while the
 		// game may hide it; its record waits for the next layout hook (Jagex: no unhiding of the minimap)
 		boolean held = !layoutNext && !minimapParts.isEmpty() && gameMayHideMinimap.getAsBoolean();
-		for (java.util.Iterator<Map.Entry<Widget, Boolean>> it = hiddenByUs.entrySet().iterator(); it.hasNext();)
+		for (var it = hiddenByUs.entrySet().iterator(); it.hasNext();)
 		{
-			Map.Entry<Widget, Boolean> e = it.next();
+			var e = it.next();
 			if (held && !e.getValue() && minimapParts.contains(e.getKey()))
-			{
 				continue;
-			}
 			try
 			{
 				WidgetWrites.write(e.getKey()).setHidden(e.getValue());
@@ -265,5 +243,5 @@ public class GameParts
 	}
 
 	/** The widgets of {@link Part#MINIMAP} among the records (the ones the game's minimap state governs). */
-	private final Set<Widget> minimapParts = Collections.newSetFromMap(new IdentityHashMap<>());
+	private final Set<Widget> minimapParts = newSetFromMap(new IdentityHashMap<>());
 }

@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.superorbs.data.Cfg;
 import com.superorbs.model.Orb;
+import com.superorbs.model.OrbLook;
 import com.superorbs.render.OrbState;
 import com.superorbs.render.OrbState.Breathing;
 import java.awt.image.BufferedImage;
@@ -49,6 +50,32 @@ public class PrayerFeaturesGameToScreenTest
 			}
 		}
 		return true;
+	}
+
+	@Test
+	public void lowPulseRepaintsBetweenTicksInEveryLook()
+	{
+		for (OrbLook look : OrbLook.values())
+		{
+			GameToScreen g = new GameToScreen(Cfg.preset(Preset.MINIMAL, "look", look, "lowPrayerPulse", true,
+				"lowPrayerAt", 50, "showNumber_PRAYER", false, "drainLine", false));
+			try
+			{
+				var start = g.prayer(40, 99).at(100_000).frame();
+				var rising = g.after(250).frame();
+				var peak = g.after(750).frame();
+				var end = g.after(1000).frame();
+				var base = start.orbImage(Orb.PRAYER, 0);
+				assertFalse(look.toString(), sameImage(base, rising.orbImage(Orb.PRAYER, 0)));
+				assertFalse(look.toString(), sameImage(rising.orbImage(Orb.PRAYER, 0), peak.orbImage(Orb.PRAYER, 0)));
+				assertTrue(look.toString(), sameImage(base, end.orbImage(Orb.PRAYER, 0)));
+				assertEquals(look.toString(), start.px(Orb.PRAYER, 0, -5), peak.px(Orb.PRAYER, 0, -5));
+			}
+			finally
+			{
+				g.shutDown();
+			}
+		}
 	}
 
 	// ---- dose ghost ----

@@ -1,7 +1,6 @@
 package com.superorbs;
 
-import java.util.Set;
-import java.util.List;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 
@@ -33,10 +32,8 @@ public final class Failsafe
 	public static void force(String place)
 	{
 		if (!HOOKS)
-		{
 			return;
-		}
-		String v = System.getProperty(PROPERTY);
+		var v = System.getProperty(PROPERTY);
 		if (v != null && !v.isEmpty() && (v.equals("all") || ("," + v + ",").contains("," + place + ",")))
 		{
 			throw new IllegalStateException("forced error at " + place);

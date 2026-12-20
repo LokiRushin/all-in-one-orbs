@@ -18,7 +18,7 @@ public enum Feature
 	MINIMAP_TOGGLE_MENU("minimapToggleMenu", "layout", "xxx"),
 	MINIMAP_TOGGLE_BUTTON("minimapToggleButton", "layout", "---"),
 	HIDE_WITH_SIDE_PANEL("hideWithSidePanel", "layout", "---"),
-	DETACHED_MINIMAP("detachedMinimap", "layout", "---"),
+	DETACHED_MINIMAP("detachedMinimap", "layout", "xxx"),
 	DIM_WHEN_OFF("dimWhenOff", "look", "xxx"),
 	SHOW_NUMBER_HP("showNumber_HP", "look", "xxx"),
 	SHOW_NUMBER_PRAYER("showNumber_PRAYER", "look", "xxx"),
@@ -42,7 +42,11 @@ public enum Feature
 	FLICK_DOT("flickDot", "prayer", "-xx"),
 	DOSE_GHOST("doseGhost", "prayer", "-xx"),
 	LOW_PRAYER_FLASH("lowPrayerFlash", "prayer", "xxx"),
+	LOW_PRAYER_PULSE("lowPrayerPulse", "prayer", "---"),
 	LOW_PRAYER_RIM("lowPrayerRim", "prayer", "---"),
+	LOW_HP_NOTIFY("lowHpNotify", "alerts", "---"),
+	LOW_RUN_NOTIFY("lowRunNotify", "alerts", "---"),
+	PRAYER_DOSE_PREVIEW("prayerDosePreview", "prayer", "---"),
 	LOW_PRAYER_NOTIFY("lowPrayerNotify", "alerts", "--x"),
 	QUICK_PRAYER_REMINDER("quickPrayerReminder", "alerts", "--x"),
 	REMINDER_TINT("reminderTint", "alerts", "---"),
@@ -95,6 +99,28 @@ public enum Feature
 	public String section()
 	{
 		return section;
+	}
+
+	/**
+	 * Whether Minimal / PvM / Everything write this tick box. A preset only
+	 * means "which features the orbs have": the feature sections (Hitpoints, Prayer, Run, Special attack, Alerts and
+	 * sounds) are owned; placement (Together/Separate), which orbs show, the hide boxes, the minimap toggles, the number
+	 * look and Reduced motion are the player's own and a preset click never changes them.
+	 */
+	public boolean presetOwned()
+	{
+		if (this == LOW_HP_NOTIFY || this == LOW_RUN_NOTIFY)
+			return false; // keep custom notification settings
+		switch (section)
+		{
+		case "layout":
+		case "hide":
+		case "look":
+		case "":
+			return false;
+		default:
+			return true;
+		}
 	}
 
 	public boolean defaultIn(Preset p)

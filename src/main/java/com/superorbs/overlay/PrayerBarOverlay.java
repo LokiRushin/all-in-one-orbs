@@ -21,21 +21,12 @@
 package com.superorbs.overlay;
 
 import com.superorbs.Failsafe;
-import java.awt.Color;
-import java.awt.Dimension;
-import java.awt.Graphics2D;
-import java.util.function.Function;
-import java.util.function.LongFunction;
-import java.util.function.LongToDoubleFunction;
-import net.runelite.api.Client;
-import net.runelite.api.Perspective;
-import net.runelite.api.Player;
+import java.awt.*;
+import java.util.function.*;
+import net.runelite.api.*;
 import net.runelite.api.Point;
-import net.runelite.api.Skill;
-import net.runelite.api.coords.LocalPoint;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
+import net.runelite.client.ui.overlay.*;
+import static java.lang.Math.*;
 
 /**
  * "Prayer bar above player" (spec section 6; off by default, registered only while ticked): core Prayer's 30 x 5 bar
@@ -84,39 +75,35 @@ public final class PrayerBarOverlay extends Overlay
 		try
 		{
 			Failsafe.force("prayerBar");
-			Player me = client.getLocalPlayer();
+			var me = client.getLocalPlayer();
 			if (me == null)
-			{
 				return null;
-			}
-			Point at = anchor.apply(me);
+			var at = anchor.apply(me);
 			if (at == null)
-			{
 				return null;
-			}
 			int real = client.getRealSkillLevel(Skill.PRAYER);
 			int points = client.getBoostedSkillLevel(Skill.PRAYER);
-			double ratio = real <= 0 ? 0 : Math.max(0, points) / (double) real;
+			double ratio = real <= 0 ? 0 : max(0, points) / (double) real;
 			int x = at.getX() - WIDTH / 2;
 			int y = at.getY();
 			// restricted to the width while boosted above the real level (core does the same)
-			int fill = (int) Math.ceil(Math.min(WIDTH * ratio, WIDTH));
+			int fill = (int) ceil(min(WIDTH * ratio, WIDTH));
 			g.setColor(BAR_BACK);
 			g.fillRect(x, y, WIDTH, HEIGHT);
 			g.setColor(BAR_FILL);
 			g.fillRect(x, y, fill, HEIGHT);
 			long now = clock.getAsLong();
-			double[] marks = clicks.apply(now);
+			var marks = clicks.apply(now);
 			g.setColor(CLICK);
 			for (double c : marks == null ? NONE : marks)
 			{
-				g.fillRect(x + Math.min(WIDTH - 1, (int) (WIDTH * Math.max(0, c))), y, 1, HEIGHT);
+				g.fillRect(x + min(WIDTH - 1, (int) (WIDTH * max(0, c))), y, 1, HEIGHT);
 			}
 			double t = sweep.applyAsDouble(now);
 			if (!Double.isNaN(t))
 			{
 				g.setColor(LINE);
-				g.fillRect(x + Math.min(WIDTH - 1, (int) (WIDTH * Math.max(0, t))), y, 1, HEIGHT);
+				g.fillRect(x + min(WIDTH - 1, (int) (WIDTH * max(0, t))), y, 1, HEIGHT);
 			}
 			return null;
 		}
@@ -130,11 +117,9 @@ public final class PrayerBarOverlay extends Overlay
 	/** Over the player's head, as core Prayer places its bar; null when the spot is off screen. */
 	public static Point overHead(Client client, Player me)
 	{
-		LocalPoint coord = me.getLocalLocation();
+		var coord = me.getLocalLocation();
 		if (coord == null || me.getWorldView() == null)
-		{
 			return null;
-		}
 		int height = me.getLogicalHeight() + me.getAnimationHeightOffset() + 10;
 		int floor = Perspective.getFootprintTileHeight(client, coord, me.getWorldView().getPlane(), me.getFootprintSize());
 		return Perspective.localToCanvas(client, me.getWorldView().getId(), coord.getX(), coord.getY(), floor - height);

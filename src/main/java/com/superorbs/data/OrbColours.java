@@ -4,8 +4,7 @@ import com.superorbs.SuperOrbsConfig;
 import com.superorbs.model.Orb;
 import com.superorbs.render.OrbState;
 import java.awt.Color;
-import java.util.function.Function;
-import java.util.function.Predicate;
+import java.util.function.*;
 
 /** The independent ring and inner colour settings for each orb. */
 public enum OrbColours
@@ -19,12 +18,7 @@ public enum OrbColours
 	SPEC("customSpecRingColour", SuperOrbsConfig::customSpecRingColour, "ringColourSpec", SuperOrbsConfig::ringColourSpec,
 		"customSpecInnerColour", SuperOrbsConfig::customSpecInnerColour, "innerColourSpec", SuperOrbsConfig::innerColourSpec),
 	COMPASS("customCompassRingColour", SuperOrbsConfig::customCompassRingColour, "ringColourCompass", SuperOrbsConfig::ringColourCompass,
-		"customCompassInnerColour", SuperOrbsConfig::customCompassInnerColour, "innerColourCompass", SuperOrbsConfig::innerColourCompass),
-	WORLD_MAP("customWorldMapRingColour", SuperOrbsConfig::customWorldMapRingColour, "ringColourWorldMap", SuperOrbsConfig::ringColourWorldMap,
-		"customWorldMapInnerColour", SuperOrbsConfig::customWorldMapInnerColour, "innerColourWorldMap", SuperOrbsConfig::innerColourWorldMap),
-	XP_ORB("customXpOrbRingColour", SuperOrbsConfig::customXpOrbRingColour, "ringColourXpOrb", SuperOrbsConfig::ringColourXpOrb,
-		"customXpOrbInnerColour", SuperOrbsConfig::customXpOrbInnerColour, "innerColourXpOrb", SuperOrbsConfig::innerColourXpOrb);
-
+			"customCompassInnerColour", SuperOrbsConfig::customCompassInnerColour, "innerColourCompass", SuperOrbsConfig::innerColourCompass);
 	public final String ringToggleKey, ringColourKey, innerToggleKey, innerColourKey;
 	public final Predicate<SuperOrbsConfig> ringEnabled, innerEnabled;
 	public final Function<SuperOrbsConfig, Color> ringColour, innerColour;
@@ -48,20 +42,18 @@ public enum OrbColours
 	static
 	{
 		for (OrbColours colours : values())
-		{
 			BY_ORB.put(Orb.valueOf(colours.name()), colours);
-		}
 	}
 
 	public static OrbState.Builder apply(SuperOrbsConfig config, Orb orb, OrbState.Builder state, Color status)
 	{
-		OrbColours colours = BY_ORB.get(orb);
+		var colours = BY_ORB.get(orb);
 		boolean useRing = colours.ringEnabled.test(config);
 		boolean useInner = colours.innerEnabled.test(config);
 		boolean always = (useRing || useInner) && config.alwaysUseMyColours();
 		if (useRing)
 		{
-			Color ring = colours.ringColour.apply(config);
+			var ring = colours.ringColour.apply(config);
 			if (ring != null)
 			{
 				if (status == null || always)
@@ -78,11 +70,9 @@ public enum OrbColours
 		}
 		if (useInner && (status == null || always))
 		{
-			Color inner = colours.innerColour.apply(config);
+			var inner = colours.innerColour.apply(config);
 			if (inner != null)
-			{
 				state.customDiscColour(opaque(inner)).textOutline(true);
-			}
 		}
 		return state;
 	}

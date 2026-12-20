@@ -14,13 +14,9 @@ public enum HpCondition
 	public static HpCondition from(int poisonVarp, int diseaseVarp)
 	{
 		if (poisonVarp >= 1000000)
-		{
 			return VENOM;
-		}
 		if (poisonVarp > 0)
-		{
 			return POISON;
-		}
 		return diseaseVarp > 0 ? DISEASE : NONE;
 	}
 }

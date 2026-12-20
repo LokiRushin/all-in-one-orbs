@@ -125,23 +125,6 @@ public class NativeOrbsTest
 	}
 
 	@Test
-	public void onlyWholeFaceButtonsLoseTheirCornerClicks()
-	{
-		NativeOrbs n = new NativeOrbs(client);
-		Map<Orb, Rectangle> faces = rings(Orb.HP, Orb.PRAYER);
-		faces.get(Orb.PRAYER).x = -1; // the 32 px ring clips, but its 30 px button fits
-		n.apply(faces);
-		assertTrue(n.coversWholeFace(Orb.HP));
-		assertFalse(n.coversWholeFace(Orb.PRAYER));
-		java.awt.Point corner = new java.awt.Point(0, faces.get(Orb.PRAYER).y + 1);
-		assertTrue(n.clickTargets().stream().anyMatch(t -> t.contains(corner)));
-		ClickGuard guard = new ClickGuard(client);
-		guard.update(faces, n, com.superorbs.render.OrbShape.CIRCLE, java.util.List.of());
-		assertTrue(guard.wouldReachTheWorld(faces.get(Orb.HP).getLocation()));
-		assertFalse(guard.wouldReachTheWorld(corner));
-	}
-
-	@Test
 	public void resetRestoresForcedSettingsWhenComputedWidthAlreadyChanged()
 	{
 		// The orb group has detached from its pane so the parent no longer lists its children.
@@ -527,5 +510,23 @@ public class NativeOrbsTest
 		}
 		assertNotNull(n.homeCentre(Orb.HP));
 		assertEquals(827, n.homeCentre(Orb.HP).x); // the normal group wins
+	}
+
+	/** Review fix 2026-12-16: a clipped face keeps the game's button, and with it the clicks in its corners. */
+	@Test
+	public void onlyWholeFaceButtonsLoseTheirCornerClicks()
+	{
+		NativeOrbs n = new NativeOrbs(client);
+		Map<Orb, Rectangle> faces = rings(Orb.HP, Orb.PRAYER);
+		faces.get(Orb.PRAYER).x = -1; // the 32 px ring clips, but its 30 px button fits
+		n.apply(faces);
+		assertTrue(n.coversWholeFace(Orb.HP));
+		assertFalse(n.coversWholeFace(Orb.PRAYER));
+		java.awt.Point corner = new java.awt.Point(0, faces.get(Orb.PRAYER).y + 1);
+		assertTrue(n.clickTargets().stream().anyMatch(t -> t.contains(corner)));
+		ClickGuard guard = new ClickGuard(client);
+		guard.update(faces, n, com.superorbs.render.OrbShape.CIRCLE, java.util.List.of());
+		assertTrue(guard.wouldReachTheWorld(faces.get(Orb.HP).getLocation()));
+		assertFalse(guard.wouldReachTheWorld(corner));
 	}
 }

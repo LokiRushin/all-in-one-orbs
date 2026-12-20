@@ -34,16 +34,11 @@
  */
 package com.superorbs.overlay;
 
-import com.superorbs.nativeorbs.DetachedMinimap;
 import com.superorbs.layout.CanvasPlacement;
-import java.awt.Dimension;
-import java.awt.Graphics2D;
-import java.awt.Point;
-import java.awt.Rectangle;
+import com.superorbs.nativeorbs.DetachedMinimap;
+import java.awt.*;
 import java.util.function.Supplier;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
+import net.runelite.client.ui.overlay.*;
 
 /**
  * The drag handle of the detached minimap: an overlay the size of the game's minimap block that draws nothing (RuneLite
@@ -85,6 +80,9 @@ public class MinimapBlockOverlay extends Overlay implements DetachedMinimap.Hand
 		// drawn after RuneLite's own minimap overlay (under the widgets): on equal size the later one is picked to drag
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
 		setMovable(true);
+		// owner 2026-12-13: this plugin's own Alt-drag moves the block. RuneLite's snap corners would drop the handle's
+		// spot on a release in a corner (preferred position instead of location) and the block jumped back home.
+		setSnappable(false);
 	}
 
 	@Override
@@ -102,16 +100,14 @@ public class MinimapBlockOverlay extends Overlay implements DetachedMinimap.Hand
 	@Override
 	public Dimension render(Graphics2D g)
 	{
-		Rectangle b = getBounds();
+		var b = getBounds();
 		drawn = b == null ? null : b.getLocation();
-		Dimension d = size.get();
+		var d = size.get();
 		if (b != null && d != null && displayLocation != null)
-		{
 			b.setLocation(displayLocation);
-		}
 		if (log.isDebugEnabled())
 		{
-			Rectangle now = new Rectangle(drawn == null ? new Point() : drawn, d == null ? new Dimension() : d);
+			var now = new Rectangle(drawn == null ? new Point() : drawn, d == null ? new Dimension() : d);
 			if (!now.equals(lastLogged))
 			{
 				lastLogged = now;

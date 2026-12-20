@@ -13,9 +13,7 @@ public final class Fractions
 	public static double ring(int current, int max)
 	{
 		if (max <= 0)
-		{
 			return 0.0;
-		}
 		return Math.max(0.0, Math.min(1.0, (double) current / max));
 	}
 

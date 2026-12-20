@@ -161,6 +161,11 @@ public final class Scenarios
 		m.put(Feature.REGEN_POTION_BANNER, s("a prayer regeneration potion carried, none active", g ->
 			g.carry(ItemID._3DOSE1PRAYER_REGENERATION).frame()));
 		m.put(Feature.LOW_PRAYER_FLASH, s("prayer 5/99", g -> g.prayer(5, 99).frame()));
+		m.put(Feature.LOW_PRAYER_PULSE, s("low prayer after one second", with("lowPrayerFlash", false), g ->
+		{
+			g.prayer(10, 99).frame();
+			g.after(1000).frame();
+		}));
 		m.put(Feature.LOW_PRAYER_RIM, s("prayer 5/99", g -> g.prayer(5, 99).frame()));
 		m.put(Feature.LOW_PRAYER_NOTIFY, s("prayer 50 then 5", g ->
 		{

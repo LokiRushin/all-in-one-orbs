@@ -21,14 +21,10 @@ public final class RegenTimer
 	public void tick(boolean halved, boolean active)
 	{
 		if (!active)
-		{
 			return;
-		}
 		elapsed++;
 		if (elapsed >= period(halved))
-		{
 			elapsed = 0;
-		}
 		lastHalved = halved;
 	}
 

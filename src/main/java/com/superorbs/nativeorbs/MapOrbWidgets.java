@@ -1,56 +1,44 @@
 package com.superorbs.nativeorbs;
 
-import com.superorbs.Failsafe;
+import static com.superorbs.nativeorbs.WidgetWrites.*;
+import static com.superorbs.nativeorbs.WidgetGeometry.*;
 import com.superorbs.model.Orb;
 import com.superorbs.render.OrbShape;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.Collections;
-import java.util.EnumMap;
-import java.util.HashSet;
+import java.awt.*;
+import java.util.*;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import net.runelite.api.Client;
-import net.runelite.api.SpriteID;
-import net.runelite.client.game.SpriteManager;
-import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
-import net.runelite.api.widgets.Widget;
-import net.runelite.api.widgets.WidgetSizeMode;
-import net.runelite.api.widgets.WidgetType;
+import net.runelite.api.widgets.*;
+import net.runelite.client.game.SpriteManager;
+import net.runelite.api.gameval.InterfaceID.*;
+import static com.superorbs.Failsafe.*;
 
-/** Moves the original map actions. The overlay paints the frame and the art at the requested UI scale. */
+/** Moves the original map actions. Only the compass has overlay art. */
 final class MapOrbWidgets
 {
 	private static final int COMPASS_CONTENT = 1339;
 	private static final int[][] COMPASSES = {
-		{InterfaceID.Toplevel.MAPCONTAINER_GRAPHIC5, InterfaceID.Toplevel.COMPASSCLICK},
-		{InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC6, InterfaceID.ToplevelOsrsStretch.COMPASSCLICK},
-		{InterfaceID.ToplevelPreEoc.MAP_MINIMAP_GRAPHIC6, InterfaceID.ToplevelPreEoc.COMPASSCLICK},
-		{InterfaceID.ToplevelOsm.MAP_MINIMAP_GRAPHIC1, InterfaceID.ToplevelOsm.COMPASSCLICK}
-	};
-	private static final int[] MINIMAPS = {InterfaceID.Toplevel.MINIMAP, InterfaceID.ToplevelOsrsStretch.MINIMAP,
-		InterfaceID.ToplevelPreEoc.MINIMAP, InterfaceID.ToplevelOsm.MINIMAP};
+		{Toplevel.MAPCONTAINER_GRAPHIC5, Toplevel.COMPASSCLICK},
+		{ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC6, ToplevelOsrsStretch.COMPASSCLICK},
+		{ToplevelPreEoc.MAP_MINIMAP_GRAPHIC6, ToplevelPreEoc.COMPASSCLICK},
+		{ToplevelOsm.MAP_MINIMAP_GRAPHIC1, ToplevelOsm.COMPASSCLICK}};
+	private static final int[] MINIMAPS = {Toplevel.MINIMAP, ToplevelOsrsStretch.MINIMAP,
+										   ToplevelPreEoc.MINIMAP, ToplevelOsm.MINIMAP};
 	private static final int[][] SURROUNDS = {
-		{InterfaceID.Toplevel.MAPCONTAINER_GRAPHIC0, InterfaceID.Toplevel.MAPCONTAINER_GRAPHIC1,
-			InterfaceID.Toplevel.MAPCONTAINER_GRAPHIC2, InterfaceID.Toplevel.MAPCONTAINER_GRAPHIC3},
-		{InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC9},
-		{InterfaceID.ToplevelPreEoc.MAP_MINIMAP_GRAPHIC9},
-		{InterfaceID.ToplevelOsm.MAP_MINIMAP_GRAPHIC4}
-	};
+		{Toplevel.MAPCONTAINER_GRAPHIC0, Toplevel.MAPCONTAINER_GRAPHIC1,
+		 Toplevel.MAPCONTAINER_GRAPHIC2, Toplevel.MAPCONTAINER_GRAPHIC3},
+		{ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC9},
+		{ToplevelPreEoc.MAP_MINIMAP_GRAPHIC9},
+		{ToplevelOsm.MAP_MINIMAP_GRAPHIC4}};
 	private static final int[][] GLOBES = {
-		{InterfaceID.Orbs.WORLDMAP, InterfaceID.Orbs.ORB_WORLDMAP, InterfaceID.Orbs.WORLDMAP_BACKING},
-		{InterfaceID.OrbsNomap.WORLDMAP, InterfaceID.OrbsNomap.ORB_WORLDMAP, InterfaceID.OrbsNomap.WORLDMAP_BACKING},
-		{InterfaceID.OrbsOsm.WORLDMAP, InterfaceID.OrbsOsm.ORB_WORLDMAP, InterfaceID.OrbsOsm.WORLDMAP_BACKING},
-		{InterfaceID.OrbsOsmNomap.WORLDMAP, InterfaceID.OrbsOsmNomap.ORB_WORLDMAP, InterfaceID.OrbsOsmNomap.WORLDMAP_BACKING}
-	};
+		{Orbs.WORLDMAP, Orbs.ORB_WORLDMAP, Orbs.WORLDMAP_BACKING},
+		{OrbsNomap.WORLDMAP, OrbsNomap.ORB_WORLDMAP, OrbsNomap.WORLDMAP_BACKING},
+		{OrbsOsm.WORLDMAP, OrbsOsm.ORB_WORLDMAP, OrbsOsm.WORLDMAP_BACKING},
+		{OrbsOsmNomap.WORLDMAP, OrbsOsmNomap.ORB_WORLDMAP, OrbsOsmNomap.WORLDMAP_BACKING}};
 	/** Owner: the XP drops button, one widget (its art and its click) in each orbs layout, in the GLOBES order. */
 	private static final int[][] XP_BUTTONS = {
-		{InterfaceID.Orbs.XP_DROPS}, {InterfaceID.OrbsNomap.XP_DROPS}, {InterfaceID.OrbsOsm.XP_DROPS},
-		{InterfaceID.OrbsOsmNomap.XP_DROPS}
-	};
+		{Orbs.XP_DROPS}, {OrbsNomap.XP_DROPS}, {OrbsOsm.XP_DROPS}, {OrbsOsmNomap.XP_DROPS}};
 	private static final int[] MAP_FIRST = {0, 1, 2, 3};
 	private static final int[] NO_MAP_FIRST = {1, 0, 3, 2};
 
@@ -69,7 +57,7 @@ final class MapOrbWidgets
 			this.backing = backing;
 			this.box = box;
 			this.ids = ids;
-			Rectangle b = WidgetGeometry.bounds(art);
+			var b = bounds(art);
 			home = new Point(b.x + b.width / 2, b.y + b.height / 2);
 		}
 	}
@@ -101,41 +89,40 @@ final class MapOrbWidgets
 		for (Map.Entry<Integer, Widget> e : candidates.entrySet())
 		{
 			if (client.getWidget(e.getKey()) != e.getValue())
-			{
 				return false;
-			}
 		}
 		for (Map.Entry<Orb, Control> e : controls.entrySet())
 		{
-			Widget button = e.getValue().button;
+			var button = e.getValue().button;
 			if (button.isHidden() || (e.getKey() != Orb.COMPASS && !hasActions(button)))
-			{
 				return false;
-			}
 		}
 		return true;
 	}
 
-	void readHomes()
+	void forgetHomes()
 	{
 		candidates.clear();
 		controls.clear();
-		int layout = !client.isResized() ? 0 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? 1 : 2;
+	}
+
+	void readHomes()
+	{
+		forgetHomes();
+		int layout = !client.isResized() ? 0 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? 1
+																												: 2;
 		if (!readCompass(layout) && client.isResized())
-		{
 			readCompass(3);
-		}
 		boolean noMap = client.getVarbitValue(VarbitID.MINIMAP_TOGGLE) == 1;
 		for (int i : noMap ? NO_MAP_FIRST : MAP_FIRST)
 		{
-			int[] globe = GLOBES[i];
-			Widget art = visible(globe[0]);
+			var globe = GLOBES[i];
+			var art = visible(globe[0]);
 			if (art == null)
-			{
 				continue;
-			}
-			Widget box = visible(globe[1]);
-			Widget button = hasActions(art) ? art : hasActions(box) ? box : null;
+			var box = visible(globe[1]);
+			var button = hasActions(art) ? art : hasActions(box) ? box
+																 : null;
 			if (button != null)
 			{
 				controls.put(Orb.WORLD_MAP, new Control(button, art, visible(globe[2]), box, globe));
@@ -144,7 +131,7 @@ final class MapOrbWidgets
 		}
 		for (int i : noMap ? NO_MAP_FIRST : MAP_FIRST)
 		{
-			Widget xp = visible(XP_BUTTONS[i][0]);
+			var xp = visible(XP_BUTTONS[i][0]);
 			if (hasActions(xp))
 			{
 				controls.put(Orb.XP_ORB, new Control(xp, xp, null, null, XP_BUTTONS[i]));
@@ -155,13 +142,11 @@ final class MapOrbWidgets
 
 	private boolean readCompass(int layout)
 	{
-		int[] ids = COMPASSES[layout];
-		Widget face = visible(ids[0]);
-		Widget button = visible(ids[1]);
+		var ids = COMPASSES[layout];
+		var face = visible(ids[0]);
+		var button = visible(ids[1]);
 		if (face == null || face.getContentType() != COMPASS_CONTENT || button == null)
-		{
 			return false;
-		}
 		compassLayout = layout;
 		controls.put(Orb.COMPASS, new Control(button, face, null, null, ids));
 		return true;
@@ -169,19 +154,19 @@ final class MapOrbWidgets
 
 	boolean isButton(Orb orb, int id)
 	{
-		Control control = controls.get(orb);
+		var control = controls.get(orb);
 		return control != null && control.button.getId() == id;
 	}
 
 	int compassDiameter()
 	{
-		Control compass = controls.get(Orb.COMPASS);
+		var compass = controls.get(Orb.COMPASS);
 		return compass == null ? 0 : Math.min(compass.art.getWidth(), compass.art.getHeight());
 	}
 
 	private Widget visible(int id)
 	{
-		Widget w = client.getWidget(id);
+		var w = client.getWidget(id);
 		candidates.put(id, w);
 		return w != null && w.getParent() != null && !w.isHidden() && w.getWidth() > 0 && w.getHeight() > 0 ? w : null;
 	}
@@ -189,22 +174,16 @@ final class MapOrbWidgets
 	private static boolean hasActions(Widget w)
 	{
 		if (w == null)
-		{
 			return false;
-		}
 		if (w.getOnOpListener() != null || (w.getClickMask() & 0x7FE) != 0)
-		{
 			return true;
-		}
-		String[] actions = w.getActions();
+		var actions = w.getActions();
 		if (actions != null)
 		{
 			for (String action : actions)
 			{
 				if (action != null && !action.isEmpty())
-				{
 					return true;
-				}
 			}
 		}
 		return false;
@@ -212,37 +191,22 @@ final class MapOrbWidgets
 
 	Point home(Orb orb)
 	{
-		Control control = controls.get(orb);
+		var control = controls.get(orb);
 		return control == null ? null : new Point(control.home);
 	}
 
 	int sprite(Orb orb)
 	{
-		Control c = controls.get(orb);
+		var c = controls.get(orb);
 		if (c == null)
-		{
 			return -1;
-		}
-		if (orb == Orb.COMPASS)
-		{
-			return net.runelite.api.gameval.SpriteID.COMPASS;
-		}
-		if (orb == Orb.XP_ORB)
-		{
-			// the game's own on/off art, from the setting itself (the widget's sprite also has hover variants)
-			return client.getVarbitValue(VarbitID.XPDROPS_ENABLED) == 1 ? SpriteID.MINIMAP_ORB_XP_ACTIVATED
-				: SpriteID.MINIMAP_ORB_XP;
-		}
-		int sprite = c.art.getSpriteId();
-		return sprite > 0 ? sprite : SpriteID.MINIMAP_ORB_WORLD_MAP_PLANET;
+		return orb == Orb.COMPASS ? net.runelite.api.gameval.SpriteID.COMPASS : -1;
 	}
 
 	List<Dimension> buttonSizes(Orb orb, int radius, OrbShape shape)
 	{
 		if (!controls.containsKey(orb))
-		{
 			return Collections.emptyList();
-		}
 		int side = shape.sharpCorners() ? 2 * radius : (int) Math.floor(Math.sqrt(2) * radius);
 		return Collections.singletonList(new Dimension(side, side));
 	}
@@ -252,17 +216,13 @@ final class MapOrbWidgets
 		Set<Integer> ids = Collections.emptySet();
 		for (Orb orb : Orb.MAP_CONTROLS)
 		{
-			Control c = controls.get(orb);
+			var c = controls.get(orb);
 			if (c != null && orbs.contains(orb))
 			{
 				if (ids.isEmpty())
-				{
 					ids = new HashSet<>();
-				}
 				for (int id : c.ids)
-				{
 					ids.add(id);
-				}
 			}
 		}
 		return ids;
@@ -275,115 +235,116 @@ final class MapOrbWidgets
 
 	boolean place(Orb orb, Rectangle disc, OrbShape shape)
 	{
-		Control c = controls.get(orb);
-		List<Dimension> sizes = buttonSizes(orb, disc.width / 2, shape);
+		var c = controls.get(orb);
+		var sizes = buttonSizes(orb, disc.width / 2, shape);
 		if (c == null || sizes.isEmpty())
-		{
 			return false;
-		}
-		Rectangle target = NativeOrbs.clickBoxesAt(disc, sizes).get(0);
-		Widget w = c.button;
-		expander.allowCanvasPosition(w);
-		Placement saved = new Placement(c, orb == Orb.XP_ORB);
+		var target = NativeOrbs.clickBoxesAt(disc, sizes).get(0);
+		var w = c.button;
+		var saved = new Placement(c);
 		placed.put(orb, saved);
-		WidgetWrites.write(w).setWidthMode(WidgetSizeMode.ABSOLUTE);
-		WidgetWrites.write(w).setHeightMode(WidgetSizeMode.ABSOLUTE);
-		WidgetWrites.write(w).setOriginalWidth(target.width);
-		WidgetWrites.write(w).setOriginalHeight(target.height);
+		if (orb != Orb.COMPASS)
+		{
+			// Keep the layout slot for snapping. The game's widgets retain their own sizes and sprites.
+			for (Widget part : saved.homes.keySet())
+				expander.allowCanvasPosition(part);
+			for (Widget part : saved.homes.keySet())
+			{
+				var bounds = bounds(part);
+				bounds.setLocation(disc.x + disc.width / 2 - bounds.width / 2, disc.y + disc.height / 2 - bounds.height / 2);
+				force(part, bounds.getLocation());
+				if (part.isHidden() || !bounds.equals(bounds(part)) || !insideParents(part, bounds))
+				{
+					restore(orb, true);
+					return false;
+				}
+			}
+			write(w).setNoClickThrough(true);
+			return true;
+		}
+		expander.allowCanvasPosition(w);
+		write(w).setWidthMode(WidgetSizeMode.ABSOLUTE);
+		write(w).setHeightMode(WidgetSizeMode.ABSOLUTE);
+		write(w).setOriginalWidth(target.width);
+		write(w).setOriginalHeight(target.height);
 		force(w, target.getLocation());
-		if (w.isHidden() || !target.equals(WidgetGeometry.bounds(w)) || !insideParents(w, target))
+		if (w.isHidden() || !target.equals(bounds(w)) || !insideParents(w, target))
 		{
 			restore(orb, true);
 			return false;
 		}
 		saved.art.hidePaint(w);
-		if (saved.backing != null)
-		{
-			saved.backing.hidePaint(w);
-		}
-		if (saved.box != null)
-		{
-			saved.box.hidePaint(w);
-		}
-		if (orb == Orb.COMPASS && !compassFrame.suppress(c.art, client.getWidget(MINIMAPS[compassLayout]), SURROUNDS[compassLayout]))
+		if (!compassFrame.suppress(c.art, client.getWidget(MINIMAPS[compassLayout]), SURROUNDS[compassLayout]))
 		{
 			restore(orb, true);
 			return false;
 		}
-		WidgetWrites.write(w).setNoClickThrough(true);
+		write(w).setNoClickThrough(true);
 		return true;
 	}
 
 	Rectangle target(Orb orb)
 	{
-		Placement placement = placed.get(orb);
-		return placement == null ? null : WidgetGeometry.bounds(placement.control.button);
+		var placement = placed.get(orb);
+		return placement == null ? null : bounds(placement.control.button);
 	}
 
 	private static boolean insideParents(Widget child, Rectangle bounds)
 	{
 		int depth = 0;
-		for (Widget parent = child.getParent(); parent != null && depth < 16; parent = parent.getParent(), depth++)
+		for (var parent = child.getParent(); parent != null && depth < 16; parent = parent.getParent(), depth++)
 		{
-			if (!WidgetGeometry.bounds(parent).contains(bounds))
-			{
+			if (!bounds(parent).contains(bounds))
 				return false;
-			}
 		}
 		return depth < 16;
 	}
 
 	private static void force(Widget w, Point point)
 	{
-		Widget parent = w.getParent();
-		Point location = WidgetGeometry.location(parent);
-		WidgetWrites.write(w).setForcedPosition(point.x - location.x + parent.getScrollX(), point.y - location.y + parent.getScrollY());
-		WidgetWrites.write(w).revalidate();
+		var parent = w.getParent();
+		var location = location(parent);
+		write(w).setForcedPosition(point.x - location.x + parent.getScrollX(), point.y - location.y + parent.getScrollY());
+		write(w).revalidate();
 	}
 
 	void restore()
 	{
 		for (Orb orb : Orb.MAP_CONTROLS)
-		{
-			Failsafe.quietly(() -> restore(orb, false));
-		}
+			quietly(() -> restore(orb, false));
 	}
 
 	void restore(Orb orb, boolean keepCanvasHome)
 	{
-		Placement p = placed.remove(orb);
+		var p = placed.remove(orb);
 		if (p == null)
+			return;
+		var w = p.control.button;
+		quietly(() -> write(w).setNoClickThrough(p.noClickThrough));
+		if (orb != Orb.COMPASS)
 		{
+			p.homes.forEach((part, home) -> quietly(() -> restorePosition(part, home, keepCanvasHome)));
 			return;
 		}
-		Widget w = p.control.button;
-		// I3: every step best effort, so a throw in the paint restore never leaves the click target shrunk
-		Failsafe.quietly(p.art::restorePaint);
-		if (orb == Orb.COMPASS)
-		{
-			Failsafe.quietly(compassFrame::restore);
-		}
-		if (p.box != null)
-		{
-			Failsafe.quietly(p.box::restorePaint);
-		}
-		if (p.backing != null)
-		{
-			Failsafe.quietly(p.backing::restorePaint);
-		}
-		Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalWidth(p.width));
-		Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalHeight(p.height));
-		Failsafe.quietly(() -> WidgetWrites.write(w).setWidthMode(p.widthMode));
-		Failsafe.quietly(() -> WidgetWrites.write(w).setHeightMode(p.heightMode));
-		Failsafe.quietly(() -> WidgetWrites.write(w).setNoClickThrough(p.noClickThrough));
+		quietly(p.art::restorePaint);
+		quietly(compassFrame::restore);
+		quietly(() -> write(w).setOriginalWidth(p.width));
+		quietly(() -> write(w).setOriginalHeight(p.height));
+		quietly(() -> write(w).setWidthMode(p.widthMode));
+		quietly(() -> write(w).setHeightMode(p.heightMode));
+		restorePosition(w, p.canvasHome, keepCanvasHome);
+	}
+
+	private static void restorePosition(Widget w, Point home, boolean keepCanvasHome)
+	{
 		if (keepCanvasHome)
 		{
-			Failsafe.quietly(() -> force(w, p.canvasHome));
+			quietly(() -> force(w, home));
 		}
 		else
 		{
-			Failsafe.quietly(() -> WidgetWrites.write(w).setForcedPosition(-1, -1));
-			Failsafe.quietly(() -> WidgetWrites.write(w).revalidate());
+			quietly(() -> write(w).setForcedPosition(-1, -1));
+			quietly(() -> write(w).revalidate());
 		}
 	}
 
@@ -393,22 +354,25 @@ final class MapOrbWidgets
 		final int width, height, widthMode, heightMode;
 		final boolean noClickThrough;
 		final Point canvasHome;
-		final Paint art, backing, box;
-
-		Placement(Control control, boolean keepSprite)
+		final Paint art;
+		final Map<Widget, Point> homes = new java.util.LinkedHashMap<>();
+		Placement(Control control)
 		{
 			this.control = control;
-			Widget w = control.button;
+			var w = control.button;
 			width = w.getOriginalWidth();
 			height = w.getOriginalHeight();
 			widthMode = w.getWidthMode();
 			heightMode = w.getHeightMode();
 			noClickThrough = w.getNoClickThrough();
-			canvasHome = WidgetGeometry.location(w);
-			art = new Paint(control.art, keepSprite);
-			backing = control.backing == null ? null : new Paint(control.backing, false);
-			box = control.box == null || control.box == control.art || control.box.getSpriteId() <= 0
-				? null : new Paint(control.box, false);
+			canvasHome = location(w);
+			art = new Paint(control.art);
+			// A globe can have a parent box and a separate backing. Move parents first.
+			for (Widget part : new Widget[] {control.box, control.backing, control.art})
+			{
+				if (part != null)
+					homes.put(part, location(part));
+			}
 		}
 	}
 
@@ -417,17 +381,10 @@ final class MapOrbWidgets
 		final Widget widget;
 		final boolean hidden;
 		final int opacity, content, sprite;
-		/**
-		 * The game changes this art itself (the XP button's on/off and hover sprites): it is only made see-through,
-		 * so putting it back never writes an old sprite over the game's current one.
-		 */
-		final boolean keepSprite;
 		boolean changed;
-
-		Paint(Widget widget, boolean keepSprite)
+		Paint(Widget widget)
 		{
 			this.widget = widget;
-			this.keepSprite = keepSprite;
 			hidden = widget.isSelfHidden();
 			opacity = widget.getOpacity();
 			content = widget.getContentType();
@@ -437,37 +394,30 @@ final class MapOrbWidgets
 		void hidePaint(Widget button)
 		{
 			changed = true;
-			for (Widget w = button; w != null; w = w.getParent())
+			for (var w = button; w != null; w = w.getParent())
 			{
 				if (w == widget)
 				{
 					// A graphic can also be the operation widget. Keep its listeners live.
 					if (content == COMPASS_CONTENT)
-					{
-						WidgetWrites.write(widget).setContentType(0);
-					}
-					if (widget.getType() == WidgetType.GRAPHIC && !keepSprite)
-					{
-						WidgetWrites.write(widget).setSpriteId(-1);
-					}
-					WidgetWrites.write(widget).setOpacity(255);
+						write(widget).setContentType(0);
+					if (widget.getType() == WidgetType.GRAPHIC)
+						write(widget).setSpriteId(-1);
+					write(widget).setOpacity(255);
 					return;
 				}
 			}
-			WidgetWrites.write(widget).setHidden(true);
+			write(widget).setHidden(true);
 		}
 
 		void restorePaint()
 		{
 			if (changed)
 			{
-				Failsafe.quietly(() -> WidgetWrites.write(widget).setContentType(content));
-				if (!keepSprite)
-				{
-					Failsafe.quietly(() -> WidgetWrites.write(widget).setSpriteId(sprite));
-				}
-				Failsafe.quietly(() -> WidgetWrites.write(widget).setOpacity(opacity));
-				Failsafe.quietly(() -> WidgetWrites.write(widget).setHidden(hidden));
+				quietly(() -> write(widget).setContentType(content));
+				quietly(() -> write(widget).setSpriteId(sprite));
+				quietly(() -> write(widget).setOpacity(opacity));
+				quietly(() -> write(widget).setHidden(hidden));
 			}
 		}
 	}

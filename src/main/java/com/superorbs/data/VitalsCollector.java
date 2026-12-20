@@ -1,34 +1,18 @@
 package com.superorbs.data;
 
 import com.superorbs.Failsafe;
-import com.superorbs.prayer.DoseGhost;
-import com.superorbs.prayer.ReminderRegions;
-import com.superorbs.timer.Countdown;
-import com.superorbs.timer.PoisonTimer;
-import com.superorbs.timer.PrayerDrain;
-import com.superorbs.timer.PrayerDrainTable;
-import com.superorbs.timer.RegenTimer;
-import java.util.Collections;
-import java.util.EnumSet;
-import java.util.OptionalInt;
-import java.util.Set;
+import com.superorbs.prayer.*;
+import com.superorbs.timer.*;
+import java.util.*;
 import java.util.function.IntUnaryOperator;
-import net.runelite.api.Client;
-import net.runelite.api.EquipmentInventorySlot;
-import net.runelite.api.GameState;
-import net.runelite.api.HitsplatID;
-import net.runelite.api.Item;
-import net.runelite.api.ItemContainer;
-import net.runelite.api.Prayer;
-import net.runelite.api.Skill;
-import net.runelite.api.events.ActorDeath;
-import net.runelite.api.events.HitsplatApplied;
-import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.VarbitChanged;
+import net.runelite.api.*;
+import net.runelite.api.events.*;
+import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarPlayerID;
-import net.runelite.api.gameval.VarbitID;
+import static net.runelite.api.Prayer.*;
+import static net.runelite.api.gameval.VarbitID.*;
 
 /**
  * Reads the game for the orbs and runs the timers. Everything here runs on the client thread (game events and
@@ -37,7 +21,7 @@ import net.runelite.api.gameval.VarbitID;
  * Timers move on each game tick from values read at that tick (spec energy, hitpoints, Rapid Heal, stamina, the
  * prayer regeneration potion), so the order in which the game's change events arrive within a tick never matters.
  * What only an event can tell (a poison hit, a death, an equipment change, a hop) is remembered and applied in the
- * tick. Regeneration rules follow core RuneLite's RegenMeterPlugin; the drain counter follows Prayer Drain Timer.
+ * tick. Regeneration rules follow core RuneLite's RegenMeterPlugin; the drain counter follows the OSRS Wiki Prayer drain mechanics.
  * Spec costs come from the game's own enum 906 ({@link SpecCosts}).
  */
 public final class VitalsCollector
@@ -45,6 +29,10 @@ public final class VitalsCollector
 	private static final int SPEC_FULL = 1000;
 	private static final int SPEC_STEP = 100;
 	private int prayerOffTicks = 999;
+	private int validTicks, loginMax;
+	private boolean loginEmpty;
+	private final Set<Prayer> switched = EnumSet.noneOf(Prayer.class);
+	private boolean quickPulse, quickOff;
 	private static final int STAMINA_TICKS_PER_UNIT = 10;
 	private static final int LIGHTBEARER_SHIFT = 25;
 	/** One stamina dose: 20 steps of 10 ticks (2 minutes). */
@@ -101,7 +89,6 @@ public final class VitalsCollector
 	private int lastSpec = -1;
 	private int lastRegenPotion;
 	private Boolean lastRapidHeal;
-	private Set<Prayer> lastActive = Collections.emptySet();
 	private boolean poisonHitSeen;
 	private boolean justDied;
 	/** -1 = not seen yet (plugin start, login): the first reading may be mid-stamina. */
@@ -112,6 +99,9 @@ public final class VitalsCollector
 	public VitalsCollector(Client client, IntUnaryOperator prayerBonusOf)
 	{
 		this.client = client;
+		// Enabling the plugin mid-session is not a login.
+		if (client.getGameState() == GameState.LOGGED_IN)
+			validTicks = 2;
 		this.prayerBonusOf = prayerBonusOf;
 	}
 
@@ -119,22 +109,6 @@ public final class VitalsCollector
 	public Vitals snapshot()
 	{
 		return snapshot;
-	}
-
-	/**
-	 * Prayer Drain Timer's flick rule: prayers turned on this tick do not drain unless a prayer that was already on
-	 * last tick is still on; then every active prayer drains.
-	 */
-	static int drainEffect(Set<Prayer> now, Set<Prayer> lastTick)
-	{
-		for (Prayer p : now)
-		{
-			if (lastTick.contains(p))
-			{
-				return PrayerDrainTable.sum(now);
-			}
-		}
-		return 0;
 	}
 
 	/**
@@ -146,43 +120,35 @@ public final class VitalsCollector
 	 */
 	Set<Prayer> activePrayers()
 	{
-		boolean inLms = client.getVarbitValue(VarbitID.BR_INGAME) != 0;
-		boolean deadeye = client.getVarbitValue(VarbitID.PRAYER_DEADEYE_UNLOCKED) != 0 && !inLms;
-		boolean vigour = client.getVarbitValue(VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED) != 0 && !inLms;
-		boolean zeal = client.getVarbitValue(VarbitID.PRAYER_ZEAL_UNLOCKED) != 0 || inLms;
+		boolean inLms = client.getVarbitValue(BR_INGAME) != 0;
+		boolean deadeye = client.getVarbitValue(PRAYER_DEADEYE_UNLOCKED) != 0 && !inLms;
+		boolean vigour = client.getVarbitValue(PRAYER_MYSTIC_VIGOUR_UNLOCKED) != 0 && !inLms;
+		boolean zeal = client.getVarbitValue(PRAYER_ZEAL_UNLOCKED) != 0 || inLms;
 		// review 2, item 8: the prayers' switches live in a few varps; while those and the unlocks are unchanged the
 		// set is too, so a steady frame reads those varps instead of 30 prayer switches
-		int[] varps = prayerVarps();
+		var varps = prayerVarps();
 		long[] key = null;
 		if (varps.length > 0)
 		{
 			key = new long[varps.length + 1];
 			for (int i = 0; i < varps.length; i++)
-			{
 				key[i] = client.getVarpValue(varps[i]);
-			}
 			key[varps.length] = (inLms ? 1 : 0) | (deadeye ? 2 : 0) | (vigour ? 4 : 0) | (zeal ? 8 : 0);
 			if (activeMemo != null && java.util.Arrays.equals(key, activeKey))
-			{
 				return activeMemo;
-			}
 		}
 		Set<Prayer> s = EnumSet.noneOf(Prayer.class);
 		for (Prayer p : PRAYERS)
 		{
 			if (!client.isPrayerActive(p))
-			{
 				continue;
-			}
-			if ((p == Prayer.DEADEYE && !deadeye) || (p == Prayer.EAGLE_EYE && deadeye)
-				|| (p == Prayer.MYSTIC_VIGOUR && !vigour) || (p == Prayer.MYSTIC_MIGHT && vigour)
-				|| (p == Prayer.ZEAL && !zeal) || (p == Prayer.PIETY && zeal))
+			if ((p == DEADEYE && !deadeye) || (p == EAGLE_EYE && deadeye) || (p == MYSTIC_VIGOUR && !vigour) || (p == MYSTIC_MIGHT && vigour) || (p == ZEAL && !zeal) || (p == PIETY && zeal))
 			{
 				continue;
 			}
 			s.add(p);
 		}
-		Set<Prayer> out = java.util.Collections.unmodifiableSet(s);
+		var out = java.util.Collections.unmodifiableSet(s);
 		activeKey = key;
 		activeMemo = key == null ? null : out;
 		return out;
@@ -197,15 +163,13 @@ public final class VitalsCollector
 	/** The varps behind every prayer's switch (from the game's varbit definitions, read once); empty if unknown. */
 	private int[] prayerVarps()
 	{
-		int[] v = prayerVarps;
+		var v = prayerVarps;
 		if (v != null)
-		{
 			return v;
-		}
 		java.util.TreeSet<Integer> found = new java.util.TreeSet<>();
 		for (Prayer p : PRAYERS)
 		{
-			net.runelite.api.VarbitComposition c = client.getVarbit(p.getVarbit());
+			var c = client.getVarbit(p.getVarbit());
 			if (c == null)
 			{
 				// definitions not loaded (or not offered): read every switch, and ask again later
@@ -225,9 +189,8 @@ public final class VitalsCollector
 	public void onGameTick()
 	{
 		quickPrayerTick++;
-		guard("the quick-prayer flick state", () ->
-		{
-			boolean onAtTick = client.getVarbitValue(VarbitID.QUICKPRAYER_ACTIVE) == 1;
+		guard("the quick-prayer flick state", () -> {
+			boolean onAtTick = client.getVarbitValue(QUICKPRAYER_ACTIVE) == 1;
 			if (onAtTick)
 			{
 				// live test 2026-12-08: "on, then off" in one tick leaves the prayer off at every tick (no drain, no
@@ -239,16 +202,11 @@ public final class VitalsCollector
 		// The first game tick with every prayer off ends the sweep.
 		prayerOffTicks = activePrayers().isEmpty() ? Math.min(999, prayerOffTicks + 1) : -1;
 		if (equipmentDue)
-		{
 			sampleEquipment();
-		}
-
 		// Core Regeneration Meter counts every tick, independent of changes to the hitpoints level.
-		boolean rapidHeal = client.isPrayerActive(Prayer.RAPID_HEAL);
+		boolean rapidHeal = client.isPrayerActive(RAPID_HEAL);
 		if (lastRapidHeal != null && rapidHeal != lastRapidHeal)
-		{
 			hpRegen.restart(0, rapidHeal);
-		}
 		lastRapidHeal = rapidHeal;
 		hpRegen.tick(rapidHeal, true);
 
@@ -266,9 +224,7 @@ public final class VitalsCollector
 		{
 			specRegen.observedRegen();
 			if (spec >= SPEC_FULL)
-			{
 				specRegen.zero(lightbearer);
-			}
 		}
 		lastSpec = spec;
 
@@ -282,16 +238,32 @@ public final class VitalsCollector
 
 		// the quick-prayers reminder: ticks with the switch and every prayer off, and where the player is (each read alone)
 		guard("the quick-prayers switch", () ->
-			// a prayer on by hand counts as protected too (review I1): the count starts again when all are off
-			quickPrayerOffTicks = client.getVarbitValue(VarbitID.QUICKPRAYER_ACTIVE) == 1 || !activePrayers().isEmpty()
-				? 0 : Math.min(999, quickPrayerOffTicks + 1));
+			  // a prayer on by hand counts as protected too (review I1): the count starts again when all are off
+			  quickPrayerOffTicks = client.getVarbitValue(QUICKPRAYER_ACTIVE) == 1 || !activePrayers().isEmpty() ? 0 : Math.min(999, quickPrayerOffTicks + 1));
 		guard("the player's region", () -> region = ReminderRegions.currentRegion(client));
 
 		// prayer drain
-		Set<Prayer> active = activePrayers();
+		var active = activePrayers();
 		int points = client.getBoostedSkillLevel(Skill.PRAYER);
-		drain.tick(drainEffect(active, lastActive), prayerBonus, points);
-		lastActive = active;
+		if (validTicks < 2)
+		{
+			int max = client.getRealSkillLevel(Skill.PRAYER);
+			if (max != loginMax || loginEmpty != (points == 0))
+				validTicks = 0;
+			loginMax = max;
+			loginEmpty = points == 0;
+			validTicks = points >= 0 && max > 0 ? validTicks + 1 : 0;
+			steadyQuickPrayer = false;
+			lastQuickPrayerStart = -3;
+		}
+		// GameTick sees the final switches. Preserve edges delivered before it.
+		int effect = 0;
+		for (var p : active)
+			if (!switched.contains(p))
+				effect += PrayerDrainTable.drainEffect(p);
+		drain.tick(quickPulse && switched.isEmpty() ? 0 : effect, prayerBonus, points);
+		switched.clear();
+		quickPulse = quickOff = false;
 		if (justDied && points >= client.getRealSkillLevel(Skill.PRAYER))
 		{
 			// prayer restored after a death: the hidden counter is exactly 0 (Prayer Drain Timer)
@@ -300,20 +272,18 @@ public final class VitalsCollector
 		}
 
 		// prayer regeneration potion: each step of its timer is a point given; restart the 12-tick interval then
-		int potion = client.getVarbitValue(VarbitID.PRAYER_REGENERATION_POTION_TIMER);
+		int potion = client.getVarbitValue(PRAYER_REGENERATION_POTION_TIMER);
 		if (potion > 0)
 		{
 			regenPotion.tick();
 			if (potion != lastRegenPotion)
-			{
 				regenPotion.restart();
-			}
 		}
 		lastRegenPotion = potion;
 
 		// stamina: the duration counts down in steps of 10 ticks; a bigger value = a new dose, a new longest time.
 		// Seen first mid-stamina (plugin start, login): assume whole doses, so a half-used one shows half.
-		int units = client.getVarbitValue(VarbitID.STAMINA_ACTIVE) == 1 ? client.getVarbitValue(VarbitID.STAMINA_DURATION) : 0;
+		int units = client.getVarbitValue(STAMINA_ACTIVE) == 1 ? client.getVarbitValue(STAMINA_DURATION) : 0;
 		if (units != staminaLastUnits)
 		{
 			if (staminaLastUnits < 0)
@@ -333,32 +303,23 @@ public final class VitalsCollector
 			staminaTicksSinceChange++;
 		}
 		if (units == 0)
-		{
 			staminaMaxTicks = 0;
-		}
-
 		refresh();
 	}
 
 	public void onHitsplatApplied(HitsplatApplied e)
 	{
 		if (e.getActor() == null || e.getActor() != client.getLocalPlayer() || e.getHitsplat() == null)
-		{
 			return;
-		}
 		int type = e.getHitsplat().getHitsplatType();
 		if (type == HitsplatID.POISON || type == HitsplatID.VENOM)
-		{
 			poisonHitSeen = true;
-		}
 	}
 
 	public void onActorDeath(ActorDeath e)
 	{
 		if (e.getActor() == null || e.getActor() != client.getLocalPlayer())
-		{
 			return;
-		}
 		// M4: core's Regeneration Meter keeps its HP clock through a death; so does this one
 		resetTimers(true);
 		justDied = true;
@@ -369,13 +330,17 @@ public final class VitalsCollector
 	 */
 	public void onVarbitChanged(VarbitChanged e)
 	{
-		if (e.getVarbitId() == VarbitID.QUICKPRAYER_ACTIVE && client.getGameState() == GameState.LOGGED_IN)
+		for (var p : PRAYERS)
+			if (p.getVarbit() == e.getVarbitId())
+				switched.add(p);
+		if (e.getVarbitId() == QUICKPRAYER_ACTIVE && client.getGameState() == GameState.LOGGED_IN)
 		{
+			quickPulse |= e.getValue() == 1;
 			observeQuickPrayer(e.getValue() == 1);
 		}
-		else if (e.getVarbitId() == VarbitID.PRAYER_RAPIDHEAL)
+		else if (e.getVarbitId() == PRAYER_RAPIDHEAL)
 		{
-			boolean rapidHeal = client.isPrayerActive(Prayer.RAPID_HEAL);
+			boolean rapidHeal = client.isPrayerActive(RAPID_HEAL);
 			hpRegen.restart(0, rapidHeal);
 			lastRapidHeal = rapidHeal;
 		}
@@ -383,8 +348,11 @@ public final class VitalsCollector
 
 	private void observeQuickPrayer(boolean active)
 	{
+		if (!active && quickPrayerActive)
+			quickOff = true;
 		if (active)
 		{
+			quickPulse |= quickOff;
 			lastQuickPrayerActive = quickPrayerTick;
 			if (!quickPrayerActive && quickPrayerTick != lastQuickPrayerStart)
 			{
@@ -406,12 +374,10 @@ public final class VitalsCollector
 	{
 		if (e.getContainerId() == InventoryID.WORN)
 		{
-			ItemContainer worn = e.getItemContainer();
+			var worn = e.getItemContainer();
 			equipmentDue = worn == null;
 			if (worn != null)
-			{
 				readEquipment(worn);
-			}
 		}
 		else if (e.getContainerId() == InventoryID.INV)
 		{
@@ -422,26 +388,22 @@ public final class VitalsCollector
 	/** Reads the inventory now when the game has it; tried again on the next refresh while it does not. */
 	private void sampleInventory()
 	{
-		ItemContainer inv = client.getItemContainer(InventoryID.INV);
+		var inv = client.getItemContainer(InventoryID.INV);
 		inventoryDue = inv == null;
 		if (inv != null)
-		{
 			readInventory(inv);
-		}
 	}
 
 	private void readInventory(ItemContainer inv)
 	{
 		int f = 0;
-		Item[] items = inv == null ? null : inv.getItems();
+		var items = inv == null ? null : inv.getItems();
 		if (items != null)
 		{
 			for (Item it : items)
 			{
 				if (it != null)
-				{
-					f |= DoseGhost.kind(it.getId());
-				}
+					f |= DoseGhost.inventoryKind(it.getId());
 			}
 		}
 		inventoryFlags = f;
@@ -455,36 +417,42 @@ public final class VitalsCollector
 	public void onGameStateChanged(GameState s)
 	{
 		if (s == null)
-		{
 			return;
-		}
 		switch (s)
 		{
-			case LOGIN_SCREEN:
-				quickPrayerOffTicks = 0;
-				region = -1;
-				resetTimers();
-				hpRegen.restart(-2, false);
-				resetStamina();
-				readEquipment(null);
-				inventoryFlags = 0;
-				inventoryDue = true;
-				break;
-			case HOPPING:
-				resetTimers();
-				hpRegen.restart(-2, false);
-				break;
-			case CONNECTION_LOST:
-				resetTimers(true);
-				break;
-			case LOGGED_IN:
-				// the worn items may not be there yet: read them on the next tick (and on their change event)
-				equipmentDue = true;
-				inventoryDue = true;
-				specButtonHiddenFrames = 0;
-				break;
-			default:
-				break;
+		case LOGGING_IN:
+			validTicks = 0;
+			break;
+		case LOGIN_SCREEN:
+			validTicks = 0;
+			quickPrayerOffTicks = 0;
+			region = -1;
+			resetTimers();
+			hpRegen.restart(-2, false);
+			resetStamina();
+			readEquipment(null);
+			inventoryFlags = 0;
+			inventoryDue = true;
+			break;
+		case HOPPING:
+			validTicks = 0;
+			resetTimers();
+			hpRegen.restart(-2, false);
+			break;
+		case CONNECTION_LOST:
+			validTicks = 0;
+			resetTimers(true);
+			break;
+		case LOGGED_IN:
+			if (quickPrayerTick == 0)
+				validTicks = 0;
+			// the worn items may not be there yet: read them on the next tick (and on their change event)
+			equipmentDue = true;
+			inventoryDue = true;
+			specButtonHiddenFrames = 0;
+			break;
+		default:
+			break;
 		}
 	}
 
@@ -495,12 +463,10 @@ public final class VitalsCollector
 	 */
 	public void sampleEquipment()
 	{
-		ItemContainer worn = client.getItemContainer(InventoryID.WORN);
+		var worn = client.getItemContainer(InventoryID.WORN);
 		equipmentDue = worn == null;
 		if (worn != null)
-		{
 			readEquipment(worn);
-		}
 	}
 
 	private void readEquipment(ItemContainer worn)
@@ -529,15 +495,13 @@ public final class VitalsCollector
 		boolean wrench = false;
 		int bonus = 0;
 		boolean known = true;
-		Item[] items = worn == null ? null : worn.getItems();
+		var items = worn == null ? null : worn.getItems();
 		if (items != null)
 		{
 			for (Item it : items)
 			{
 				if (it == null || it.getId() <= 0)
-				{
 					continue;
-				}
 				bearer |= it.getId() == ItemID.LIGHTBEARER;
 				wrench |= DoseGhost.kind(it.getId()) == DoseGhost.WRENCH;
 				int one = prayerBonusOf.applyAsInt(it.getId());
@@ -575,14 +539,13 @@ public final class VitalsCollector
 		boolean any = false;
 		boolean allHidden = true;
 		int[][] groups = {
-			{net.runelite.api.gameval.InterfaceID.Orbs.ORB_SPECENERGY, net.runelite.api.gameval.InterfaceID.Orbs.SPECBUTTON},
-			{net.runelite.api.gameval.InterfaceID.OrbsNomap.ORB_SPECENERGY, net.runelite.api.gameval.InterfaceID.OrbsNomap.SPECBUTTON}};
+			{InterfaceID.Orbs.ORB_SPECENERGY, InterfaceID.Orbs.SPECBUTTON},
+			{InterfaceID.OrbsNomap.ORB_SPECENERGY, InterfaceID.OrbsNomap.SPECBUTTON}};
 		for (int[] g : groups)
 		{
-			net.runelite.api.widgets.Widget box = client.getWidget(g[0]);
-			net.runelite.api.widgets.Widget button = client.getWidget(g[1]);
-			if (box == null || button == null || box.getParent() == null || button.getParent() == null
-				|| box.getParent().isHidden())
+			var box = client.getWidget(g[0]);
+			var button = client.getWidget(g[1]);
+			if (box == null || button == null || box.getParent() == null || button.getParent() == null || box.getParent().isHidden())
 			{
 				continue;
 			}
@@ -595,9 +558,7 @@ public final class VitalsCollector
 	private static int idIn(ItemContainer c, EquipmentInventorySlot slot)
 	{
 		if (c == null)
-		{
 			return -1;
-		}
 		Item it = c.getItem(slot.getSlotIdx());
 		return it == null ? -1 : it.getId();
 	}
@@ -610,6 +571,8 @@ public final class VitalsCollector
 	private void resetTimers(boolean keepHpClock)
 	{
 		prayerOffTicks = 999;
+		switched.clear();
+		quickPulse = quickOff = false;
 		quickPrayerTick = 0;
 		lastQuickPrayerOnAtTick = -3;
 		lastQuickPrayerActive = -3;
@@ -627,7 +590,6 @@ public final class VitalsCollector
 		regenPotion.restart();
 		lastSpec = -1;
 		lastRegenPotion = 0;
-		lastActive = Collections.emptySet();
 		poisonHitSeen = false;
 		justDied = false;
 	}
@@ -669,14 +631,11 @@ public final class VitalsCollector
 		int pointsMax = client.getRealSkillLevel(Skill.PRAYER);
 		int energy = client.getEnergy();
 		int spec = client.getVarpValue(VarPlayerID.SA_ENERGY) / 10;
-		Vitals.Builder b = Vitals.builder().frame(frame).hp(hp, hpMax).prayer(points, pointsMax)
-			.run(energy / 100, false).runRaw(energy).spec(spec, false);
-		guard("the equipment read", () ->
-		{
+		var b = Vitals.builder().frame(frame).hp(hp, hpMax).prayer(points, pointsMax).run(energy / 100, false).runRaw(energy).spec(spec, false);
+		b.warming = validTicks < 2;
+		guard("the equipment read", () -> {
 			if (equipmentDue)
-			{
 				sampleEquipment();
-			}
 		});
 		guard("the run switch", () -> b.run(energy / 100, client.getVarpValue(VarPlayerID.OPTION_RUN) == 1));
 		guard("the spec switch", () -> b.spec(spec, client.getVarpValue(VarPlayerID.SA_ATTACK) == 1));
@@ -689,53 +648,51 @@ public final class VitalsCollector
 		guard("the active prayers", () ->
 		{
 			// the time shown uses the prayers on now: no "?" on the tick a prayer comes on or an overhead is swapped
-			Set<Prayer> active = activePrayers();
+			var active = activePrayers();
 			if (!active.isEmpty())
-			{
 				prayerOffTicks = -1;
-			}
 			int effectNow = PrayerDrainTable.sum(active);
 			b.anyPrayerOn(!active.isEmpty()).prayerOffTicks(prayerOffTicks);
 			b.drain(drain.progress(), drain.secondsLeft(points, effectNow), drain.ticksToNextPoint(effectNow));
 		});
-		guard("the stamina", () ->
-		{
-			boolean stamina = client.getVarbitValue(VarbitID.STAMINA_ACTIVE) == 1;
+		guard("the stamina", () -> {
+			boolean stamina = client.getVarbitValue(STAMINA_ACTIVE) == 1;
 			b.stamina(stamina, stamina ? staminaProgress() : 0);
 		});
-		guard("the soulreaper stacks", () ->
-			b.soulreaper(soulreaper, client.getVarpValue(VarPlayerID.SOULREAPER_STACKS)));
-		guard("the rondache charges", () ->
-			b.rondache(rondache, client.getVarbitValue(VarbitID.RONDACHE_CHARGES)));
-		guard("the conditions", () ->
-		{
+		guard("the soulreaper stacks", () -> b.soulreaper(soulreaper, client.getVarpValue(VarPlayerID.SOULREAPER_STACKS)));
+		guard("the rondache charges", () -> b.rondache(rondache, client.getVarbitValue(RONDACHE_CHARGES)));
+		guard("the conditions", () -> {
 			int poisonVarp = client.getVarpValue(VarPlayerID.POISON);
 			b.conditions(poisonVarp, client.getVarpValue(VarPlayerID.DISEASE))
 				.poisonTimer(poisonVarp > 0, poison.progress(), poison.timedFor(poisonVarp));
 		});
 		guard("the hitpoint regeneration timer", () -> b.hpRegen(hpRegen.progress(), hpRegen.exact()));
 		guard("the spec regeneration timer", () -> b.specRegen(specRegen.progress(), specRegen.exact()));
-		guard("the clocks for the hover boxes", () ->
-			b.ticksLeft(hpRegen.ticksLeft(), specRegen.ticksLeft(), specRegen.period(), poison.ticksLeft()).prayerBonus(prayerBonus, prayerBonusKnown));
-		guard("the regeneration potion", () ->
-		{
-			int potion = client.getVarbitValue(VarbitID.PRAYER_REGENERATION_POTION_TIMER);
+		guard("the clocks for the hover boxes", () -> b.ticksLeft(hpRegen.ticksLeft(), specRegen.ticksLeft(), specRegen.period(), poison.ticksLeft()).prayerBonus(prayerBonus, prayerBonusKnown));
+		guard("the regeneration potion", () -> {
+			int potion = client.getVarbitValue(PRAYER_REGENERATION_POTION_TIMER);
 			b.regenPotion(potion > 0, potion > 0 ? (12 - regenPotion.remaining()) / 12.0 : 0);
 		});
-		guard("the quick prayers", () ->
-		{
-			boolean quickOn = client.getVarbitValue(VarbitID.QUICKPRAYER_ACTIVE) == 1;
+		guard("the quick prayers", () -> {
+			boolean quickOn = client.getVarbitValue(QUICKPRAYER_ACTIVE) == 1;
 			observeQuickPrayer(quickOn);
 			b.quickPrayers(quickOn, quickPrayerOffTicks).steadyQuickPrayer(steadyQuickPrayer()).region(region);
 		});
 		guard("the carried potions", () ->
 		{
 			if (inventoryDue)
-			{
 				sampleInventory();
+			int dose = DoseGhost.restorePerDose(pointsMax, inventoryFlags, wrenchWorn);
+			if (dose > 0)
+			{
+				boolean w = wrenchWorn || (inventoryFlags & DoseGhost.WRENCH) != 0;
+				b.doseName = dose == DoseGhost.restorePerDose(pointsMax, inventoryFlags & DoseGhost.SANFEW, w) ? "Sanfew serum" : (inventoryFlags & DoseGhost.HAS_BLIGHTED) != 0 ? "Blighted super restore"
+																															  : (inventoryFlags & DoseGhost.SUPER_RESTORE) != 0	 ? "Super restore"
+																															  : (inventoryFlags & DoseGhost.HAS_EGNIOL) != 0	 ? "Egniol potion"
+																																												 : "Prayer potion";
 			}
-			b.carried(DoseGhost.restorePerDose(pointsMax, inventoryFlags, wrenchWorn),
-				(inventoryFlags & DoseGhost.REGEN_POTION) != 0);
+			b.carried(dose,
+					  (inventoryFlags & DoseGhost.REGEN_POTION) != 0);
 		});
 		snapshot = b.build();
 	}
@@ -758,11 +715,8 @@ public final class VitalsCollector
 	private double staminaProgress()
 	{
 		if (staminaMaxTicks <= 0)
-		{
 			return 0;
-		}
-		int left = Math.max(0, staminaLastUnits * STAMINA_TICKS_PER_UNIT
-			- Math.min(staminaTicksSinceChange, STAMINA_TICKS_PER_UNIT - 1));
+		int left = Math.max(0, staminaLastUnits * STAMINA_TICKS_PER_UNIT - Math.min(staminaTicksSinceChange, STAMINA_TICKS_PER_UNIT - 1));
 		return Math.min(1.0, (double) left / staminaMaxTicks);
 	}
 }

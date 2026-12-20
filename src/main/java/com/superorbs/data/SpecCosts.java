@@ -1,10 +1,7 @@
 package com.superorbs.data;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.OptionalInt;
+import java.util.*;
 import net.runelite.api.Client;
-import net.runelite.api.EnumComposition;
 import net.runelite.api.gameval.ItemID;
 
 /**
@@ -33,19 +30,13 @@ public final class SpecCosts
 	public int value(Client client, int itemId)
 	{
 		if (itemId <= 0)
-		{
 			return -1;
-		}
-		Integer cached = values.get(itemId);
+		var cached = values.get(itemId);
 		if (cached != null)
-		{
 			return cached;
-		}
-		EnumComposition e = client.getEnum(SPEC_ITEMS_ENUM);
+		var e = client.getEnum(SPEC_ITEMS_ENUM);
 		if (e == null)
-		{
 			return -1;
-		}
 		int v = e.getIntValue(itemId);
 		values.put(itemId, v);
 		return v;

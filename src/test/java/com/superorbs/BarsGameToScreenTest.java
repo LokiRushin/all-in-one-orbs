@@ -341,7 +341,8 @@ public class BarsGameToScreenTest
 			assertTrue("a separate bar can be resized by RuneLite", prayer.isResizable());
 			assertTrue("thin bars can be made", prayer.getMinimumSize() <= 8);
 			Dimension face = BarGeometry.face(Orb.PRAYER, 140, 26, 1.0);
-			prayer.setPreferredSize(BarGeometry.box(face, 1.0));
+			// RuneLite resizes its box, which is the face (owner live 2026-12-12)
+			prayer.setPreferredSize(face);
 			GameToScreen.Frame f = g.frame();
 			assertEquals("drawn at the new size while it is resized", face, f.canvas.get(Orb.PRAYER).getSize());
 			for (int i = 0; i < SuperOrbsPlugin.RESIZE_SETTLE_FRAMES + 2; i++)

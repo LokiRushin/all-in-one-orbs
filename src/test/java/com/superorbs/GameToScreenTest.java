@@ -22,8 +22,8 @@ import net.runelite.api.Prayer;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
-import org.junit.Test;
 import net.runelite.client.config.Notification;
+import org.junit.Test;
 
 /** Per-feature checks from the wiring audit: fake game state in, pixels / states / notifications out. */
 public class GameToScreenTest

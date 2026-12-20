@@ -8,7 +8,6 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import com.superorbs.model.Orb;
 import com.superorbs.nativeorbs.Fake;
@@ -37,6 +36,7 @@ import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayManager;
 import org.junit.Before;
 import org.junit.Test;
+import static org.mockito.Mockito.verify;
 
 /**
  * The owner's live profile (Task 7c live test): modern resizable layout, rings drawn away from the minimap (so the orb

@@ -7,14 +7,15 @@ import static org.junit.Assert.assertTrue;
 import com.superorbs.Preset;
 import com.superorbs.SuperOrbsConfig;
 import com.superorbs.model.Orb;
-import com.superorbs.render.OrbState;
-import org.junit.Test;
 import com.superorbs.render.OrbPainter;
+import com.superorbs.render.OrbState;
 import java.awt.Color;
+import org.junit.Test;
 
 /** Spec "Low warnings v2.1": the inner flash of a low value. */
 public class LowFlashTest
 {
+
 	private static final class Rig
 	{
 		Vitals v;

@@ -3,6 +3,7 @@ package com.superorbs;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -17,7 +18,6 @@ import java.util.List;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.gameval.InterfaceID;
 import org.junit.Test;
-import static org.junit.Assert.assertNotNull;
 
 /** Fixes from the Fable pre-release review (2026-12-12). */
 public class FableReviewFixTest

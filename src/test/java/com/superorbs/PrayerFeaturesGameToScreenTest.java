@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.superorbs.data.Cfg;
 import com.superorbs.model.Orb;
+import com.superorbs.model.OrbLook;
 import com.superorbs.render.OrbState;
 import com.superorbs.render.OrbState.Breathing;
 import java.awt.image.BufferedImage;
@@ -18,7 +19,6 @@ import net.runelite.api.events.MenuOpened;
 import net.runelite.api.gameval.InterfaceID;
 import org.junit.After;
 import org.junit.Test;
-import com.superorbs.model.OrbLook;
 
 /**
  * Task 9 (prayer features in ring language), game to screen: every cue starts from fake game state (items carried,

@@ -5,7 +5,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.superorbs.data.Cfg;
@@ -19,13 +18,14 @@ import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
-import java.lang.reflect.Constructor;
 import net.runelite.api.gameval.InterfaceID;
-import net.runelite.client.config.RuneLiteConfig;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.stretchedmode.StretchedModePlugin;
 import net.runelite.client.plugins.stretchedmode.TranslateMouseListener;
 import org.junit.Test;
+import static org.mockito.Mockito.mock;
+import java.lang.reflect.Constructor;
+import net.runelite.client.config.RuneLiteConfig;
 
 public class TopDragGameToScreenTest
 {

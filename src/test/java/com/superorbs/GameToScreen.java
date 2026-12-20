@@ -14,6 +14,7 @@ import com.superorbs.render.OrbState;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -46,12 +47,11 @@ import net.runelite.api.widgets.Widget;
 import net.runelite.client.Notifier;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.RuneLiteConfig;
+import net.runelite.client.input.MouseManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayManager;
 import com.superorbs.nativeorbs.Fake;
-import java.lang.reflect.Constructor;
-import net.runelite.client.config.RuneLiteConfig;
-import net.runelite.client.input.MouseManager;
 
 /**
  * The end-to-end harness (wiring audit, section 6): a fake {@link Client} backed by maps, the REAL
@@ -458,6 +458,7 @@ public final class GameToScreen
 			}
 			return null;
 		}).when(configManager).setConfiguration(any(String.class), any(String.class), any(String.class));
+		// a profile from after RuneLite's box became the face (a test of an earlier profile answers null)
 		set("config", config);
 		set("overlayManager", om);
 		set("configManager", configManager);

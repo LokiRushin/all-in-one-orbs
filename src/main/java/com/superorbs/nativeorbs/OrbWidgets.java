@@ -20,14 +20,14 @@ public final class OrbWidgets
 	{
 		switch (o)
 		{
-			case HP:
-				return new int[] {InterfaceID.Orbs.ORB_HEALTH, InterfaceID.Orbs.HEALTHBUTTON};
-			case PRAYER:
-				return new int[] {InterfaceID.Orbs.ORB_PRAYER, InterfaceID.Orbs.PRAYERBUTTON};
-			case RUN:
-				return new int[] {InterfaceID.Orbs.ORB_RUNENERGY, InterfaceID.Orbs.RUNBUTTON};
-			default:
-				return new int[] {InterfaceID.Orbs.ORB_SPECENERGY, InterfaceID.Orbs.SPECBUTTON};
+		case HP:
+			return new int[] {Orbs.ORB_HEALTH, Orbs.HEALTHBUTTON};
+		case PRAYER:
+			return new int[] {Orbs.ORB_PRAYER, Orbs.PRAYERBUTTON};
+		case RUN:
+			return new int[] {Orbs.ORB_RUNENERGY, Orbs.RUNBUTTON};
+		default:
+			return new int[] {Orbs.ORB_SPECENERGY, Orbs.SPECBUTTON};
 		}
 	}
 
@@ -42,14 +42,14 @@ public final class OrbWidgets
 	{
 		switch (o)
 		{
-			case HP:
-				return new int[] {InterfaceID.OrbsNomap.ORB_HEALTH, InterfaceID.OrbsNomap.HEALTHBUTTON};
-			case PRAYER:
-				return new int[] {InterfaceID.OrbsNomap.ORB_PRAYER, InterfaceID.OrbsNomap.PRAYERBUTTON};
-			case RUN:
-				return new int[] {InterfaceID.OrbsNomap.ORB_RUNENERGY, InterfaceID.OrbsNomap.RUNBUTTON};
-			default:
-				return new int[] {InterfaceID.OrbsNomap.ORB_SPECENERGY, InterfaceID.OrbsNomap.SPECBUTTON};
+		case HP:
+			return new int[] {OrbsNomap.ORB_HEALTH, OrbsNomap.HEALTHBUTTON};
+		case PRAYER:
+			return new int[] {OrbsNomap.ORB_PRAYER, OrbsNomap.PRAYERBUTTON};
+		case RUN:
+			return new int[] {OrbsNomap.ORB_RUNENERGY, OrbsNomap.RUNBUTTON};
+		default:
+			return new int[] {OrbsNomap.ORB_SPECENERGY, OrbsNomap.SPECBUTTON};
 		}
 	}
 
@@ -58,14 +58,14 @@ public final class OrbWidgets
 	{
 		switch (o)
 		{
-			case HP:
-				return new int[] {InterfaceID.Orbs.HEALTH_TEXT, InterfaceID.OrbsNomap.HEALTH_TEXT};
-			case PRAYER:
-				return new int[] {InterfaceID.Orbs.PRAYER_TEXT, InterfaceID.OrbsNomap.PRAYER_TEXT};
-			case RUN:
-				return new int[] {InterfaceID.Orbs.RUNENERGY_TEXT, InterfaceID.OrbsNomap.RUNENERGY_TEXT};
-			default:
-				return new int[] {InterfaceID.Orbs.SPECENERGY_TEXT, InterfaceID.OrbsNomap.SPECENERGY_TEXT};
+		case HP:
+			return new int[] {Orbs.HEALTH_TEXT, OrbsNomap.HEALTH_TEXT};
+		case PRAYER:
+			return new int[] {Orbs.PRAYER_TEXT, OrbsNomap.PRAYER_TEXT};
+		case RUN:
+			return new int[] {Orbs.RUNENERGY_TEXT, OrbsNomap.RUNENERGY_TEXT};
+		default:
+			return new int[] {Orbs.SPECENERGY_TEXT, OrbsNomap.SPECENERGY_TEXT};
 		}
 	}
 }

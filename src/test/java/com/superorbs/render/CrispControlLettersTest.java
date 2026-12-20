@@ -14,8 +14,7 @@ import java.util.List;
 import org.junit.Test;
 
 /**
- * Owner live check 2026-12-12: on the Letters compass "E looks great but the others don't", and the XP control showed
- * the game's round button scaled into the square tile. Every letter on a control face is the game font at a whole
+ * The compass uses the game font at a whole
  * pixel size, on whole pixels, with a whole-pixel outline: no blended edge pixels, the same size for N E S W, nothing
  * of the art or the needle and ring inside a letter's box.
  */
@@ -179,6 +178,7 @@ public class CrispControlLettersTest
 	{
 		return new Rectangle(r.x - 1, r.y - 1, r.width + 2, r.height + 2);
 	}
+
 
 	private static BufferedImage xp(OrbLook look, double scale, boolean on, BufferedImage packArt)
 	{

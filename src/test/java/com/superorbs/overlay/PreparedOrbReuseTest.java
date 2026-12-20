@@ -6,13 +6,13 @@ import static org.junit.Assert.assertTrue;
 import com.superorbs.model.Orb;
 import com.superorbs.model.OrbLook;
 import com.superorbs.render.OrbState;
-import com.superorbs.model.Palette;
-import java.awt.Graphics2D;
 import java.awt.Rectangle;
-import java.awt.image.BufferedImage;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.Test;
+import com.superorbs.model.Palette;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 
 /**
  * Fable review O6: with reduced motion the low-value rim does not breathe, so a breathing orb whose state did not

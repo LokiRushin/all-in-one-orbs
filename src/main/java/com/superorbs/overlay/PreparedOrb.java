@@ -1,7 +1,14 @@
 package com.superorbs.overlay;
 
-import com.superorbs.Failsafe;
 import com.superorbs.model.Orb;
+import com.superorbs.render.*;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.util.Map;
+import java.util.function.Predicate;
+import static com.superorbs.Failsafe.*;
+import static com.superorbs.render.OrbPainter.*;
+import com.superorbs.Failsafe;
 import com.superorbs.render.OrbPainter;
 import com.superorbs.render.OrbShape;
 import com.superorbs.render.OrbState;
@@ -9,14 +16,7 @@ import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.geom.Area;
-import java.awt.image.BufferedImage;
-import java.util.Map;
 import java.util.Optional;
-import java.util.function.Predicate;
-import com.superorbs.render.*;
-import java.awt.*;
-import static com.superorbs.Failsafe.*;
-import static com.superorbs.render.OrbPainter.*;
 
 /** A client-thread raster. A failed or partial paint never becomes eligible for presentation. */
 final class PreparedOrb
@@ -78,10 +78,8 @@ final class PreparedOrb
 	Rectangle labelBounds(Rectangle disc, long frame)
 	{
 		if (drawnFrame != frame || disc == null || label == null || barFace != null)
-		{
 			return null;
-		}
-		Rectangle bounds = new Rectangle(label);
+		var bounds = new Rectangle(label);
 		bounds.translate(disc.x + disc.width / 2 - pad, disc.y + disc.height / 2 - pad);
 		return bounds;
 	}
@@ -91,10 +89,8 @@ final class PreparedOrb
 	{
 		readyFrame = -1;
 		if (frame < retryAt)
-		{
 			return false;
-		}
-		Rectangle disc = plan.get(orb);
+		var disc = plan.get(orb);
 		if (disc == null)
 		{
 			return false;
@@ -102,15 +98,13 @@ final class PreparedOrb
 		boolean painting = false;
 		try
 		{
-			Failsafe.force("state");
-			Optional<OrbState> state = source.state(orb, now);
+			force("state");
+			var state = source.state(orb, now);
 			if (!state.isPresent())
-			{
 				return false;
-			}
 			painting = true;
-			Failsafe.force("paint");
-			OrbState st = state.get();
+			force("paint");
+			var st = state.get();
 			int hoverLevel = 0;
 			boolean markSpot = true;
 			try
@@ -121,7 +115,7 @@ final class PreparedOrb
 			}
 			catch (RuntimeException | LinkageError failure)
 			{
-				Failsafe.report(LOG, "the hover cue", failure);
+				report(LOG, "the hover cue", failure);
 			}
 			cuts.clear();
 			if (hoverLevel != 0)
@@ -132,10 +126,7 @@ final class PreparedOrb
 			Map<Orb, Rectangle> labelPlan = st.secondLine.isEmpty() || bar != null ? null : plan;
 			// Fable review O6: with reduced motion the rim does not breathe (its alpha is fixed), so the picture is still
 			boolean still = st.breathing == OrbState.Breathing.NONE || reducedMotion;
-			if (still && lastScale == scale && lastHover == hoverLevel && lastMarkSpot == markSpot && lastReducedMotion == reducedMotion
-				&& lastLabelStrip == labelStrip && st.sameVisuals(lastState)
-				&& java.util.Objects.equals(labelPlan, lastLabelPlan) && java.util.Objects.equals(bar, lastBarFace)
-				&& !Failsafe.forcing())
+			if (still && lastScale == scale && lastHover == hoverLevel && lastMarkSpot == markSpot && lastReducedMotion == reducedMotion && lastLabelStrip == labelStrip && st.sameVisuals(lastState) && java.util.Objects.equals(labelPlan, lastLabelPlan) && java.util.Objects.equals(bar, lastBarFace) && !forcing())
 			{
 				readyFrame = frame;
 				return true;
@@ -143,23 +134,21 @@ final class PreparedOrb
 			lastState = null;
 			label = null;
 			repaints++;
-			pad = OrbPainter.pad(scale);
+			pad = pad(scale);
 			int width = 2 * pad;
-			int height = width + (labelStrip ? OrbPainter.labelStrip(scale) : 0);
+			int height = width + (labelStrip ? labelStrip(scale) : 0);
 			barFace = bar;
 			if (bar != null)
 			{
-				java.awt.Dimension box = com.superorbs.render.BarGeometry.box(bar, scale);
-				barInset = com.superorbs.render.BarGeometry.inset(bar, scale);
+				var box = BarGeometry.box(bar, scale);
+				barInset = BarGeometry.inset(bar, scale);
 				width = box.width;
 				height = box.height;
 			}
 			if (image == null || image.getWidth() != width || image.getHeight() != height)
 			{
 				if (pixels != null)
-				{
 					pixels.dispose();
-				}
 				image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 				pixels = image.createGraphics();
 			}
@@ -174,13 +163,13 @@ final class PreparedOrb
 			if (bar != null)
 			{
 				// the whole bar clicks (the game's button follows the pointer on it): no spot to mark, the halo says live
-				Rectangle face = new Rectangle(barInset.x, barInset.y, bar.width, bar.height);
-				com.superorbs.render.BarPainter.paint(pixels, st, face, scale, now, reducedMotion, hoverLevel == 3);
+				var face = new Rectangle(barInset.x, barInset.y, bar.width, bar.height);
+				BarPainter.paint(pixels, st, face, scale, now, reducedMotion, hoverLevel == 3);
 			}
 			else
 			{
 				// Fable review m2: a status orb's veil is painted under its number; a map control's (no number) after
-				OrbPainter.paintInto(pixels, st, pad, pad, scale, now, reducedMotion, labelRoom, hoverLevel == 3);
+				paintInto(pixels, st, pad, pad, scale, now, reducedMotion, labelRoom, hoverLevel == 3);
 			}
 			try
 			{
@@ -197,15 +186,15 @@ final class PreparedOrb
 				}
 				else if (!orb.isMapControl() && markSpot)
 				{
-					OrbPainter.paintLiveSpot(pixels, pad, pad, scale, hoverLevel, st.shape);
+					paintLiveSpot(pixels, pad, pad, scale, hoverLevel, st.shape);
 				}
 			}
 			catch (RuntimeException | LinkageError failure)
 			{
-				Failsafe.report(LOG, "the hover cue", failure);
+				report(LOG, "the hover cue", failure);
 			}
 			preparedState = st;
-			lastState = !Failsafe.forcing() ? st : null;
+			lastState = !forcing() ? st : null;
 			lastScale = scale;
 			lastReducedMotion = reducedMotion;
 			lastLabelStrip = labelStrip;
@@ -218,11 +207,9 @@ final class PreparedOrb
 		}
 		catch (RuntimeException | LinkageError failure)
 		{
-			Failsafe.report(LOG, "the " + orb + " ring", failure);
+			report(LOG, "the " + orb + " ring", failure);
 			if (painting)
-			{
 				retryAt = frame + SingleOrbOverlay.PAINT_FAILED_SKIP_FRAMES;
-			}
 			return false;
 		}
 		finally
@@ -242,15 +229,11 @@ final class PreparedOrb
 		for (Map.Entry<Orb, Rectangle> entry : plan.entrySet())
 		{
 			if (entry.getKey() == orb)
-			{
 				continue;
-			}
-			Rectangle other = entry.getValue();
-			int reach = OrbPainter.outerReach(other.width / 2);
+			var other = entry.getValue();
+			int reach = outerReach(other.width / 2);
 			if (shape.intersects(other, left, top, label.width, label.height, reach))
-			{
 				return false;
-			}
 		}
 		this.label = label;
 		return true;
@@ -328,14 +311,14 @@ final class PreparedOrb
 			}
 			if (barFace != null)
 			{
-				Rectangle face = new Rectangle(target.x - originX, target.y - originY, target.width, target.height);
+				var face = new Rectangle(target.x - originX, target.y - originY, target.width, target.height);
 				try
 				{
 					com.superorbs.render.BarPainter.paintHoverGlow(glow, preparedState, face, lastScale, lastHover);
 				}
 				catch (RuntimeException | LinkageError failure)
 				{
-					Failsafe.report(LOG, "the hover cue", failure);
+					report(LOG, "the hover cue", failure);
 				}
 				if (graphics.drawImage(image, face.x - barInset.x, face.y - barInset.y, null))
 				{
@@ -352,7 +335,7 @@ final class PreparedOrb
 			}
 			catch (RuntimeException | LinkageError failure)
 			{
-				Failsafe.report(LOG, "the hover cue", failure);
+				report(LOG, "the hover cue", failure);
 			}
 			if (graphics.drawImage(image, cx - pad, cy - pad, null))
 			{
@@ -362,7 +345,7 @@ final class PreparedOrb
 		}
 		catch (RuntimeException | LinkageError failure)
 		{
-			Failsafe.report(LOG, "presenting the " + orb + " ring", failure);
+			report(LOG, "presenting the " + orb + " ring", failure);
 		}
 		finally
 		{

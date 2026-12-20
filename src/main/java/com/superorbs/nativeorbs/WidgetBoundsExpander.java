@@ -33,20 +33,10 @@
  */
 package com.superorbs.nativeorbs;
 
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import net.runelite.api.Client;
-import net.runelite.api.widgets.Widget;
-import net.runelite.api.widgets.WidgetSizeMode;
-import net.runelite.api.widgets.WidgetType;
 import static com.superorbs.nativeorbs.WidgetWrites.*;
+import java.awt.Point;
 import java.util.*;
+import net.runelite.api.Client;
 import net.runelite.api.widgets.*;
 import static com.superorbs.Failsafe.*;
 
@@ -117,36 +107,29 @@ public class WidgetBoundsExpander
 
 	private boolean coversCanvas(Widget w)
 	{
-		Rectangle b = WidgetGeometry.bounds(w);
-		return b.x <= 0 && b.y <= 0 && b.x + b.width >= client.getCanvasWidth()
-			&& b.y + b.height >= client.getCanvasHeight();
+		var b = WidgetGeometry.bounds(w);
+		return b.x <= 0 && b.y <= 0 && b.x + b.width >= client.getCanvasWidth() && b.y + b.height >= client.getCanvasHeight();
 	}
 
 	/** Makes it possible to give {@code widget} a forced position anywhere on the canvas. */
 	public void allowCanvasPosition(Widget widget)
 	{
 		List<Widget> ancestors = new ArrayList<>();
-		for (Widget p = widget.getParent(); p != null && ancestors.size() < 16; p = p.getParent())
+		for (var p = widget.getParent(); p != null && ancestors.size() < 16; p = p.getParent())
 		{
 			ancestors.add(p);
 			if (coversCanvas(p))
-			{
 				break;
-			}
 		}
 		Collections.reverse(ancestors);
 		for (Widget p : ancestors)
-		{
 			expand(p);
-		}
 	}
 
 	private void expand(Widget parent)
 	{
 		if (expanded.containsKey(parent) || coversCanvas(parent))
-		{
 			return;
-		}
 		expanded.put(parent, Boolean.TRUE);
 		Map<Widget, Point> canvasSpots = new IdentityHashMap<>();
 		collect(parent.getStaticChildren(), canvasSpots);
@@ -156,45 +139,39 @@ public class WidgetBoundsExpander
 		{
 			states.putIfAbsent(k, new State(k));
 			if (parent.getNoClickThrough() && k.getType() == WidgetType.LAYER)
-			{
-				WidgetWrites.write(k).setNoClickThrough(true);
-			}
-			WidgetWrites.write(k).setOriginalWidth(k.getWidth());
-			WidgetWrites.write(k).setOriginalHeight(k.getHeight());
-			WidgetWrites.write(k).setWidthMode(WidgetSizeMode.ABSOLUTE);
-			WidgetWrites.write(k).setHeightMode(WidgetSizeMode.ABSOLUTE);
+				write(k).setNoClickThrough(true);
+			write(k).setOriginalWidth(k.getWidth());
+			write(k).setOriginalHeight(k.getHeight());
+			write(k).setWidthMode(WidgetSizeMode.ABSOLUTE);
+			write(k).setHeightMode(WidgetSizeMode.ABSOLUTE);
 		}
 		states.putIfAbsent(parent, new State(parent));
-		Rectangle outer = WidgetGeometry.bounds(parent.getParent());
+		var outer = WidgetGeometry.bounds(parent.getParent());
 		// from MARGIN px above and left of the canvas, so a box whose ring sits at the window edge never needs a
 		// negative position (and so is never clamped away from its ring)
-		WidgetWrites.write(parent).setForcedPosition(-outer.x - margin, -outer.y - margin);
-		WidgetWrites.write(parent).setOriginalWidth(client.getCanvasWidth() + 2 * margin);
-		WidgetWrites.write(parent).setOriginalHeight(client.getCanvasHeight() + 2 * margin);
-		WidgetWrites.write(parent).setWidthMode(WidgetSizeMode.ABSOLUTE);
-		WidgetWrites.write(parent).setHeightMode(WidgetSizeMode.ABSOLUTE);
-		WidgetWrites.write(parent).setNoClickThrough(false);
-		WidgetWrites.write(parent).revalidate();
-		Rectangle now = WidgetGeometry.bounds(parent);
+		write(parent).setForcedPosition(-outer.x - margin, -outer.y - margin);
+		write(parent).setOriginalWidth(client.getCanvasWidth() + 2 * margin);
+		write(parent).setOriginalHeight(client.getCanvasHeight() + 2 * margin);
+		write(parent).setWidthMode(WidgetSizeMode.ABSOLUTE);
+		write(parent).setHeightMode(WidgetSizeMode.ABSOLUTE);
+		write(parent).setNoClickThrough(false);
+		write(parent).revalidate();
+		var now = WidgetGeometry.bounds(parent);
 		for (Map.Entry<Widget, Point> e : canvasSpots.entrySet())
 		{
-			WidgetWrites.write(e.getKey()).setForcedPosition(e.getValue().x - now.x, e.getValue().y - now.y);
-			WidgetWrites.write(e.getKey()).revalidate();
+			write(e.getKey()).setForcedPosition(e.getValue().x - now.x, e.getValue().y - now.y);
+			write(e.getKey()).revalidate();
 		}
 	}
 
 	private static void collect(Widget[] children, Map<Widget, Point> spots)
 	{
 		if (children == null)
-		{
 			return;
-		}
 		for (Widget k : children)
 		{
 			if (k != null)
-			{
 				spots.put(k, WidgetGeometry.location(k));
-			}
 		}
 	}
 
@@ -206,27 +183,23 @@ public class WidgetBoundsExpander
 	{
 		for (Map.Entry<Widget, State> e : states.entrySet())
 		{
-			Widget w = e.getKey();
-			State s = e.getValue();
+			var w = e.getKey();
+			var s = e.getValue();
 			// best effort per call: a widget that throws never stops the rest
-			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setForcedPosition(-1, -1));
-			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalWidth(s.width));
-			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setOriginalHeight(s.height));
-			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setWidthMode(s.widthMode));
-			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setHeightMode(s.heightMode));
-			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).setNoClickThrough(s.noClickThrough));
+			quietly(() -> write(w).setForcedPosition(-1, -1));
+			quietly(() -> write(w).setOriginalWidth(s.width));
+			quietly(() -> write(w).setOriginalHeight(s.height));
+			quietly(() -> write(w).setWidthMode(s.widthMode));
+			quietly(() -> write(w).setHeightMode(s.heightMode));
+			quietly(() -> write(w).setNoClickThrough(s.noClickThrough));
 		}
 		Map<Widget, Integer> depths = new IdentityHashMap<>();
 		for (Widget w : states.keySet())
-		{
 			depths.put(w, depth(w));
-		}
 		List<Widget> byDepth = new ArrayList<>(states.keySet());
 		byDepth.sort(Comparator.comparingInt(depths::get));
 		for (Widget w : byDepth)
-		{
-			com.superorbs.Failsafe.quietly(() -> WidgetWrites.write(w).revalidate());
-		}
+			quietly(() -> write(w).revalidate());
 		states.clear();
 		expanded.clear();
 	}
@@ -234,10 +207,8 @@ public class WidgetBoundsExpander
 	private static int depth(Widget widget)
 	{
 		int depth = 0;
-		for (Widget parent = widget.getParent(); parent != null && depth < 32; parent = parent.getParent())
-		{
+		for (var parent = widget.getParent(); parent != null && depth < 32; parent = parent.getParent())
 			depth++;
-		}
 		return depth;
 	}
 }

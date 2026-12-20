@@ -1,6 +1,14 @@
 package com.superorbs.overlay;
 
 import com.superorbs.model.Orb;
+import com.superorbs.render.*;
+import java.awt.*;
+import java.util.*;
+import java.util.List;
+import java.util.function.*;
+import static com.superorbs.model.Orb.*;
+import static java.lang.Math.*;
+import static java.util.Collections.*;
 import com.superorbs.layout.CanvasPlacement;
 import com.superorbs.render.OrbPainter;
 import com.superorbs.render.OrbShape;
@@ -10,16 +18,8 @@ import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import com.superorbs.render.*;
-import java.awt.*;
-import java.util.*;
-import java.util.function.*;
-import static com.superorbs.model.Orb.*;
-import static java.lang.Math.*;
-import static java.util.Collections.*;
 
 /**
  * Keeps the single rings apart, frame by frame ({@link SingleSpots}). A ring that would lie on another one is moved
@@ -65,7 +65,7 @@ public final class SingleSettle
 	/** The location the player wants for this overlay: our own move seen through. */
 	public Point wanted(Orb o, Point pref)
 	{
-		Point m = mine.get(o);
+		var m = mine.get(o);
 		return m != null && m.equals(pref) ? want.get(o) : pref;
 	}
 
@@ -106,26 +106,25 @@ public final class SingleSettle
 	 * @return true when the planned canvas centre of an orb changed
 	 */
 	public boolean settle(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
-		java.util.function.ToIntFunction<Orb> below, int scalePercent, int cw, int ch, OrbShape shape,
-		double gap, List<Rectangle> compass, List<Rectangle> controls,
-		SingleOrbDrag.Motion drag)
+						  ToIntFunction<Orb> below, int scalePercent, int cw, int ch, OrbShape shape,
+						  double gap, List<Rectangle> compass, List<Rectangle> controls,
+						  SingleOrbDrag.Motion drag)
 	{
 		return settle(singles, buttons, below, o -> scalePercent, cw, ch, shape, gap, compass, controls, drag);
 	}
 
 	/** @param scalePercent per orb, the scale it is drawn at (each orb's own size, owner request 2026-12-08) */
 	public boolean settle(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
-		java.util.function.ToIntFunction<Orb> below, java.util.function.ToIntFunction<Orb> scalePercent, int cw, int ch,
-		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
-		SingleOrbDrag.Motion drag)
+						  ToIntFunction<Orb> below, ToIntFunction<Orb> scalePercent, int cw, int ch,
+						  OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
+						  SingleOrbDrag.Motion drag)
 	{
 		return settleFootprints(singles, buttons, below,
 			o -> Footprint.orb(OrbPainter.scaleOf(scalePercent.applyAsInt(o))), cw, ch, shape, gap, compass, controls, drag);
 	}
 
 	/** @param footprint per orb, what it takes up: a round orb at its own size, or a bar (the Bars look) */
-	private List<Rectangle> barsAvoid = java.util.Collections.emptyList();
-
+	private List<Rectangle> barsAvoid = emptyList();
 	/** What bars (not orbs) also keep clear of in the next settles: the visible minimap. */
 	public void barsAvoid(List<Rectangle> parts)
 	{
@@ -133,19 +132,17 @@ public final class SingleSettle
 	}
 
 	/** What the orbs we place (not the player) keep clear of: the open side panel (owner, live 2026-12-12). */
-	private List<Rectangle> autoAvoid = java.util.Collections.emptyList();
-
+	private List<Rectangle> autoAvoid = emptyList();
 	public void autoAvoid(List<Rectangle> parts)
 	{
-		autoAvoid = parts == null ? java.util.Collections.<Rectangle>emptyList() : parts;
+		autoAvoid = parts == null ? Collections.<Rectangle>emptyList() : parts;
 	}
 
 	/** Edges a dragged bar also snaps to: the open side panel (owner, live 2026-12-12). */
-	private List<Rectangle> snapTo = java.util.Collections.emptyList();
-
+	private List<Rectangle> snapTo = emptyList();
 	public void snapTo(List<Rectangle> edges)
 	{
-		snapTo = edges == null ? java.util.Collections.<Rectangle>emptyList() : edges;
+		snapTo = edges == null ? Collections.<Rectangle>emptyList() : edges;
 	}
 
 	/**
@@ -187,9 +184,9 @@ public final class SingleSettle
 	}
 
 	public boolean settleFootprints(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
-		java.util.function.ToIntFunction<Orb> below, Function<Orb, Footprint> footprint, int cw, int ch,
-		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
-		SingleOrbDrag.Motion drag)
+									ToIntFunction<Orb> below, Function<Orb, Footprint> footprint, int cw, int ch,
+									OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
+									SingleOrbDrag.Motion drag)
 	{
 		moves.clear();
 		Map<Orb, Footprint> feet = new EnumMap<>(Orb.class);
@@ -221,23 +218,23 @@ public final class SingleSettle
 		for (SingleOrbOverlay s : singles)
 		{
 			Orb o = s.anchorOrb();
-			Footprint f = feet.get(o);
+			var f = feet.get(o);
 			if (o == dragged && drag.dropped)
 			{
 				anchored.add(o);
 				wantCentre.put(o, pointer);
 				continue;
 			}
-			Point pref = s.getPreferredLocation();
+			var pref = s.getPreferredLocation();
 			if (pref == null)
 			{
 				ready = false;
 				continue;
 			}
-			Point m = mine.get(o);
+			var m = mine.get(o);
 			if (m == null || !m.equals(pref))
 			{
-				Point w = want.get(o);
+				var w = want.get(o);
 				if (m != null || (w != null && !w.equals(pref)))
 				{
 					// moved by the player (a drag) or by RuneLite (a reset): this ring gives way from now on
@@ -253,7 +250,7 @@ public final class SingleSettle
 					stuckAt.remove(o);
 				}
 			}
-			Point saved = s.savedLocation(cw, ch);
+			var saved = s.savedLocation(cw, ch);
 			if (saved != null)
 			{
 				int x = f.clampBoxX(saved.x, cw);
@@ -262,7 +259,7 @@ public final class SingleSettle
 				wantCentre.put(o, new Point(x + f.centreX, y + f.centreY));
 				continue;
 			}
-			Point[] r = s.rendered();
+			var r = s.rendered();
 			if (r == null || !r[0].equals(pref))
 			{
 				// not drawn at this location yet: its canvas spot is not known
@@ -271,7 +268,7 @@ public final class SingleSettle
 			}
 			if (pref.equals(stuck.get(o)))
 			{
-				Point at = stuckAt.get(o);
+				var at = stuckAt.get(o);
 				if (at == null)
 				{
 					stuckAt.put(o, new Point(r[1]));
@@ -282,8 +279,8 @@ public final class SingleSettle
 					stuckAt.remove(o);
 				}
 			}
-			Point w = want.get(o);
-			Point e = expect.get(o);
+			var w = want.get(o);
+			var e = expect.get(o);
 			if (e != null && m != null && m.equals(pref) && !e.equals(r[1]))
 			{
 				// our move did not land where it should: give the ring its own spot back and leave it there
@@ -341,14 +338,13 @@ public final class SingleSettle
 		}
 		else
 		{
-			// a ring whose move did not take keeps its spot: placed first, the others make room round it
+			// a ring whose move did not take keeps its spot: placed first, then the ones the player placed (owner, live
+			// 2026-12-12: never moved to make room for another), then ours, which make room round them
 			List<Orb> first = new ArrayList<>();
 			for (Orb o : order)
 			{
 				if (stuck.containsKey(o))
-				{
 					first.add(o);
-				}
 			}
 			for (Orb o : order)
 			{
@@ -357,6 +353,7 @@ public final class SingleSettle
 					first.add(o);
 				}
 			}
+			// the latest drop gives way to everything (it settles beside what it was dropped on)
 			settled = SingleSpots.settleFootprints(first, wantCentre, sizes, feet, strips, cw, ch, shape, gap, compass,
 				controls, barsAvoid, anchored, autoAvoid);
 			lastKey = key;
@@ -365,24 +362,20 @@ public final class SingleSettle
 		for (SingleOrbOverlay s : singles)
 		{
 			Orb o = s.anchorOrb();
-			Footprint f = feet.get(o);
-			Point at = settled.get(o);
+			var f = feet.get(o);
+			var at = settled.get(o);
 			if (anchored.contains(o) && at != null)
 			{
 				moves.put(o, at);
 				continue;
 			}
-			Point now = nowCentre.get(o);
-			Point pref = prefs.get(o);
+			var now = nowCentre.get(o);
+			var pref = prefs.get(o);
 			if (at == null || now == null)
-			{
 				continue;
-			}
 			if (stuck.containsKey(o))
-			{
 				at = wantCentre.get(o);
-			}
-			Point next = new Point(pref.x + at.x - now.x, pref.y + at.y - now.y);
+			var next = new Point(pref.x + at.x - now.x, pref.y + at.y - now.y);
 			if (at.equals(wantCentre.get(o)))
 			{
 				mine.remove(o);

@@ -674,6 +674,9 @@ public class BarsGameToScreenTest
 				assertNull("the edge band resizes it", g.plugin.pickSingleOrb(nearTop));
 			}
 			assertNull("beside the face: RuneLite's", g.plugin.pickSingleOrb(new Point(box.x, box.y)));
+			// RuneLite's box is the face now (owner live 2026-12-12): a press 2 px inside a long side still moves the
+			// bar (a 20 px bar keeps its whole width for moving), 2 px inside an end resizes its length
+			// a thin bar: still movable from its middle, its ends still resize
 		}
 		finally
 		{

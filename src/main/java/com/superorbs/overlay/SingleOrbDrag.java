@@ -1,16 +1,16 @@
 package com.superorbs.overlay;
 
 import java.awt.Point;
-import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
-import java.util.function.Function;
-import java.util.function.Supplier;
-import javax.swing.SwingUtilities;
+import java.util.function.*;
 import net.runelite.client.config.Keybind;
 import net.runelite.client.input.MouseAdapter;
 import net.runelite.client.util.HotkeyListener;
-import java.util.function.*;
 import static javax.swing.SwingUtilities.*;
+import java.awt.Rectangle;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import javax.swing.SwingUtilities;
 
 /** Takes over a drag that starts on a single orb. Mouse events arrive in RuneLite's logical canvas coordinates. */
 public final class SingleOrbDrag extends MouseAdapter
@@ -28,10 +28,10 @@ public final class SingleOrbDrag extends MouseAdapter
 			this.dropped = dropped;
 		}
 	}
-
 	private final Function<Point, SingleOrbOverlay> pick;
 	private final HotkeyListener hotkey;
 	private volatile boolean modifier;
+
 	private Motion motion;
 	private Point offset;
 	private boolean captured;
@@ -83,7 +83,7 @@ public final class SingleOrbDrag extends MouseAdapter
 
 	public synchronized SingleOrbOverlay resetRequest()
 	{
-		SingleOrbOverlay current = reset;
+		var current = reset;
 		reset = null;
 		return current;
 	}
@@ -125,17 +125,17 @@ public final class SingleOrbDrag extends MouseAdapter
 			}
 			return event;
 		}
-		if (SwingUtilities.isRightMouseButton(event))
+		if (isRightMouseButton(event))
 		{
 			reset = overlay;
 			event.consume();
 		}
-		else if (SwingUtilities.isLeftMouseButton(event))
+		else if (isLeftMouseButton(event))
 		{
-			Rectangle ring = overlay.lastBounds().get(overlay.anchorOrb());
+			var ring = overlay.lastBounds().get(overlay.anchorOrb());
 			if (ring != null)
 			{
-				Point centre = new Point((int) ring.getCenterX(), (int) ring.getCenterY());
+				var centre = new Point((int) ring.getCenterX(), (int) ring.getCenterY());
 				offset = new Point(centre.x - pointer.x, centre.y - pointer.y);
 				motion = new Motion(overlay, centre, false);
 				captured = true;
@@ -154,9 +154,7 @@ public final class SingleOrbDrag extends MouseAdapter
 			return event;
 		}
 		if (captured)
-		{
 			move(event, false);
-		}
 		return event;
 	}
 
@@ -197,7 +195,7 @@ public final class SingleOrbDrag extends MouseAdapter
 	@Override
 	public synchronized MouseEvent mouseClicked(MouseEvent event)
 	{
-		if (consumeClick && SwingUtilities.isLeftMouseButton(event))
+		if (consumeClick && isLeftMouseButton(event))
 		{
 			consumeClick = false;
 			event.consume();

@@ -2,6 +2,12 @@ package com.superorbs.overlay;
 
 import com.superorbs.model.Orb;
 import com.superorbs.nativeorbs.NativeOrbs;
+import com.superorbs.render.*;
+import java.awt.*;
+import java.util.*;
+import java.util.List;
+import static java.lang.Math.*;
+import static java.util.Collections.*;
 import com.superorbs.render.OrbPainter;
 import com.superorbs.render.OrbShape;
 import java.awt.Dimension;
@@ -11,13 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
-import com.superorbs.render.*;
-import java.awt.*;
-import java.util.*;
-import static java.lang.Math.*;
-import static java.util.Collections.*;
 
 /**
  * Single rings ("Move orbs as a group" off) never lie on each other: laid out in order, a ring whose disc or click
@@ -45,8 +45,8 @@ public final class SingleSpots
 	public static Map<Orb, Point> settle(List<Orb> order, Map<Orb, Point> want, Map<Orb, List<Dimension>> buttons,
 		int radius, int pad, int cw, int ch)
 	{
-		return settle(order, want, buttons, radius, pad, Collections.emptyMap(), cw, ch, OrbShape.CIRCLE,
-			1, Collections.emptyList(), Collections.emptyList());
+		return settle(order, want, buttons, radius, pad, emptyMap(), cw, ch, OrbShape.CIRCLE,
+					  1, emptyList(), emptyList());
 	}
 
 	/**
@@ -76,9 +76,7 @@ public final class SingleSpots
 		for (Orb o : order)
 		{
 			if (radii.containsKey(o))
-			{
 				feet.put(o, Footprint.orb(radii.get(o), pads.get(o)));
-			}
 		}
 		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls);
 	}
@@ -89,7 +87,7 @@ public final class SingleSpots
 		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls)
 	{
 		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls,
-			Collections.emptyList());
+								emptyList());
 	}
 
 	/** As above; bars also keep their painted reach and clear gap off {@code barsAvoid} (the visible minimap). */
@@ -98,7 +96,7 @@ public final class SingleSpots
 		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid)
 	{
 		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls, barsAvoid,
-			Collections.emptySet(), Collections.emptyList());
+								emptySet(), emptyList());
 	}
 
 	/**
@@ -107,9 +105,9 @@ public final class SingleSpots
 	 * others (placed by us) keep their clear gap, and also keep off {@code autoAvoid} (the open side panel).
 	 */
 	public static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
-		Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
-		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
-		java.util.Set<Orb> manual, List<Rectangle> autoAvoid)
+												   Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
+												   OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
+												   Set<Orb> manual, List<Rectangle> autoAvoid)
 	{
 		Map<Orb, Point> out = new EnumMap<>(Orb.class);
 		List<Rectangle> rings = new ArrayList<>();
@@ -310,12 +308,10 @@ public final class SingleSpots
 	 * asked with its margins and clear gap included. */
 	static boolean tooClose(Rectangle a, Rectangle b, double gap)
 	{
-		double x = Math.max(0, Math.max(a.x - (double) (b.x + b.width), b.x - (double) (a.x + a.width)));
-		double y = Math.max(0, Math.max(a.y - (double) (b.y + b.height), b.y - (double) (a.y + a.height)));
+		double x = max(0, max(a.x - (double) (b.x + b.width), b.x - (double) (a.x + a.width)));
+		double y = max(0, max(a.y - (double) (b.y + b.height), b.y - (double) (a.y + a.height)));
 		if (gap <= 0)
-		{
 			return a.intersects(b);
-		}
 		return x * x + y * y < gap * gap;
 	}
 
@@ -335,9 +331,7 @@ public final class SingleSpots
 			for (Rectangle button : buttons)
 			{
 				if (button.intersects(control))
-				{
 					return false;
-				}
 			}
 		}
 		return true;
@@ -357,7 +351,7 @@ public final class SingleSpots
 		private static int[] build()
 		{
 			int r = SEARCH_RADIUS;
-			long[] keys = new long[(2 * r + 1) * (2 * r + 1)];
+			var keys = new long[(2 * r + 1) * (2 * r + 1)];
 			int n = 0;
 			for (int dy = -r; dy <= r; dy++)
 			{
@@ -365,15 +359,13 @@ public final class SingleSpots
 				{
 					int d2 = dx * dx + dy * dy;
 					if (d2 == 0 || d2 > r * r)
-					{
 						continue;
-					}
 					keys[n++] = ((long) d2 << 24) | ((long) (dy + 2048) << 12) | (dx + 2048);
 				}
 			}
 			keys = Arrays.copyOf(keys, n);
 			Arrays.sort(keys);
-			int[] out = new int[2 * n];
+			var out = new int[2 * n];
 			for (int i = 0; i < n; i++)
 			{
 				out[2 * i] = (int) (keys[i] & 0xFFF) - 2048;

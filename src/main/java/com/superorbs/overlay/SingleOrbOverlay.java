@@ -1,9 +1,16 @@
 package com.superorbs.overlay;
 
+import com.superorbs.*;
 import com.superorbs.data.StateBuilder;
-
-import com.superorbs.SuperOrbsConfig;
 import com.superorbs.layout.CanvasPlacement;
+import com.superorbs.model.*;
+import com.superorbs.render.*;
+import java.awt.*;
+import java.util.Map;
+import java.util.function.*;
+import net.runelite.client.ui.overlay.*;
+import static java.util.Collections.*;
+import com.superorbs.SuperOrbsConfig;
 import com.superorbs.model.Orb;
 import com.superorbs.render.OrbPainter;
 import java.awt.Dimension;
@@ -11,17 +18,9 @@ import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.Collections;
-import java.util.Map;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
-import com.superorbs.*;
-import com.superorbs.model.*;
-import com.superorbs.render.*;
-import java.awt.*;
-import java.util.function.*;
-import net.runelite.client.ui.overlay.*;
-import static java.util.Collections.*;
 
 /** One orb as its own movable overlay (used when grouping is off). */
 public class SingleOrbOverlay extends Overlay implements OrbBounds
@@ -29,10 +28,9 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	private final Orb orb;
 	private final SuperOrbsConfig config;
 	private final OrbStateSource source;
-	private volatile Map<Orb, Rectangle> lastBounds = Collections.emptyMap();
+	private volatile Map<Orb, Rectangle> lastBounds = emptyMap();
 
-	private final java.util.function.LongSupplier clock;
-	private volatile java.util.function.LongSupplier frames = () -> 0L;
+	private final java.util.function.LongSupplier clock;	private volatile LongSupplier frames = () -> 0L;
 	private final PreparedOrb pixels;
 
 	/** M9: client thread, after this overlay is removed. */
@@ -42,16 +40,15 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	}
 	/** After a paint failure this orb draws nothing for a while: no half-painted orb over the game's own, every frame. */
 	public static final int PAINT_FAILED_SKIP_FRAMES = 30;
-	private volatile Map<Orb, Rectangle> planned = Collections.emptyMap();
+	private volatile Map<Orb, Rectangle> planned = emptyMap();
 	/** {preferred location, canvas top-left} as RuneLite placed this overlay for its latest render, or null. */
-	private volatile java.awt.Point[] rendered;
-
+	private volatile Point[] rendered;
 	/**
 	 * The preferred location (in RuneLite's own origin terms) and the canvas top-left it was drawn at in the latest
 	 * render, or null before the first one. While the preferred location is still the same, a canvas move of d pixels
 	 * is a preferred-location move of d pixels (RuneLite's origins only translate).
 	 */
-	public java.awt.Point[] rendered()
+	public Point[] rendered()
 	{
 		return rendered;
 	}
@@ -61,10 +58,9 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	{
 		return planned;
 	}
-	private java.util.function.Supplier<Map<Orb, Rectangle>> placement;
-
+	private Supplier<Map<Orb, Rectangle>> placement;
 	@Override
-	public void usePlacement(java.util.function.Supplier<Map<Orb, Rectangle>> verified)
+	public void usePlacement(Supplier<Map<Orb, Rectangle>> verified)
 	{
 		placement = verified;
 	}
@@ -79,7 +75,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		frameFoot = footprint(frameBars, frameScale);
 		setResizable(frameBars && isMovable() && !fixed);
 		setMinimumSize(8); // RuneLite's 32 px would stop a thin bar from being resized
-		Rectangle last = planned.get(orb);
+		var last = planned.get(orb);
 		if (last == null)
 		{
 			return Collections.emptyMap();
@@ -87,10 +83,9 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		return Collections.singletonMap(orb, frameFoot.faceAtBox(requestedX, requestedY));
 	}
 
-	private volatile java.util.function.Supplier<com.superorbs.model.OrbLook> look;
-
+	private volatile Supplier<OrbLook> look;
 	@Override
-	public void useLook(java.util.function.Supplier<com.superorbs.model.OrbLook> frameLook)
+	public void useLook(Supplier<OrbLook> frameLook)
 	{
 		look = frameLook;
 	}
@@ -98,13 +93,13 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	/** True while this status orb is drawn as a bar (the Bars look). */
 	public boolean bars()
 	{
-		java.util.function.Supplier<com.superorbs.model.OrbLook> l = look;
-		return !orb.isMapControl() && (l == null ? config.look() : l.get()) == com.superorbs.model.OrbLook.BARS;
+		var l = look;
+		return !orb.isMapControl() && (l == null ? config.look() : l.get()) == OrbLook.BARS;
 	}
 
 	private double scaleNow(boolean asBar)
 	{
-		return asBar ? com.superorbs.BarSizes.scale(config) : OrbPainter.scaleOf(com.superorbs.OrbSizes.percent(config, orb));
+		return asBar ? BarSizes.scale(config) : OrbPainter.scaleOf(com.superorbs.OrbSizes.percent(config, orb));
 	}
 
 	/**
@@ -128,12 +123,10 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	private Footprint footprint(boolean asBar, double scale)
 	{
 		if (!asBar)
-		{
 			return Footprint.orb(scale);
-		}
-		int[] resized = resizedSettings();
-		java.awt.Dimension face = resized == null ? com.superorbs.BarSizes.face(config, orb, scale)
-			: com.superorbs.render.BarGeometry.face(orb, resized[0], resized[1], scale);
+		var resized = resizedSettings();
+		var face = resized == null ? BarSizes.face(config, orb, scale)
+								   : BarGeometry.face(orb, resized[0], resized[1], scale);
 		return Footprint.bar(face, scale);
 	}
 
@@ -170,16 +163,14 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	@Override
 	public Map<Orb, Rectangle> nextBounds(int width, int height)
 	{
-		Map<Orb, Rectangle> next = nextBounds();
-		Point saved = savedLocation(width, height);
+		var next = nextBounds();
+		var saved = savedLocation(width, height);
 		boolean manual = saved != null;
 		displayLocation = null;
 		if (saved == null)
 		{
 			if (!isMovable() || next.isEmpty())
-			{
 				return next;
-			}
 			saved = new Point(requestedX, requestedY);
 		}
 		Footprint f = frameFoot;
@@ -198,7 +189,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	}
 
 	public SingleOrbOverlay(Orb orb, SuperOrbsConfig config, OrbStateSource source,
-		java.util.function.LongSupplier clock)
+							LongSupplier clock)
 	{
 		this.orb = orb;
 		this.pixels = new PreparedOrb(orb);
@@ -242,15 +233,15 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	}
 
 	@Override
-	public boolean placeFirstOrbAt(java.awt.Point canvasCentre)
+	public boolean placeFirstOrbAt(Point canvasCentre)
 	{
 		return OrbBounds.place(this, this, canvasCentre);
 	}
 
 	@Override
-	public java.awt.Point defaultLocation(java.awt.Point canvasCentre)
+	public Point defaultLocation(Point canvasCentre)
 	{
-		Footprint f = footprintNow();
+		var f = footprintNow();
 		return OrbBounds.at(new java.awt.Point(f.centreX, f.centreY), canvasCentre);
 	}
 
@@ -267,7 +258,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	}
 
 	@Override
-	public void useFrames(java.util.function.LongSupplier f)
+	public void useFrames(LongSupplier f)
 	{
 		frames = f;
 	}
@@ -288,9 +279,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	public boolean prepare(Orb o, Map<Orb, Rectangle> plan)
 	{
 		if (o != orb)
-		{
 			return false;
-		}
 		long frame = frames.getAsLong();
 		boolean useLayout = layoutFrame == frame;
 		boolean asBar = useLayout ? frameBars : bars();
@@ -307,21 +296,20 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		boolean asBar = useLayout ? frameBars : bars();
 		double scale = useLayout ? frameScale : scaleNow(asBar);
 		boolean label = useLayout ? frameHasLabel : !asBar && StateBuilder.maySecondLine(config, orb);
-		Footprint foot = useLayout ? frameFoot : footprint(asBar, scale);
-		Rectangle bounds = getBounds();
-		java.awt.Point pref = getPreferredLocation();
-		java.awt.Point[] was = rendered;
+		var foot = useLayout ? frameFoot : footprint(asBar, scale);
+		var bounds = getBounds();
+		var pref = getPreferredLocation();
+		var was = rendered;
 		if (pref == null)
 		{
 			rendered = null;
 		}
 		else if (was == null || !was[0].equals(pref) || was[1].x != bounds.x || was[1].y != bounds.y)
 		{
-			rendered = new java.awt.Point[] {new java.awt.Point(pref), bounds.getLocation()};
+			rendered = new Point[] {new Point(pref), bounds.getLocation()};
 		}
-		Rectangle previous = planned.get(orb);
-		if (previous == null || requestedX != bounds.x || requestedY != bounds.y || plannedScale != scale
-			|| !foot.equals(plannedFoot))
+		var previous = planned.get(orb);
+		if (previous == null || requestedX != bounds.x || requestedY != bounds.y || plannedScale != scale || !foot.equals(plannedFoot))
 		{
 			requestedX = bounds.x;
 			requestedY = bounds.y;
@@ -370,9 +358,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	public void resetDrag()
 	{
 		if (canvasPlacement != null)
-		{
 			canvasPlacement.resetDrag();
-		}
 	}
 
 	private double plannedScale;
@@ -382,9 +368,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	public void presentMissed(Graphics2D graphics)
 	{
 		if (placement != null)
-		{
 			present(graphics, placement.get().get(orb), frames.getAsLong(), 0, 0, true);
-		}
 	}
 
 	private void present(Graphics2D graphics, Rectangle target, long frame, int x, int y, boolean missedOnly)
@@ -392,13 +376,11 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		if (target != null && (missedOnly && pixels.drawnFrame() == frame || pixels.present(graphics, target, frame, x, y)))
 		{
 			if (!target.equals(lastBounds.get(orb)))
-			{
-				lastBounds = Collections.singletonMap(orb, target);
-			}
+				lastBounds = singletonMap(orb, target);
 		}
 		else
 		{
-			lastBounds = Collections.emptyMap();
+			lastBounds = emptyMap();
 		}
 	}
 }

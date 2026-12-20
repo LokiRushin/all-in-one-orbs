@@ -29,15 +29,15 @@
 package com.superorbs.overlay;
 
 import com.superorbs.render.GameSprites;
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.util.*;
+import net.runelite.api.Client;
+import net.runelite.api.gameval.VarbitID;
+import static net.runelite.api.gameval.SpriteID.Prayeron.*;
+import java.awt.Graphics2D;
 import java.util.HashMap;
 import java.util.Map;
-import net.runelite.api.Client;
 import net.runelite.api.gameval.SpriteID;
-import net.runelite.api.gameval.VarbitID;
-import java.util.*;
-import static net.runelite.api.gameval.SpriteID.Prayeron.*;
 
 /** The quick prayers the player has chosen, as the game's own prayer icons (for the prayer orb's hover box). */
 public final class QuickPrayerIcons
@@ -99,26 +99,22 @@ public final class QuickPrayerIcons
 	static int[] spriteIds(int bits, boolean deadeye, boolean mysticVigour, boolean zeal)
 	{
 		int n = 0;
-		int[] out = new int[Integer.bitCount(bits)];
+		var out = new int[Integer.bitCount(bits)];
 		for (int bit = 0; bit < SPRITE_OF_BIT.length; bit++)
 		{
 			if ((bits & (1 << bit)) == 0 || SPRITE_OF_BIT[bit] < 0)
-			{
 				continue;
-			}
 			int id = SPRITE_OF_BIT[bit];
 			if (bit == EAGLE_EYE_BIT && deadeye)
 			{
-				id = SpriteID.Prayeron.DEADEYE;
+				id = DEADEYE;
 			}
 			else if (bit == MYSTIC_MIGHT_BIT && mysticVigour)
 			{
-				id = SpriteID.Prayeron.MYSTIC_VIGOUR;
+				id = MYSTIC_VIGOUR;
 			}
 			else if (bit == PIETY_BIT && zeal)
-			{
-				id = SpriteID.Prayeron.ZEAL;
-			}
+				id = ZEAL;
 			out[n++] = id;
 		}
 		return java.util.Arrays.copyOf(out, n);
@@ -138,9 +134,7 @@ public final class QuickPrayerIcons
 	public static int[] chosen(Client client)
 	{
 		if (ruinous(client))
-		{
 			return new int[0];
-		}
 		return spriteIds(client.getVarbitValue(VarbitID.QUICKPRAYER_SELECTED),
 			client.getVarbitValue(VarbitID.PRAYER_DEADEYE_UNLOCKED) == 1,
 			client.getVarbitValue(VarbitID.PRAYER_MYSTIC_VIGOUR_UNLOCKED) == 1,
@@ -150,18 +144,14 @@ public final class QuickPrayerIcons
 	/** The game's icon for this sprite in a 32 x 32 frame, or null while the game has not loaded it (client thread). */
 	public BufferedImage icon(int spriteId)
 	{
-		BufferedImage img = sprites == null ? null : sprites.get(spriteId);
+		var img = sprites == null ? null : sprites.get(spriteId);
 		if (img == null)
-		{
 			return null;
-		}
-		BufferedImage[] done = cache.get(spriteId);
+		var done = cache.get(spriteId);
 		if (done != null && done[0] == img)
-		{
 			return done[1];
-		}
-		BufferedImage framed = new BufferedImage(ICON, ICON, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D g = framed.createGraphics();
+		var framed = new BufferedImage(ICON, ICON, BufferedImage.TYPE_INT_ARGB);
+		var g = framed.createGraphics();
 		try
 		{
 			g.drawImage(img, ICON / 2 - img.getWidth() / 2, ICON / 2 - img.getHeight() / 2, null);

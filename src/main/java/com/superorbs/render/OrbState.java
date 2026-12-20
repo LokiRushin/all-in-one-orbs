@@ -1,5 +1,9 @@
 package com.superorbs.render;
 
+import com.superorbs.model.*;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.util.*;
 import com.superorbs.model.HpCondition;
 import com.superorbs.model.Lane;
 import com.superorbs.model.Orb;
@@ -7,11 +11,7 @@ import com.superorbs.model.OrbLook;
 import com.superorbs.model.Palette;
 import com.superorbs.model.RingThickness;
 import com.superorbs.model.RimStyle;
-import java.awt.Color;
 import java.util.OptionalDouble;
-import com.superorbs.model.*;
-import java.awt.image.BufferedImage;
-import java.util.*;
 
 /**
  * Everything the painter needs for one orb. Immutable; the painter never reads config.
@@ -70,11 +70,10 @@ public final class OrbState
 	public final double trainerZoneEnd;
 	public final double[] trainerClicks;
 	/** The game's current icon for this orb, already at the ring's size (null = no icon). */
-	public final java.awt.image.BufferedImage icon;
+	public final BufferedImage icon;
 	public final double iconRotation;
 	public final int compassDiameter;
-	public final java.awt.image.BufferedImage mapBackground;
-
+	public final BufferedImage mapBackground;
 	public final ClassicOrbArt classicArt;
 	public final RingThickness ringThickness;
 	public final RimStyle rim;
@@ -170,7 +169,7 @@ public final class OrbState
 	/** A builder holding every field of this state (change one thing, keep the rest). */
 	public Builder toBuilder()
 	{
-		Builder b = new Builder();
+		var b = new Builder();
 		b.orb = orb;
 		b.fraction = fraction;
 		b.level = level;
@@ -258,10 +257,10 @@ public final class OrbState
 		private double trainerZoneStart = Double.NaN;
 		private double trainerZoneEnd = Double.NaN;
 		private double[] trainerClicks = NO_CLICKS;
-		private java.awt.image.BufferedImage icon;
+		private BufferedImage icon;
 		private double iconRotation;
 		private int compassDiameter;
-		private java.awt.image.BufferedImage mapBackground;
+		private BufferedImage mapBackground;
 		private ClassicOrbArt classicArt;
 		private RingThickness ringThickness = RingThickness.NORMAL;
 		private RimStyle rim = RimStyle.DARK;
@@ -307,7 +306,7 @@ public final class OrbState
 
 
 		/** The game's icon for this orb at the ring's size, or null for none. */
-		public Builder icon(java.awt.image.BufferedImage v)
+		public Builder icon(BufferedImage v)
 		{
 			icon = v;
 			return this;
@@ -324,8 +323,7 @@ public final class OrbState
 			compassDiameter = diameter;
 			return this;
 		}
-
-		public Builder mapBackground(java.awt.image.BufferedImage art)
+		public Builder mapBackground(BufferedImage art)
 		{
 			mapBackground = art;
 			return this;
@@ -442,14 +440,12 @@ public final class OrbState
 			compassGameImage = game;
 			return this;
 		}
-
 		public Builder xpLetters(java.awt.Color colour, boolean on)
 		{
 			xpLetters = colour;
 			xpOn = on;
 			return this;
 		}
-
 		public Builder compassLetters(boolean letters)
 		{
 			compassLetters = letters;

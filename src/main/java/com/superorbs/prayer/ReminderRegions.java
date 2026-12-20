@@ -1,12 +1,8 @@
 package com.superorbs.prayer;
 
-import java.util.Arrays;
-import java.util.Objects;
-import net.runelite.api.Client;
-import net.runelite.api.Player;
-import net.runelite.api.coords.LocalPoint;
-import net.runelite.api.coords.WorldPoint;
 import java.util.*;
+import net.runelite.api.Client;
+import net.runelite.api.coords.WorldPoint;
 
 /**
  * The places where the quick-prayers reminder applies: game map region ids, kept in the hidden "reminderRegions"
@@ -29,10 +25,8 @@ public final class ReminderRegions
 	public boolean contains(String setting, int region)
 	{
 		if (region < 0)
-		{
 			return false;
-		}
-		String s = setting == null ? "" : setting;
+		var s = setting == null ? "" : setting;
 		if (!Objects.equals(s, parsedFrom))
 		{
 			parsed = parse(s);
@@ -41,9 +35,7 @@ public final class ReminderRegions
 		for (int id : parsed)
 		{
 			if (id == region)
-			{
 				return true;
-			}
 		}
 		return false;
 	}
@@ -52,11 +44,9 @@ public final class ReminderRegions
 	public static int[] parse(String setting)
 	{
 		if (setting == null || setting.isEmpty())
-		{
 			return new int[0];
-		}
-		String[] parts = setting.split(",");
-		int[] out = new int[parts.length];
+		var parts = setting.split(",");
+		var out = new int[parts.length];
 		int n = 0;
 		for (String p : parts)
 		{
@@ -71,26 +61,20 @@ public final class ReminderRegions
 			}
 			boolean seen = false;
 			for (int i = 0; i < n; i++)
-			{
 				seen |= out[i] == id;
-			}
 			if (id >= 0 && id <= MAX_REGION && !seen)
-			{
 				out[n++] = id;
-			}
 		}
 		return Arrays.copyOf(out, n);
 	}
 
 	public static String format(int[] ids)
 	{
-		StringBuilder b = new StringBuilder();
+		var b = new StringBuilder();
 		for (int id : ids)
 		{
 			if (b.length() > 0)
-			{
 				b.append(',');
-			}
 			b.append(id);
 		}
 		return b.toString();
@@ -99,8 +83,8 @@ public final class ReminderRegions
 	/** The setting with this region added, or taken out when it was there. */
 	public static String toggle(String setting, int region)
 	{
-		int[] ids = parse(setting);
-		int[] out = new int[ids.length + 1];
+		var ids = parse(setting);
+		var out = new int[ids.length + 1];
 		int n = 0;
 		boolean had = false;
 		for (int id : ids)
@@ -115,9 +99,7 @@ public final class ReminderRegions
 			}
 		}
 		if (!had && region >= 0 && region <= MAX_REGION)
-		{
 			out[n++] = region;
-		}
 		return format(Arrays.copyOf(out, n));
 	}
 
@@ -127,13 +109,11 @@ public final class ReminderRegions
 	 */
 	public static int currentRegion(Client client)
 	{
-		Player p = client.getLocalPlayer();
+		var p = client.getLocalPlayer();
 		if (p == null)
-		{
 			return -1;
-		}
 		WorldPoint wp = null;
-		LocalPoint lp = p.getLocalLocation();
+		var lp = p.getLocalLocation();
 		if (lp != null)
 		{
 			try
@@ -149,9 +129,7 @@ public final class ReminderRegions
 			}
 		}
 		if (wp == null)
-		{
 			wp = p.getWorldLocation();
-		}
 		return wp == null ? -1 : wp.getRegionID();
 	}
 }

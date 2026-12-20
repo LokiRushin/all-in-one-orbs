@@ -1544,9 +1544,9 @@ public class MapControlsGameToScreenTest
 	 * Owner live repro 2026-12-12 (o4c): with the orbs placed, we grow the minimap container to the canvas, so RuneLite's
 	 * own minimap widget overlay (bounds = the container's) covers the canvas and took Alt+right-click (reset) and
 	 * Alt-drag anywhere not covered by a smaller overlay: on the game's globe, on empty canvas. RuneLite picks the
-	 * smallest movable overlay under the mouse (OverlayRenderer); while that would be its grown minimap overlay away
-	 * from the visible map, our listener takes the press, so RuneLite's minimap is never reset or dragged by accident.
-	 * On the visible map itself RuneLite keeps it.
+	 * smallest overlay under the mouse (OverlayRenderer) and acts only on a movable one: our unmovable shield, a little
+	 * smaller than its grown overlay, is that overlay, so RuneLite's minimap is never reset or dragged by accident and
+	 * nothing is taken from the game (owner 2026-12-12: an earlier guard here took such presses itself).
 	 */
 	@Test
 	public void altClicksNeverReachRuneLitesGrownMinimapOverlayAwayFromTheMap()
@@ -1565,6 +1565,8 @@ public class MapControlsGameToScreenTest
 				game.written.put("hideMinimap", hidden);
 				game.configChanged("hideMinimap", String.valueOf(hidden));
 				game.configChanged("orbEnabled_PRAYER", "true");
+				// Detached minimap off (on by default since 2026-12-13, then an Alt-press on the block is our own minimap
+				// drag: MinimapMoveGameToScreenTest): RuneLite's own grown overlay is shielded
 				// RuneLite's WidgetOverlay for the modern minimap: movable, bounds = the container widget's bounds
 				net.runelite.client.ui.overlay.Overlay core = new net.runelite.client.ui.overlay.Overlay()
 				{
@@ -1616,6 +1618,8 @@ public class MapControlsGameToScreenTest
 				assertNotNull("our bar is dragged", drag.motion());
 				drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, bar, MouseEvent.BUTTON1));
 				game.frame();
+				// on the visible map, Alt + right-click still resets RuneLite's own minimap spot (our chat note's way
+				// to let Detached minimap work again), done by us since RuneLite finds the shield there
 				Point map = centre(c.minimap.w.getBounds());
 				boolean taken = drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, map, MouseEvent.BUTTON3)).isConsumed();
 				drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, map, MouseEvent.BUTTON3));
@@ -1958,7 +1962,7 @@ public class MapControlsGameToScreenTest
 		}
 		game.plugin.onPostMenuSort(new PostMenuSort());
 		game.plugin.onMenuOpened(new MenuOpened());
-		// the game's own entries untouched; ours (Show/Hide minimap, Show world map orb) are only added
+		// the game's own entries untouched; ours (Show/Hide minimap, the world map orb's and the XP orb's) only added
 		List<MenuEntry> kept = new java.util.ArrayList<>(menu.entries);
 		kept.removeIf(e -> e.getType() == MenuAction.RUNELITE && List.of("Show minimap", "Hide minimap",
 			"Show world map orb").contains(e.getOption()));

@@ -231,6 +231,7 @@ public class MinimapEyeTest
 		}
 	}
 
+	// ported from the fixes-only release (hotfix 2026-12-16)
 	@Test
 	public void togglingMinimapDoesNotMoveBars()
 	{

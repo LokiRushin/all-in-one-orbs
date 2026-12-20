@@ -266,6 +266,7 @@ public class Live3ProfileRegressionTest
 		{
 			Point at = new Point(x, y);
 			Overlay overlay = game.overlays().stream().filter(o -> name.equals(o.getName())).findFirst().get();
+			// that profile is from before RuneLite's box became the face: its spots are the painted box's corner
 			overlay.setPreferredLocation(at);
 			when(game.configManager.getConfiguration("runelite", name + "_preferredLocation", Point.class)).thenReturn(at);
 			when(game.configManager.getConfiguration("runelite", name + "_origin")).thenReturn("AUTO");

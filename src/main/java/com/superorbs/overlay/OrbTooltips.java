@@ -100,10 +100,11 @@ public final class OrbTooltips extends Overlay
 	private final AtomicReference<java.awt.Point> pressed = new AtomicReference<>();
 	/** What the last frame showed (tests and the soak read it): the words, the icons' sprite ids, the box. */
 	private volatile String shownText;
-	private volatile int[] shownIcons = new int[0];
+	private static final int[] EMPTY = {};
+	private volatile int[] shownIcons = EMPTY;
 	private volatile Rectangle shownBox;
 	/** The quick prayer preview the last frame showed (its sprite ids; where, or null when handed to RuneLite). */
-	private volatile int[] shownPreview = new int[0];
+	private volatile int[] shownPreview = EMPTY;
 	private volatile Rectangle shownPreviewBox;
 	private volatile BooleanSupplier runeLiteUnderCursor = () -> true;
 	private volatile Supplier<java.awt.Color> previewBackground = () -> ComponentConstants.STANDARD_BACKGROUND_COLOR;
@@ -192,9 +193,9 @@ public final class OrbTooltips extends Overlay
 	public Dimension render(Graphics2D g)
 	{
 		shownText = null;
-		shownIcons = new int[0];
+		shownIcons = EMPTY;
 		shownBox = null;
-		shownPreview = new int[0];
+		shownPreview = EMPTY;
 		shownPreviewBox = null;
 		try
 		{
@@ -242,7 +243,7 @@ public final class OrbTooltips extends Overlay
 			catch (RuntimeException | LinkageError e)
 			{
 				Failsafe.reportAlone(log, "the quick prayer preview", e);
-				shownPreview = new int[0];
+				shownPreview = EMPTY;
 				shownPreviewBox = null;
 			}
 		}
@@ -257,7 +258,7 @@ public final class OrbTooltips extends Overlay
 		if (v == null || !v.loggedIn)
 			return;
 		String text = null;
-		int[] quick = new int[0];
+		var quick = EMPTY;
 		switch (orb)
 		{
 			case HP:

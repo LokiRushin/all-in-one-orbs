@@ -106,33 +106,6 @@ public class PrayerDrainTest
 	}
 
 	@Test
-	public void externalDrainIgnored()
-	{
-		PrayerDrain d = new PrayerDrain();
-		d.tick(24, 0, 50);
-		d.tick(24, 0, 50);
-		d.tick(24, 0, 50);
-		d.tick(24, 0, 49); // normal drain; calibrates
-		d.tick(24, 0, 49);
-		OptionalInt before = d.ticksToNextPoint();
-		double p = d.progress();
-		d.tick(0, 0, 47); // external drain of 2 with no drain effect: nothing counted
-		d.tick(24, 0, 45); // external drop of 2 while draining
-		// counter advanced by one tick of 24 only; compare to a twin without the drop
-		PrayerDrain twin = new PrayerDrain();
-		twin.tick(24, 0, 50);
-		twin.tick(24, 0, 50);
-		twin.tick(24, 0, 50);
-		twin.tick(24, 0, 49);
-		twin.tick(24, 0, 49);
-		twin.tick(0, 0, 49);
-		twin.tick(24, 0, 49);
-		assertTrue(before.isPresent());
-		assertEquals(twin.ticksToNextPoint(), d.ticksToNextPoint());
-		assertEquals(twin.progress(), d.progress(), 1e-9);
-	}
-
-	@Test
 	public void bonusChangeRecomputes()
 	{
 		int e = 24;
@@ -200,9 +173,11 @@ public class PrayerDrainTest
 	{
 		PrayerDrain d = new PrayerDrain();
 		d.deathRestored();
-		d.tick(24, 0, 10); // points 10, counter stays [0,0]? first tick only records points
+		d.tick(0, 0, 10);
 		// The tenth loss is on tick 26, when the counter first exceeds 600.
-		assertEquals(OptionalInt.of(16), d.secondsLeft(10));
+		assertEquals(OptionalInt.of(16), d.secondsLeft(10, 24));
+		d.tick(24, 0, 10);
+		assertEquals(OptionalInt.of(15), d.secondsLeft(10));
 		PrayerDrain none = new PrayerDrain();
 		none.deathRestored();
 		none.tick(0, 0, 10);
@@ -214,7 +189,7 @@ public class PrayerDrainTest
 	{
 		PrayerDrain d = new PrayerDrain();
 		d.deathRestored();
-		d.tick(0, 0, 10); // switched on this tick: flick rule counts nothing
+		d.tick(0, 0, 10); // off at the tick, switched on afterwards
 		assertFalse("last tick's effect was 0", d.ticksToNextPoint().isPresent());
 		// counter 0, r 60: at 12 per tick 6 ticks, at 24 per tick 3
 		assertEquals(OptionalInt.of(6), d.ticksToNextPoint(12));

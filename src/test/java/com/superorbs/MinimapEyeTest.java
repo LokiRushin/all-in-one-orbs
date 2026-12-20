@@ -41,6 +41,7 @@ public class MinimapEyeTest
 		try
 		{
 			eye.render(g);
+			assertEquals(new Rectangle(274, 42, 24, 24), eye.getBounds());
 			assertTrue(image.getRGB(285, 52) != 0);
 			assertFalse(mouse(eye, MouseEvent.MOUSE_PRESSED, 200).isConsumed());
 			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
@@ -63,6 +64,16 @@ public class MinimapEyeTest
 			game.frame();
 			assertEquals(Boolean.FALSE, game.written.get("hideMinimap"));
 			assertFalse(map.w.isHidden());
+			var saved = new java.awt.Point(-100, 50);
+			eye.setPreferredLocation(saved);
+			eye.getBounds().setLocation(380, 50);
+			g.translate(380, 50);
+			assertEquals(new java.awt.Dimension(24, 24), eye.render(g));
+			assertEquals(new Rectangle(380, 50, 24, 24), eye.getBounds());
+			assertEquals(saved, eye.getPreferredLocation());
+			assertTrue(image.getRGB(392, 62) != 0);
+			assertFalse(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
+			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 392, 62).isConsumed());
 			game.written.put("minimapToggleButton", false);
 			game.configChanged("minimapToggleButton", "false");
 			assertFalse(game.overlays().contains(eye));

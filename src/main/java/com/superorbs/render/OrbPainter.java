@@ -166,10 +166,9 @@ public final class OrbPainter
 		long key = ((long) shape.ordinal() << 56) | ((long) rim.ordinal() << 54) | ((long) rad << 45) | ((long) o << 35) | ((long) w << 25) | colourKey;
 		var cached = FRAMES.get(key);
 		if (cached != null)
-		{
 			return cached;
-		}
-		Color outline = w == 0 && customColour != null ? customColour : rim == RimStyle.SILVER ? SILVER_OUTLINE : OUTLINE;
+		var outline = w == 0 && customColour != null ? customColour : rim == RimStyle.SILVER ? SILVER_OUTLINE
+																							 : OUTLINE;
 		var track = w > 0 && customColour != null ? customColour : TRACK;
 		return FRAMES.computeIfAbsent(key, k -> new Frame(rad, o, w, outline, track, shape));
 	}
@@ -346,10 +345,8 @@ public final class OrbPainter
 
 	public static void paintHoverGlow(Graphics2D graphics, OrbState state, int cx, int cy, double scale, int level)
 	{
-		if (level <= 0)
-		{
+		if (level <= 0 || state.orb.isMapControl())
 			return;
-		}
 		int radius = radius(scale);
 		// a thin halo (owner 2026-12-12: the 8 px glow was too big)
 		int spread = max(2, (int) round(4 * scale));
@@ -414,13 +411,6 @@ public final class OrbPainter
 			g.setColor(new Color(0, 0, 0, 150));
 			// dark only: the white cross it once had read as an unknown "X icon" on the face (tester 2026-12-12)
 			g.fillRect(-rad, -rad, 2 * rad, 2 * rad);
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(new Color(255, 255, 255, 170));
-			g.setStroke(new java.awt.BasicStroke((float) Math.max(1.5, 2 * scale), java.awt.BasicStroke.CAP_ROUND,
-				java.awt.BasicStroke.JOIN_ROUND));
-			int d = (int) Math.round(rad * 0.45);
-			g.drawLine(-d, -d, d, d);
-			g.drawLine(-d, d, d, -d);
 		}
 		finally
 		{
@@ -501,7 +491,8 @@ public final class OrbPainter
 	{
 		if (s.orb.isMapControl())
 		{
-			paintMapControl(g, s, cx, cy, scale);
+			if (s.orb == Orb.COMPASS)
+				paintCompass(g, s, cx, cy, scale);
 			return;
 		}
 		g.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_OFF);
@@ -520,9 +511,10 @@ public final class OrbPainter
 		int trackOuter = rad - (classic ? o : rimWidth(scale, s.rim));
 		int inner = classic ? ClassicOrbArt.gaugeRadius(rad) : trackOuter - w;
 		double rc = trackOuter - w / 2.0; // ring centre line
-		Color track = s.customRing ? mix(s.ringColour, Color.BLACK, 0.70) : null;
-		Frame fr = classic && !s.customRing ? null : frame(rad, rad - trackOuter, trackOuter - inner, s.rim, s.shape, track);
-
+		if (s.prayerGlow)
+			paintHoverGlow(g, s, cx, cy, scale, 1);
+		var track = s.customRing ? mix(s.ringColour, BLACK, 0.70) : null;
+		var fr = classic && !s.customRing ? null : frame(rad, rad - trackOuter, trackOuter - inner, s.rim, s.shape, track);
 		// Order of importance (spec R4): fill + flash and the number first and each on its own; every other step
 		// (cost mark, flick line, ring timer, lanes, notch, halo, dot, rim, second line) is cosmetic and a throw
 		// in one of them is logged once and cannot stop the others.
@@ -648,9 +640,9 @@ public final class OrbPainter
 			throw essential;
 	}
 
-	private static void paintMapControl(Graphics2D g, OrbState s, int cx, int cy, double scale)
+	private static void paintCompass(Graphics2D g, OrbState s, int cx, int cy, double scale)
 	{
-		Failsafe.force("paint.fill");
+		force("paint.fill");
 		int radius = radius(scale);
 		int rimWidth = s.customRing ? outline(scale) : rimWidth(scale, s.rim);
 		int inner = radius - rimWidth;
@@ -659,13 +651,13 @@ public final class OrbPainter
 		{
 			g.drawImage(frame(radius, rimWidth, 0, s.rim, s.shape, s.customRing ? s.ringColour : null).frame, cx - radius, cy - radius, null);
 		}
-		Failsafe.force("paint.icon");
-		Graphics2D art = (Graphics2D) g.create();
+		force("paint.icon");
+		var art = (Graphics2D) g.create();
 		try
 		{
 			art.translate(cx, cy);
 			art.clip(s.shape.outline(radius, inner));
-			art.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+			art.setRenderingHint(KEY_INTERPOLATION, VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 			if (s.mapBackground != null && !s.customDisc)
 			{
 				art.drawImage(s.mapBackground, -inner, -inner, 2 * inner, 2 * inner, null);
@@ -692,29 +684,12 @@ public final class OrbPainter
 					art.fillRect(-inner, -inner, 2 * inner, 2 * inner);
 				}
 				// The native widget uses a circular mask and rotates the texture around (25, 25) in its source.
-				int sourceRadius = Math.max(1, s.compassDiameter / 2);
-				int artRadius = s.customDisc ? Math.max(1, inner - outline(scale)) : inner;
+				int sourceRadius = max(1, s.compassDiameter / 2);
+				int artRadius = s.customDisc ? max(1, inner - outline(scale)) : inner;
 				art.clip(OrbShape.CIRCLE.outline(artRadius, artRadius));
 				art.rotate(s.iconRotation);
 				art.scale((double) artRadius / sourceRadius, (double) artRadius / sourceRadius);
 				art.drawImage(s.icon, -s.icon.getWidth() / 2, -s.icon.getHeight() / 2, null);
-			}
-			else if (s.orb == Orb.XP_ORB && s.xpLetters != null)
-			{
-				paintXpFace(art, s, inner, scale);
-			}
-			else
-			{
-				int side = Math.max(1, (int) Math.round(inner * 1.5));
-				double factor = (double) side / Math.max(s.icon.getWidth(), s.icon.getHeight());
-				if (factor >= 1)
-				{
-					// whole pixels only (owner 2026-12-12: the art looked blurred): a pack's art stays crisp
-					factor = Math.floor(factor);
-				}
-				int width = Math.max(1, (int) Math.round(s.icon.getWidth() * factor));
-				int height = Math.max(1, (int) Math.round(s.icon.getHeight() * factor));
-				art.drawImage(s.icon, -width / 2, -height / 2, width, height, null);
 			}
 		}
 		finally
@@ -1118,34 +1093,6 @@ public final class OrbPainter
 		}
 	}
 
-	/**
-	 * The XP control's own face (owner 2026-12-12: the game's round button scaled into the tile looked "jank"): the
-	 * compass face's fill with "XP" in the compass letters' font, dimmed while XP drops are off. Graphics are centred and
-	 * clipped to the shape.
-	 */
-	private static void paintXpFace(Graphics2D g, OrbState s, int inner, double scale)
-	{
-		if (!s.customDisc)
-		{
-			g.setColor(NEEDLE_FACE);
-			g.fillRect(-inner, -inner, 2 * inner, 2 * inner);
-		}
-		CompassKit kit = compassKit(scale, inner);
-		Graphics2D t = (Graphics2D) g.create();
-		try
-		{
-			if (s.dimmed || !s.xpOn)
-			{
-				t.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
-			}
-			paintCrisp(t, crispGlyph(t, kit.crisp, "XP", 0, 0), kit.crispEdge, s.xpLetters);
-		}
-		finally
-		{
-			t.dispose();
-		}
-	}
-
 	private static int[] pixels(BufferedImage image)
 	{
 		return ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
@@ -1193,7 +1140,9 @@ public final class OrbPainter
 		}
 		try
 		{
-			Failsafe.force("paint.ring");
+			force("paint.ring");
+			if (s.pulse > 0)
+				ring = mix(ring, WHITE, s.pulse);
 			double progress = s.solidBorder ? 1 : f;
 			if ((s.classicArt == null || s.classicRing || s.customRing) && progress > 0)
 			{
@@ -1279,8 +1228,8 @@ public final class OrbPainter
 
 	private static final Map<Long, BufferedImage> FLAT = new ConcurrentHashMap<>();
 	private static final AtomicLong REBUILDS = new AtomicLong();
-
-	private static final java.util.concurrent.atomic.AtomicLong WIPES = new java.util.concurrent.atomic.AtomicLong();	/** How many times the disc cache was emptied because it was full (not by clearDiscCache). */
+	private static final AtomicLong WIPES = new AtomicLong();
+	/** How many times the disc cache was emptied because it was full (not by clearDiscCache). */
 	public static long discWipes()
 	{
 		return WIPES.get();
@@ -1318,7 +1267,7 @@ public final class OrbPainter
 			// the low-value flash: the fill 60 % toward white; the run orb flashes red instead
 			return s.orb == Orb.RUN && !s.customDisc ? FLASH_RED : mix(c, WHITE, 0.60);
 		}
-		return c;
+		return s.pulse > 0 ? mix(c, WHITE, s.pulse) : c;
 	}
 
 	static Color shadeDisc(Color colour)

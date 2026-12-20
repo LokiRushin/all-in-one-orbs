@@ -89,4 +89,17 @@ public class SecondReviewTest
 		assertNotEquals(plain.getRGB(40, 40), veiled.getRGB(40, 40));
 		assertEquals("nothing outside the face", plain.getRGB(1, 1), veiled.getRGB(1, 1));
 	}
+
+	private static void assertNoLightPixel(String what, BufferedImage img)
+	{
+		for (int y = 0; y < img.getHeight(); y++)
+		{
+			for (int x = 0; x < img.getWidth(); x++)
+			{
+				java.awt.Color c = new java.awt.Color(img.getRGB(x, y), true);
+				assertTrue(what + " light pixel at " + x + "," + y + ": " + c,
+					c.getAlpha() == 0 || (c.getRed() < 40 && c.getGreen() < 40 && c.getBlue() < 40));
+			}
+		}
+	}
 }

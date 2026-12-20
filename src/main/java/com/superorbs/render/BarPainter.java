@@ -60,7 +60,7 @@ public final class BarPainter
 		g.setRenderingHint(KEY_FRACTIONALMETRICS, VALUE_FRACTIONALMETRICS_OFF);
 		g.setStroke(PIXEL_STROKE);
 		g.setComposite(AlphaComposite.SrcOver);
-		Rectangle body = BarGeometry.body(s.orb, face, scale);
+		var body = body(s, face, scale);
 		int o = s.rim == RimStyle.NONE ? 0 : outline(scale);
 		RuntimeException essential = null;
 		try
@@ -196,10 +196,32 @@ public final class BarPainter
 	/** The timing rail: its dark track and the ring's progress along it, from the same end as the fill. */
 	private static void paintRail(Graphics2D g, OrbState s, Rectangle face, double scale)
 	{
-		Rectangle rail = BarGeometry.rail(s.orb, face, scale);
+		var rail = rail(s, face, scale);
 		if (rail == null || s.solidBorder)
-		{
 			return;
+		g.setColor(Color.BLACK);
+		g.fillRect(rail.x, rail.y, rail.width, rail.height);
+		int edge = outline(scale);
+		rail.grow(-edge, -edge);
+		if (s.railGap == 0)
+		{
+			switch (side(s))
+			{
+			case RIGHT:
+				rail.x -= edge;
+				rail.width += edge;
+				break;
+			case LEFT:
+				rail.width += edge;
+				break;
+			case BOTTOM:
+				rail.y -= edge;
+				rail.height += edge;
+				break;
+			case TOP:
+				rail.height += edge;
+				break;
+			}
 		}
 		var track = s.customRing ? mix(s.ringColour, Color.BLACK, 0.70) : Palette.TRACK;
 		g.setColor(track);
@@ -207,7 +229,7 @@ public final class BarPainter
 		double f = Double.isNaN(s.fraction) ? 0 : max(0, min(1, s.fraction));
 		var ring = s.dimmed ? mix(s.ringColour, Color.BLACK, 0.45) : s.ringColour;
 		g.setColor(new Color(ring.getRGB() | 0xFF000000));
-		if (BarGeometry.vertical(s.orb))
+		if (rail.height > rail.width)
 		{
 			// an upright rail fills from the bottom, a flat one from the left (as the fills do)
 			int h = (int) round(f * rail.height);
@@ -275,21 +297,17 @@ public final class BarPainter
 		double gl = max(0, min(1, s.ghostLevel.getAsDouble()));
 		double lv = fillLevel(s);
 		if (gl <= lv)
-		{
 			return;
-		}
-		Rectangle in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
+		var in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
 		if (in.width <= 0 || in.height <= 0)
-		{
 			return;
-		}
-		int line = Math.max(1, o);
-		Color band = s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
-		Color top = s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
-		if (BarGeometry.vertical(s.orb))
+		int line = max(1, o);
+		var band = s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
+		var top = s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
+		if (vertical(s.orb))
 		{
-			int from = in.y + in.height - (int) Math.round(lv * in.height);
-			int to = in.y + in.height - (int) Math.round(gl * in.height);
+			int from = in.y + in.height - (int) round(lv * in.height);
+			int to = in.y + in.height - (int) round(gl * in.height);
 			if (from <= to)
 				return;
 			g.setColor(band);
@@ -329,27 +347,25 @@ public final class BarPainter
 	 */
 	private static void paintLane(Graphics2D g, OrbState s, Rectangle body, int o, double scale)
 	{
-		if (s.lane == null || s.lane == com.superorbs.model.Lane.NONE)
-		{
+		if (s.lane == null || s.lane == Lane.NONE)
 			return;
-		}
-		double p = Double.isNaN(s.laneProgress) ? 0 : Math.max(0, Math.min(1, s.laneProgress));
+		double p = Double.isNaN(s.laneProgress) ? 0 : max(0, min(1, s.laneProgress));
 		if (p <= 0)
-		{
 			return;
-		}
-		Color c = s.lane == com.superorbs.model.Lane.REGEN_POTION ? OrbPainter.REGEN_CUE : s.discColour;
-		int w = BarGeometry.railWidth(scale);
-		Rectangle in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
+		var c = s.lane == Lane.REGEN_POTION ? REGEN_CUE : s.discColour;
+		int w = trackWidth(scale);
+		var in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
 		if (in.width <= w || in.height <= w)
-		{
 			return;
-		}
 		g.setColor(new Color(c.getRGB() | 0xFF000000));
-		if (BarGeometry.vertical(s.orb))
+		// along the long side away from the rail (the right of an upright bar, the top of a flat one, unless the rail
+		// is there)
+		var rail = side(s);
+		if (vertical(s.orb))
 		{
-			int h = (int) Math.round(p * in.height);
-			g.fillRect(in.x + in.width - w, in.y + in.height - h, w, h);
+			int h = (int) round(p * in.height);
+			int x = rail == RailSide.RIGHT ? in.x : in.x + in.width - w;
+			g.fillRect(x, in.y + in.height - h, w, h);
 		}
 		else
 		{
@@ -456,14 +472,6 @@ public final class BarPainter
 			g.setColor(new Color(0, 0, 0, 150));
 			// dark only: no cross (it read as an unknown "X icon", tester 2026-12-12)
 			g.fillRect(body.x, body.y, body.width, body.height);
-			g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(new Color(255, 255, 255, 170));
-			g.setStroke(new BasicStroke((float) Math.max(1.5, 2 * scale), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			int d = (int) Math.round(Math.min(body.width, body.height) * 0.4);
-			int cx = (int) Math.round(body.getCenterX());
-			int cy = (int) Math.round(body.getCenterY());
-			g.drawLine(cx - d, cy - d, cx + d, cy + d);
-			g.drawLine(cx - d, cy + d, cx + d, cy - d);
 		}
 		finally
 		{
@@ -514,7 +522,7 @@ public final class BarPainter
 	/** Where the number is drawn (its glyph box, outline excluded), in the same coordinates as the face. */
 	public static Rectangle numberBounds(OrbState s, Rectangle face, double scale)
 	{
-		Rectangle body = BarGeometry.body(s.orb, face, scale);
+		var body = body(s, face, scale);
 		var b1 = shapedBounds(gameFont(scale), s.text);
 		int cx = (int) round(body.getCenterX());
 		int cy = (int) round(body.getCenterY());

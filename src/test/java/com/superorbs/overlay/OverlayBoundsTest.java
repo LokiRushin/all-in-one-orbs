@@ -55,6 +55,36 @@ public class OverlayBoundsTest
 		assertTrue(what + ": " + outside + " pixels outside " + d, outside == 0);
 	}
 
+	/** {@code allowed}: where painting may go, from the reported size (the overlay's top-left is 0,0). */
+	private static void check(java.util.function.Function<Graphics2D, Dimension> render, String what,
+		java.util.function.Function<Dimension, java.awt.Rectangle> allowed)
+	{
+		BufferedImage img = new BufferedImage(600, 600, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = img.createGraphics();
+		g.translate(M, M);
+		Dimension d = render.apply(g);
+		g.dispose();
+		java.awt.Rectangle a = allowed.apply(d);
+		int outside = 0;
+		int drawn = 0;
+		for (int y = 0; y < 600; y++)
+		{
+			for (int x = 0; x < 600; x++)
+			{
+				if ((img.getRGB(x, y) >>> 24) != 0)
+				{
+					drawn++;
+					if (!a.contains(x - M, y - M))
+					{
+						outside++;
+					}
+				}
+			}
+		}
+		assertTrue(what + " drew", drawn > 0);
+		assertTrue(what + ": " + outside + " pixels outside " + d, outside == 0);
+	}
+
 	@Test
 	public void singleOverlayKeepsEverythingInside()
 	{

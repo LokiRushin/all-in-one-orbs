@@ -209,8 +209,51 @@ public final class StateBuilder implements OrbStateSource
 				reportAlone(org.slf4j.LoggerFactory.getLogger(StateBuilder.class), "the orb icon", e);
 			}
 		}
-		return Optional.of(b.orb(o).look(frameLook).ringThickness(config.ringThickness()).rim(config.rim())
-			.flashBright(flashPhase(o, v, nowMs) == 2).build());
+		if (frameLook == OrbLook.BARS && Orb.STATUS_ORBS.contains(o))
+		{
+			b.railSide(com.superorbs.BarSizes.railSide(config, o)).railGap(com.superorbs.BarSizes.railGap(config, o));
+		}
+		return Optional.of(b.orb(o).look(frameLook).ringThickness(config.ringThickness()).rim(config.rim()).flashBright(flashPhase(o, v, nowMs, b) == 2).build());
+	}
+
+	private long pulseStart = -1;
+	private int flashPhase(Orb o, Vitals v, long nowMs, OrbState.Builder b)
+	{
+		boolean on;
+		boolean low;
+		int value;
+		switch (o)
+		{
+		case HP:
+			on = config.lowHpFlash();
+			low = lowHp(v.hp, v.hpMax, config.lowHpPercent());
+			value = v.hp;
+			break;
+		case PRAYER:
+			low = lowPrayer(v.prayer, v.prayerMax, config.lowPrayerAt());
+			boolean pulse = low && !v.warming && config.lowPrayerPulse();
+			if (pulse)
+			{
+				if (pulseStart < 0 || nowMs < pulseStart)
+					pulseStart = nowMs;
+				b.pulse(config.reducedMotion() ? 0.7 : 0.35 * (1 - Math.cos((nowMs - pulseStart) % 2000 * Math.PI / 1000)));
+			}
+			else
+				pulseStart = -1;
+			on = !pulse && !v.warming && config.lowPrayerFlash();
+			value = v.prayer;
+			break;
+		case RUN:
+			on = config.lowRunFlash();
+			low = lowRun(v.runEnergy, config.lowRunAt());
+			value = v.runEnergy;
+			break;
+		default:
+			return 0;
+		}
+		// HP flashes again on every further drop; prayer too once it is down to 3 points or fewer (I3)
+		boolean refire = o == Orb.HP || (o == Orb.PRAYER && value <= PRAYER_LAST_POINTS);
+		return flashes[o.ordinal()].update(nowMs, on, low, value, config.reducedMotion(), refire);
 	}
 
 	private int flashPhase(Orb o, Vitals v, long nowMs)
@@ -285,7 +328,7 @@ public final class StateBuilder implements OrbStateSource
 	// ---- hitpoints ----
 
 	/** At or below the threshold percentage (spec: "to or below"): 19/99 and 20/100 warn at 20 %, 21/100 does not. */
-	static boolean lowHp(int hp, int max, int percent)
+	public static boolean lowHp(int hp, int max, int percent)
 	{
 		return max > 0 && hp * 100 <= percent * max;
 	}
@@ -316,10 +359,9 @@ public final class StateBuilder implements OrbStateSource
 			b.laneProgress(v.poisonHitProgress);
 		boolean low = lowHp(v.hp, v.hpMax, config.lowHpPercent());
 		if (config.lowHpRim() && low)
-		{
 			b.breathing(Breathing.RED);
-		}
-		Color status = disc != ring ? disc : low && (config.lowHpRim() || config.lowHpFlash()) ? ring : null;
+		var status = disc != ring ? disc : low && (config.lowHpRim() || config.lowHpFlash()) ? ring
+																							 : null;
 		OrbColours.apply(config, Orb.HP, b, status);
 		return number(b, config.showNumber_HP(), Integer.toString(v.hp), value);
 	}
@@ -343,13 +385,19 @@ public final class StateBuilder implements OrbStateSource
 	private OrbState.Builder prayer(Vitals v, long nowMs)
 	{
 		double f = Fractions.ring(v.prayer, v.prayerMax);
+		if (v.warming)
+		{
+			var idle = OrbState.builder().level(0).fraction(0).ringColour(Palette.PRAYER).discColour(Palette.PRAYER).dimmed(config.dimWhenOff());
+			OrbColours.apply(config, Orb.PRAYER, idle, null);
+			return number(idle, config.showNumber_PRAYER() && v.prayerMax > 0, Integer.toString(v.prayer), 0);
+		}
 		boolean on = v.anyPrayerOn;
+		boolean keep = config.prayerKeepColourWhenOn();
 		boolean lit = on || v.prayer > 0 && config.steadyFlickHighlight() && v.steadyQuickPrayer;
-		Lane lane = OuterLane.prayer(config.regenPotionLine() && v.regenPotionActive && !on);
-		// the ring is the drain timer while a prayer is on, a full ring while none is (dimmed with the orb)
-		double ring = config.drainLine() ? (on ? clamp01(v.drainProgress) : 1.0) : f;
-		OrbState.Builder b = OrbState.builder().fraction(ring).level(f).ringColour(Palette.PRAYER)
-			.discColour(Palette.PRAYER).lit(lit).dimmed(config.dimWhenOff() && !lit).lane(lane);
+		Lane lane = OuterLane.prayer(!on && v.regenPotionActive && config.regenPotionLine());
+		// The ring and bar rail retain the last tick's progress through between-tick switches.
+		double ring = config.drainLine() ? clamp01(v.drainProgress) : f;
+		var b = OrbState.builder().fraction(ring).level(f).ringColour(Palette.PRAYER).discColour(Palette.PRAYER).lit(lit).prayerGlow(keep && lit).dimmed((keep || !lit) && config.dimWhenOff()).lane(lane);
 		if (lane == Lane.REGEN_POTION)
 			b.laneProgress(v.regenPotionProgress);
 		if (config.flickDot() && on && flick.lit(nowMs))
@@ -364,8 +412,7 @@ public final class StateBuilder implements OrbStateSource
 		if (lowRim)
 			b.breathing(Breathing.RED);
 		prayerCues(b, v, lowRim);
-		boolean status = v.quickPrayersOn || lit && !on || lowRim
-			|| config.lowPrayerFlash() && lowPrayer(v.prayer, v.prayerMax, config.lowPrayerAt());
+		boolean status = !keep && (v.quickPrayersOn || lit && !on) || lowRim || config.lowPrayerFlash() && lowPrayer(v.prayer, v.prayerMax, config.lowPrayerAt()) && !config.lowPrayerPulse();
 		OrbColours.apply(config, Orb.PRAYER, b, status ? Palette.PRAYER : null);
 		int combo = trainerCue(b, nowMs);
 		boolean show = config.showNumber_PRAYER();
@@ -374,8 +421,8 @@ public final class StateBuilder implements OrbStateSource
 		if (mode == PrayerTextMode.TIME_ONLY)
 		{
 			// second review m7: "118:48" overran small discs; from 10 minutes on the time reads "118m"
-			String text = !on || !v.prayerSeconds.isPresent() ? points : v.prayerSeconds.getAsInt() >= 600
-				? v.prayerSeconds.getAsInt() / 60 + "m" : CentreText.minutesSeconds(v.prayerSeconds.getAsInt());
+			var text = !on || !v.prayerSeconds.isPresent() ? points : v.prayerSeconds.getAsInt() >= 600 ? v.prayerSeconds.getAsInt() / 60 + "m"
+																										: CentreText.minutesSeconds(v.prayerSeconds.getAsInt());
 			return number(b, show, text, f);
 		}
 		var extra = CentreText.prayerExtra(mode, on, v.prayerSeconds, v.prayerTicks);
@@ -522,14 +569,11 @@ public final class StateBuilder implements OrbStateSource
 	{
 		try
 		{
-			Failsafe.force("prayerBarLine");
-			Vitals v = current();
-			if (v == null)
-			{
+			force("prayerBarLine");
+			var v = current();
+			if (v == null || v.warming)
 				return Double.NaN;
-			}
-			boolean line = config.flickTrainer()
-				|| (config.flickLine() && FlickLineRule.visible(v.anyPrayerOn, v.prayerOffTicks, config.flickLineAlways()));
+			boolean line = config.flickTrainer() || (config.flickLine() && FlickLineRule.visible(v.anyPrayerOn, v.prayerOffTicks, config.flickLineAlways()));
 			return line ? flick.phase(nowMs) : Double.NaN;
 		}
 		catch (RuntimeException | LinkageError e)

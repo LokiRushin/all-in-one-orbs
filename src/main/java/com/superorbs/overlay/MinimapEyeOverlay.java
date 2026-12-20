@@ -71,14 +71,35 @@ public final class MinimapEyeOverlay extends Overlay
 	private int anchorId;
 	/** The canvas size when {@link #shownAnchor} was taken. */
 	private Dimension shownCanvas;
+	public java.util.function.Consumer<Overlay> save;
+	private Point origin;
+
+	// Keep the original RuneLite origin fixed across all mouse events between rendered frames.
+	void begin()
+	{
+		var p = getPreferredLocation();
+		var b = getBounds();
+		origin = p == null ? new Point() : new Point(b.x - p.x, b.y - p.y);
+	}
 
 	private boolean pressed;
+	private boolean rightPressed;
 	private boolean clicked;
+	/** Compact Orbs parity (tester 2026-12-12): the eye dims while the mouse is over it. */
+	static final float HOVER_ALPHA = 0.6f;
 	private final MouseListener mouse = new MouseAdapter() {
 		@Override
 		public MouseEvent mousePressed(MouseEvent event)
 		{
-			if (SwingUtilities.isLeftMouseButton(event))
+			if (isRightMouseButton(event) && !event.isAltDown() && !client.isMenuOpen() && inside(event))
+			{
+				// tester 2026-12-12: a right-click here opened the game's menu of the world under the eye, and the eye
+				// steps away while a menu is open, so it seemed to vanish; the eye has no menu, the press is its own
+				rightPressed = true;
+				event.consume();
+				return event;
+			}
+			if (isLeftMouseButton(event))
 			{
 				clicked = false;
 				pressed = !event.isAltDown() && !client.isMenuOpen() && inside(event);
@@ -91,7 +112,13 @@ public final class MinimapEyeOverlay extends Overlay
 		@Override
 		public MouseEvent mouseReleased(MouseEvent event)
 		{
-			if (pressed && SwingUtilities.isLeftMouseButton(event))
+			if (rightPressed && isRightMouseButton(event))
+			{
+				rightPressed = false;
+				event.consume();
+				return event;
+			}
+			if (pressed && isLeftMouseButton(event))
 			{
 				pressed = false;
 				clicked = true;
@@ -134,7 +161,7 @@ public final class MinimapEyeOverlay extends Overlay
 		this.rings = rings;
 		this.shape = shape;
 		this.toggle = toggle;
-		setPosition(OverlayPosition.DYNAMIC);
+		setPosition(OverlayPosition.DETACHED);
 		setLayer(OverlayLayer.ALWAYS_ON_TOP);
 	}
 
@@ -171,8 +198,8 @@ public final class MinimapEyeOverlay extends Overlay
 			}
 			getBounds().setBounds(next);
 			getBounds().grow(2, 2);
-			return getBounds().getSize();
 		}
+		return getBounds().getSize();
 	}
 
 	private Rectangle paintEye(Graphics2D g)
@@ -219,16 +246,24 @@ public final class MinimapEyeOverlay extends Overlay
 		var compass = GameParts.compassBounds(client);
 		var drawnShape = shape.get();
 		int x = anchor.x >= SIZE + 4 ? anchor.x - SIZE - 4 : anchor.x + anchor.width + 4;
-		Rectangle box = new Rectangle(x, anchor.y + 24, SIZE, SIZE);
-		while (box.y <= anchor.y + anchor.height)
+		var box = new Rectangle(x, anchor.y + 24, SIZE, SIZE);
+		boolean moved = getPreferredLocation() != null;
+		if (moved)
+			box.setLocation(getBounds().x + 2, getBounds().y + 2);
+		while (moved || box.y <= anchor.y + anchor.height)
 		{
-			if (free(box, occupied, compass, canvas, drawnShape))
+			if (moved || free(box, occupied, compass, canvas, drawnShape))
 			{
 				var origin = g.getTransform();
 				var eye = (Graphics2D) g.create(box.x - (int) (origin.getTranslateX() / origin.getScaleX()), box.y - (int) (origin.getTranslateY() / origin.getScaleY()), SIZE, SIZE);
 				try
 				{
-					java.awt.image.BufferedImage sprite = gameEye(config.hideMinimap());
+					var mouse = client.getMouseCanvasPosition();
+					if (mouse != null && box.contains(mouse.getX(), mouse.getY()))
+					{
+						eye.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, HOVER_ALPHA));
+					}
+					var sprite = gameEye(config.hideMinimap());
 					if (sprite != null)
 					{
 						eye.drawImage(sprite, (SIZE - sprite.getWidth()) / 2, (SIZE - sprite.getHeight()) / 2, null);

@@ -8,15 +8,6 @@ import java.util.Map;
 import java.util.function.Predicate;
 import static com.superorbs.Failsafe.*;
 import static com.superorbs.render.OrbPainter.*;
-import com.superorbs.Failsafe;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import com.superorbs.render.OrbState;
-import java.awt.AlphaComposite;
-import java.awt.Graphics2D;
-import java.awt.Rectangle;
-import java.awt.geom.Area;
-import java.util.Optional;
 
 /** A client-thread raster. A failed or partial paint never becomes eligible for presentation. */
 final class PreparedOrb
@@ -56,9 +47,9 @@ final class PreparedOrb
 	private boolean lastReducedMotion;
 	private boolean lastLabelStrip;
 	private int lastHover;
-	private boolean lastMarkSpot;
-	private java.util.List<Rectangle> keepOut = java.util.Collections.emptyList();
-	private final java.util.List<Rectangle> cuts = new java.util.ArrayList<>();
+	/** The "Hover glow" setting as the last preparation read it. */
+	private boolean glows = true;
+	private boolean lastMarkSpot = true;
 	private long readyFrame = -1;
 	private long retryAt;
 	private volatile long drawnFrame = -1;
@@ -92,9 +83,8 @@ final class PreparedOrb
 			return false;
 		var disc = plan.get(orb);
 		if (disc == null)
-		{
 			return false;
-		}
+		cuts = cuts(disc, plan);
 		boolean painting = false;
 		try
 		{
@@ -111,19 +101,15 @@ final class PreparedOrb
 			{
 				hoverLevel = hover.level(orb);
 				markSpot = hover.marksLiveSpot(orb);
+				glows = hover.glows();
 				keepOut = hover.keepOut();
 			}
 			catch (RuntimeException | LinkageError failure)
 			{
 				report(LOG, "the hover cue", failure);
 			}
-			cuts.clear();
-			if (hoverLevel != 0)
-			{
-				cutNeighbours(disc, plan);
-			}
-			java.awt.Dimension bar = st.shape == OrbShape.BAR && !orb.isMapControl() ? disc.getSize() : null;
-			Map<Orb, Rectangle> labelPlan = st.secondLine.isEmpty() || bar != null ? null : plan;
+			var bar = st.shape == OrbShape.BAR && !orb.isMapControl() ? disc.getSize() : null;
+			var labelPlan = st.secondLine.isEmpty() || bar != null ? null : plan;
 			// Fable review O6: with reduced motion the rim does not breathe (its alpha is fixed), so the picture is still
 			boolean still = st.breathing == OrbState.Breathing.NONE || reducedMotion;
 			if (still && lastScale == scale && lastHover == hoverLevel && lastMarkSpot == markSpot && lastReducedMotion == reducedMotion && lastLabelStrip == labelStrip && st.sameVisuals(lastState) && java.util.Objects.equals(labelPlan, lastLabelPlan) && java.util.Objects.equals(bar, lastBarFace) && !forcing())
@@ -179,10 +165,9 @@ final class PreparedOrb
 				}
 				else if (hoverLevel == 3)
 				{
-					if (orb.isMapControl())
-					{
-						OrbPainter.paintCoveredVeil(pixels, pad, pad, scale, st.shape);
-					}
+					// the world map and XP buttons are the game's own art: no plugin pixels on them, the veil included
+					if (orb == Orb.COMPASS)
+						paintCoveredVeil(pixels, pad, pad, scale, st.shape);
 				}
 				else if (!orb.isMapControl() && markSpot)
 				{
@@ -239,82 +224,76 @@ final class PreparedOrb
 		return true;
 	}
 
-	/** Keep the glow on this side of the midpoint of each nearby gap. Coordinates relative to the face. */
-	private void cutNeighbours(Rectangle face, Map<Orb, Rectangle> plan)
+	/** The hover level for the glow: none on a plain hover with "Hover glow" off (a covered orb keeps its cue). */
+	private int glowLevel()
 	{
-		int margin = OrbPainter.outerMargin(face);
-		for (Rectangle other : plan.values())
-		{
-			if (face.intersects(other))
-			{
-				continue;
-			}
-			int left = -margin, top = -margin, right = face.width + margin, bottom = face.height + margin;
-			if (other.x >= face.x + face.width)
-			{
-				left = (face.width + other.x - face.x + 1) / 2;
-			}
-			else if (other.x + other.width <= face.x)
-			{
-				right = -((face.x - other.x - other.width + 1) / 2);
-			}
-			if (other.y >= face.y + face.height)
-			{
-				top = (face.height + other.y - face.y + 1) / 2;
-			}
-			else if (other.y + other.height <= face.y)
-			{
-				bottom = -((face.y - other.y - other.height + 1) / 2);
-			}
-			if (left < right && top < bottom)
-			{
-				cuts.add(new Rectangle(left, top, right - left, bottom - top));
-			}
-		}
+		return lastHover == 3 || glows ? lastHover : 0;
 	}
 
-	boolean present(Graphics2D original, Rectangle target, long frame, int originX, int originY)
+	private static final int B = 1 << 15;
+	private Rectangle[] cuts = {}, keepOut = {};
+	/**
+	 * Owner 2026-12-13 ("the outer glow extends to other orbs"): past the half-way line of the gap to a neighbour within
+	 * this orb's painted margin nothing of it is drawn, beside the neighbour too. Relative to the face.
+	 */
+	private static Rectangle[] cuts(Rectangle f, Map<Orb, Rectangle> plan)
+	{
+		int m = outerMargin(f);
+		var out = new java.util.ArrayList<Rectangle>();
+		for (var n : plan.values())
+		{
+			var x = span(f.x, f.width, n.x, n.width, m);
+			var y = span(f.y, f.height, n.y, n.height, m);
+			if (x != null && y != null && x[1] - x[0] + y[1] - y[0] < 4 * B)
+				out.add(new Rectangle(x[0], y[0], x[1] - x[0], y[1] - y[0]));
+		}
+		return out.toArray(new Rectangle[0]);
+	}
+
+	/** Along one axis: the neighbour's side of the half-way line, everything when they overlap, null when out of reach. */
+	private static int[] span(int a, int al, int b, int bl, int m)
+	{
+		if (b >= a + al)
+		{
+			int mid = (a + al + b + 1) / 2;
+			return mid - a - al < m ? new int[] {mid - a, B} : null;
+		}
+		if (b + bl <= a)
+		{
+			int mid = (b + bl + a) / 2;
+			return a - mid < m ? new int[] {-B, mid - a} : null;
+		}
+		return new int[] {-B, B};
+	}
+
+	/** The graphics without the cuts and the game's tooltips (none: as given). */
+	private Graphics2D clip(Graphics2D g, int fx, int fy, int ox, int oy)
+	{
+		if (cuts.length + keepOut.length == 0)
+			return g;
+		var a = new java.awt.geom.Area(new Rectangle(-B, -B, 2 * B, 2 * B));
+		for (var c : cuts)
+			a.subtract(new java.awt.geom.Area(new Rectangle(c.x + fx, c.y + fy, c.width, c.height)));
+		for (var k : keepOut)
+			a.subtract(new java.awt.geom.Area(new Rectangle(k.x - ox, k.y - oy, k.width, k.height)));
+		g = (Graphics2D) g.create();
+		g.clip(a);
+		return g;
+	}
+
+	boolean present(Graphics2D g0, Rectangle target, long frame, int originX, int originY)
 	{
 		if (target == null || readyFrame != frame)
-		{
 			return false;
-		}
-		Graphics2D graphics = original, glow = original;
+		var graphics = clip(g0, target.x - originX, target.y - originY, originX, originY);
 		try
 		{
-			int x = target.x - originX, y = target.y - originY;
-			if (!keepOut.isEmpty() || !cuts.isEmpty())
-			{
-				graphics = (Graphics2D) original.create();
-				glow = graphics;
-				int margin = OrbPainter.outerMargin(target);
-				Rectangle extent = new Rectangle(x, y, target.width, target.height);
-				extent.grow(margin, margin);
-				int imageX = x + (barFace == null ? target.width / 2 - pad : -barInset.x);
-				int imageY = y + (barFace == null ? target.height / 2 - pad : -barInset.y);
-				extent.add(new Rectangle(imageX, imageY, image.getWidth(), image.getHeight()));
-				Area clip = new Area(extent);
-				for (Rectangle tip : keepOut)
-				{
-					clip.subtract(new Area(new Rectangle(tip.x - originX, tip.y - originY, tip.width, tip.height)));
-				}
-				graphics.clip(clip);
-				for (Rectangle cut : cuts)
-				{
-					clip.subtract(new Area(new Rectangle(x + cut.x, y + cut.y, cut.width, cut.height)));
-				}
-				if (!cuts.isEmpty())
-				{
-					glow = (Graphics2D) graphics.create();
-					glow.clip(clip);
-				}
-			}
 			if (barFace != null)
 			{
 				var face = new Rectangle(target.x - originX, target.y - originY, target.width, target.height);
 				try
 				{
-					com.superorbs.render.BarPainter.paintHoverGlow(glow, preparedState, face, lastScale, lastHover);
+					BarPainter.paintHoverGlow(graphics, preparedState, face, lastScale, glowLevel());
 				}
 				catch (RuntimeException | LinkageError failure)
 				{
@@ -331,7 +310,7 @@ final class PreparedOrb
 			int cy = target.y + target.height / 2 - originY;
 			try
 			{
-				OrbPainter.paintHoverGlow(glow, preparedState, cx, cy, lastScale, lastHover);
+				paintHoverGlow(graphics, preparedState, cx, cy, lastScale, glowLevel());
 			}
 			catch (RuntimeException | LinkageError failure)
 			{
@@ -349,14 +328,8 @@ final class PreparedOrb
 		}
 		finally
 		{
-			if (glow != graphics)
-			{
-				glow.dispose();
-			}
-			if (graphics != original)
-			{
+			if (graphics != g0)
 				graphics.dispose();
-			}
 		}
 		return false;
 	}

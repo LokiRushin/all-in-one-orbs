@@ -2,9 +2,6 @@ package com.superorbs;
 
 import com.superorbs.model.PrayerTextMode;
 import java.util.*;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 public enum Preset
 {
@@ -34,6 +31,8 @@ public enum Preset
 		Map<String, String> m = new LinkedHashMap<>();
 		for (Feature f : Feature.values())
 		{
+			if (!f.presetOwned())
+				continue;
 			m.put(f.key(), String.valueOf(f.defaultIn(p)));
 		}
 		m.put("prayerTextMode", (p == EVERYTHING ? PrayerTextMode.TIME_LEFT : PrayerTextMode.POINTS).name());

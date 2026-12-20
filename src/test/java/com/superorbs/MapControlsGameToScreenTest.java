@@ -127,7 +127,7 @@ public class MapControlsGameToScreenTest
 	}
 
 	@Test
-	public void everyLookAndRimPaintsBothControlsAndKeepsTheirNativeOperationsWithMinimapHidden()
+	public void everyLookAndRimPaintsOnlyTheCompassAndKeepsTheirNativeOperationsWithMinimapHidden()
 	{
 		for (boolean fixed : new boolean[]{false, true})
 		{
@@ -148,8 +148,8 @@ public class MapControlsGameToScreenTest
 						Point globeCentre = centre(frame, Orb.WORLD_MAP);
 						assertTrue(c.minimap.hidden);
 						assertTrue(c.compass.hidden);
-						assertTrue(c.backing.hidden);
-						assertEquals(255, c.globe.opacity);
+						assertGameArt(frame, Orb.WORLD_MAP, c.globe);
+						assertGameArt(frame, Orb.WORLD_MAP, c.backing);
 						assertEquals(compassCentre, centre(c.compassButton.w.getBounds()));
 						assertEquals(globeCentre, centre(c.globe.w.getBounds()));
 						assertTrue(look + " compass face", look == OrbLook.SQUARE || look == OrbLook.ROUNDED_SQUARE || look == OrbLook.BARS
@@ -470,13 +470,16 @@ public class MapControlsGameToScreenTest
 		return n;
 	}
 
-	/**
-	 * Owner: "I need an HD XP orb button". The game's XP drops button becomes a ring like the world map orb, in every
-	 * look, alone or in the group: the game's button under it (its click and right-click options unchanged), the art
-	 * following XP drops on/off, and the game's button back as it was when the ring is switched off or hidden.
-	 */
+	private static void assertGameArt(GameToScreen.Frame frame, Orb orb, Fake widget)
+	{
+		assertFalse(widget.hidden);
+		assertEquals(0, widget.opacity);
+		assertEquals(centre(frame, orb), centre(widget.w.getBounds()));
+		assertTrue(orb + " overlay must be transparent", ringPixels(frame, orb).stream().allMatch(px -> px == 0));
+	}
+
 	@Test
-	public void xpOrbIsARingWithTheGameButtonUnderIt()
+	public void xpUsesTheGameButtonInEveryLook()
 	{
 		for (boolean group : new boolean[]{false, true})
 		{
@@ -493,30 +496,13 @@ public class MapControlsGameToScreenTest
 					GameToScreen.Frame frame = ready(game);
 					Point at = centre(frame, Orb.XP_ORB);
 					assertEquals(group + " " + look + ": the game's button under the ring", at, centre(xp.w.getBounds()));
-					assertEquals("the game's art is not drawn", 255, xp.opacity);
+					assertGameArt(frame, Orb.XP_ORB, xp);
 					assertFalse(xp.hidden);
 					assertTrue(xp.noClickThrough);
 					game.varbit(net.runelite.api.gameval.VarbitID.XPDROPS_ENABLED, 1);
 					GameToScreen.Frame on = game.frame();
-					assertNotEquals(group + " " + look + ": the art follows XP drops on/off", ringPixels(frame, Orb.XP_ORB),
-						ringPixels(on, Orb.XP_ORB));
-					if (look == OrbLook.CLASSIC)
-					{
-						// the game-art look keeps the game's button art
-						assertTrue(group + " " + look + ": off art", hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
-						assertFalse(hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
-						assertTrue(group + " " + look + ": on art", hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
-						assertFalse(hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
-					}
-					else
-					{
-						// owner 2026-12-12 ("the XP orb looks jank"): its own crisp "XP", no scaled game button
-						assertFalse(group + " " + look + ": no game art", hasArt(frame, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP));
-						assertFalse(hasArt(on, Orb.XP_ORB, SpriteID.MINIMAP_ORB_XP_ACTIVATED));
-						OrbState lit = game.lastState(Orb.XP_ORB);
-						assertEquals(group + " " + look + ": XP lettering", OrbPainter.CONTROL_LETTER, lit.xpLetters);
-						assertTrue("lit while XP drops are on", lit.xpOn);
-					}
+					assertGameArt(on, Orb.XP_ORB, xp);
+					org.mockito.Mockito.verify(xp.w, org.mockito.Mockito.never()).setSpriteId(org.mockito.Mockito.anyInt());
 					game.varbit(net.runelite.api.gameval.VarbitID.XPDROPS_ENABLED, 0);
 					assertNativeMenu(game, xp, InterfaceID.Orbs.XP_DROPS, actions, op);
 					when(game.client.getMouseCanvasPosition()).thenReturn(new net.runelite.api.Point(0, 399));
@@ -602,44 +588,6 @@ public class MapControlsGameToScreenTest
 			assertFalse("minimap back", c.minimap.hidden);
 			assertFalse("globe back", c.globe.hidden);
 			assertFalse(c.backing.hidden);
-		}
-		finally
-		{
-			game.shutDown();
-		}
-	}
-
-	/** The XP lettering takes the compass letter colour, the custom XP ring colour first; a pack's XP art is kept. */
-	@Test
-	public void xpLetteringColoursAndAPacksXpArt()
-	{
-		GameToScreen game = game(false, false);
-		try
-		{
-			new Controls(game, false);
-			game.written.put("look", OrbLook.SQUARE);
-			java.util.Map<Integer, net.runelite.api.SpritePixels> overrides = new java.util.HashMap<>();
-			when(game.client.getSpriteOverrides()).thenReturn(overrides);
-			ready(game);
-			assertEquals(OrbPainter.CONTROL_LETTER, game.lastState(Orb.XP_ORB).xpLetters);
-			assertFalse("XP drops off", game.lastState(Orb.XP_ORB).xpOn);
-			Color chosen = new Color(40, 200, 220);
-			game.written.put("compassLetterColour", chosen);
-			game.configChanged("compassLetterColour", "x");
-			game.frame();
-			assertEquals("the compass letter colour", chosen, game.lastState(Orb.XP_ORB).xpLetters);
-			Color ring = new Color(250, 120, 10);
-			game.written.put("customXpOrbRingColour", true);
-			game.written.put("ringColourXpOrb", ring);
-			game.configChanged("ringColourXpOrb", "x");
-			game.frame();
-			assertEquals("the custom XP colour", ring, game.lastState(Orb.XP_ORB).xpLetters);
-			BufferedImage packArt = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
-			net.runelite.api.SpritePixels pack = org.mockito.Mockito.mock(net.runelite.api.SpritePixels.class);
-			when(pack.toBufferedImage()).thenReturn(packArt);
-			overrides.put(SpriteID.MINIMAP_ORB_XP, pack);
-			game.frame();
-			assertNull("a pack's XP art is drawn instead", game.lastState(Orb.XP_ORB).xpLetters);
 		}
 		finally
 		{
@@ -904,69 +852,6 @@ public class MapControlsGameToScreenTest
 	}
 
 	@Test
-	public void nativeCompassSurroundAndGlobePaintAreRemovedAndRestoredWithTheirOperations()
-	{
-		GameToScreen game = game(false, false);
-		try
-		{
-			Controls c = new Controls(game, false);
-			int coverId = InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC9;
-			Fake cover = game.addWidget(coverId, 782, 3, 218, 182);
-			when(cover.w.getId()).thenReturn(coverId);
-			int standaloneId = InterfaceID.ToplevelOsrsStretch.MAP_NOCLICK_0;
-			Fake standalone = game.addWidget(c.compass.parent, standaloneId, 786, 7, 43, 43);
-			c.compass.parent.children = new Widget[]{c.compass.w, c.compassButton.w, cover.w, standalone.w};
-			when(cover.w.getSpriteId()).thenReturn(net.runelite.api.gameval.SpriteID.OSRS_STRETCH_MAPSURROUND);
-			when(standalone.w.getSpriteId()).thenReturn(net.runelite.api.gameval.SpriteID.COMPASS_OUTLINE);
-			when(c.globe.w.getType()).thenReturn(net.runelite.api.widgets.WidgetType.GRAPHIC);
-			java.util.Map<Integer, net.runelite.api.SpritePixels> overrides = new java.util.HashMap<>();
-			when(game.client.getWidgetSpriteOverrides()).thenReturn(overrides);
-			net.runelite.api.SpritePixels previous = org.mockito.Mockito.mock(net.runelite.api.SpritePixels.class);
-			BufferedImage original = new BufferedImage(218, 182, BufferedImage.TYPE_INT_ARGB);
-			original.setRGB(24, 3, Color.MAGENTA.getRGB()); // the compass surround
-			original.setRGB(170, 30, Color.ORANGE.getRGB()); // the minimap surround
-			when(previous.toBufferedImage()).thenReturn(original);
-			overrides.put(coverId, previous);
-			when(game.client.createSpritePixels(org.mockito.ArgumentMatchers.any(int[].class),
-				org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(call ->
-			{
-				BufferedImage modified = new BufferedImage(call.getArgument(1), call.getArgument(2), BufferedImage.TYPE_INT_ARGB);
-				modified.setRGB(0, 0, modified.getWidth(), modified.getHeight(), call.getArgument(0), 0, modified.getWidth());
-				net.runelite.api.SpritePixels pixels = org.mockito.Mockito.mock(net.runelite.api.SpritePixels.class);
-				when(pixels.toBufferedImage()).thenReturn(modified);
-				return pixels;
-			});
-			game.written.put("look", OrbLook.ROUNDED_SQUARE);
-			game.written.put("scalePercent", 125);
-			GameToScreen.Frame before = ready(game);
-			assertTrue(before.drawn(Orb.COMPASS));
-			assertTrue(standalone.hidden);
-			BufferedImage remaining = overrides.get(coverId).toBufferedImage();
-			assertEquals(0, remaining.getRGB(24, 3));
-			assertEquals(Color.ORANGE.getRGB(), remaining.getRGB(170, 30));
-			org.mockito.Mockito.verify(c.globe.w, org.mockito.Mockito.atLeastOnce()).setSpriteId(-1);
-			assertNativeMenu(game, c.globe, c.globeId, c.globeActions, c.globeOp);
-			SingleOrbDrag drag = game.plugin.singleDrag();
-			drag.hotkey().hotkeyPressed();
-			Point globe = new Point(350, 220);
-			GameToScreen.Frame moved = drop(game, drag, centre(before, Orb.WORLD_MAP), globe);
-			assertEquals(globe, centre(moved, Orb.WORLD_MAP));
-			assertEquals(globe, centre(c.globe.w.getBounds()));
-			assertNotEquals("replacement has a border", moved.px(Orb.WORLD_MAP, -20, 0), moved.px(Orb.WORLD_MAP, 0, 0));
-			when(game.spriteManager.getSprite(net.runelite.api.gameval.SpriteID.COMPASS, 0)).thenReturn(null);
-			assertFalse(ready(game).drawn(Orb.COMPASS));
-			assertSame(previous, overrides.get(coverId));
-			assertFalse(standalone.hidden);
-			assertFalse(c.compass.hidden);
-			assertFalse(c.compassButton.hidden);
-		}
-		finally
-		{
-			game.shutDown();
-		}
-	}
-
-	@Test
 	public void eitherControlCanTouchAnotherOrbDragToAnEdgeAndReset()
 	{
 		for (boolean fixed : new boolean[]{false, true})
@@ -986,7 +871,11 @@ public class MapControlsGameToScreenTest
 					int diameter = start.canvas.get(orb).width;
 					Point touching = new Point(neighbour.x - diameter, neighbour.y);
 					drop(game, drag, home, touching);
-					assertEquals(touching, centre(game.frame(), orb));
+					Point landed = centre(game.frame(), orb);
+					// owner, live 2026-12-12: a canvas edge within snap reach wins, so the control may go flush to the top
+					assertEquals(touching.x, landed.x);
+					assertTrue(landed + " " + touching, Math.abs(landed.y - touching.y) <= 12);
+					touching = landed;
 					Point corner = new Point(999, 399);
 					drop(game, drag, touching, corner);
 					Point at = centre(game.frame(), orb);
@@ -1264,6 +1153,13 @@ public class MapControlsGameToScreenTest
 		}
 	}
 
+	private static com.superorbs.overlay.SingleOrbOverlay single(GameToScreen game, Orb orb)
+	{
+		return (com.superorbs.overlay.SingleOrbOverlay) game.overlays().stream()
+			.filter(o -> o instanceof com.superorbs.overlay.SingleOrbOverlay
+				&& ((com.superorbs.overlay.SingleOrbOverlay) o).anchorOrb() == orb).findFirst().orElseThrow();
+	}
+
 	@Test
 	public void groupOrderIncludesBothAndFailedArtLeavesBothNativeWidgetsVisible()
 	{
@@ -1284,8 +1180,9 @@ public class MapControlsGameToScreenTest
 			when(game.spriteManager.getSprite(SpriteID.MINIMAP_ORB_WORLD_MAP_PLANET, 0)).thenReturn(null);
 			GameToScreen.Frame fallback = ready(game);
 			assertFalse(fallback.drawn(Orb.COMPASS));
-			assertFalse(fallback.drawn(Orb.WORLD_MAP));
-			c.assertNative();
+			assertGameArt(fallback, Orb.WORLD_MAP, c.globe);
+			assertFalse(c.compass.hidden);
+			assertFalse(c.compassButton.hidden);
 		}
 		finally
 		{
@@ -1358,7 +1255,8 @@ public class MapControlsGameToScreenTest
 			drag.hotkey().hotkeyPressed();
 			GameToScreen.Frame frame = ready(game);
 			Point compass = new Point(230, 120);
-			Point globe = new Point(970, 350);
+			// beyond snap reach of the right edge: kept where dropped
+			Point globe = new Point(950, 350);
 			frame = drop(game, drag, centre(frame, Orb.COMPASS), compass);
 			drop(game, drag, centre(frame, Orb.WORLD_MAP), globe);
 			String compassKey = "SuperOrbsCOMPASSDragAnchor";
@@ -1965,7 +1863,7 @@ public class MapControlsGameToScreenTest
 		// the game's own entries untouched; ours (Show/Hide minimap, the world map orb's and the XP orb's) only added
 		List<MenuEntry> kept = new java.util.ArrayList<>(menu.entries);
 		kept.removeIf(e -> e.getType() == MenuAction.RUNELITE && List.of("Show minimap", "Hide minimap",
-			"Show world map orb").contains(e.getOption()));
+			"Show world map orb", "Hide world map orb", "Show XP orb", "Hide XP orb").contains(e.getOption()));
 		assertEquals(nativeEntries, kept);
 	}
 }

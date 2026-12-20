@@ -45,6 +45,7 @@ public interface SuperOrbsConfig extends Config {
 		return false;
 	}
 
+
 	@ConfigSection(name = "Layout", description = "Which orbs show and how they sit: grouping, order, spacing, click behaviour, minimap toggle, side panel and detached minimap.", position = 10, closedByDefault = true)
 	String layoutSection = "layout";
 
@@ -160,13 +161,8 @@ public interface SuperOrbsConfig extends Config {
 		return 20;
 	}
 
-	@ConfigItem(
-		keyName = "lowPrayerAt",
-		name = "Low prayer at",
-		description = "Warn at or below 1 to 99 points (default 10), except when full.<br>Used by 'Low prayer flash' and 'Low prayer notification', and the pulse.",
-		position = 9,
-		section = prayerSection
-	)
+	@ConfigItem(keyName = "lowPrayerAt", name = "Low prayer at",
+				description = "Warn at or below 1 to 99 points (default 10), except when full.<br>Used by 'Low prayer flash' and 'Low prayer notification', and the pulse.", position = 10, section = prayerSection)
 	@Units(" points")
 	@Range(min = 1, max = 99)
 	default int lowPrayerAt()
@@ -216,14 +212,9 @@ public interface SuperOrbsConfig extends Config {
 		return "";
 	}
 
-	@ConfigItem(
-		keyName = "flickZoneStartMs",
-		name = "Flick trainer zone start",
-		description = "Start of the flick target zone, 0 to 600 ms into the tick (default 0 ms).<br>Needs 'Flick trainer' on and a start at or before the end.",
-		position = 1,
-		section = fineTuningSection
-	)
-	@Units(Units.MILLISECONDS)
+	@ConfigItem(keyName = "flickZoneStartMs", name = "Flick trainer zone start",
+				description = "Start of the flick target zone, 0 to 600 ms into the tick (default 0 ms)." + FLICK_HELP, position = 1, section = fineTuningSection)
+	@Units(MILLISECONDS)
 	@Range(min = 0, max = 600)
 	default int flickZoneStartMs()
 	{
@@ -347,9 +338,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "size_HP", name = "Hitpoints orb size",
-		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
-		position = 2, section = layoutSection)
-	@Units(Units.PERCENT)
+				description = SIZE_HELP, position = 2, section = layoutSection)
+	@Units(PERCENT)
 	@Range(min = 50, max = 200)
 	default int size_HP()
 	{
@@ -357,9 +347,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "size_PRAYER", name = "Prayer orb size",
-		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
-		position = 3, section = layoutSection)
-	@Units(Units.PERCENT)
+				description = SIZE_HELP, position = 3, section = layoutSection)
+	@Units(PERCENT)
 	@Range(min = 50, max = 200)
 	default int size_PRAYER()
 	{
@@ -367,9 +356,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "size_RUN", name = "Run orb size",
-		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
-		position = 4, section = layoutSection)
-	@Units(Units.PERCENT)
+				description = SIZE_HELP, position = 4, section = layoutSection)
+	@Units(PERCENT)
 	@Range(min = 50, max = 200)
 	default int size_RUN()
 	{
@@ -377,9 +365,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "size_SPEC", name = "Special attack orb size",
-		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
-		position = 5, section = layoutSection)
-	@Units(Units.PERCENT)
+				description = SIZE_HELP, position = 5, section = layoutSection)
+	@Units(PERCENT)
 	@Range(min = 50, max = 200)
 	default int size_SPEC()
 	{
@@ -387,29 +374,26 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "size_COMPASS", name = "Compass orb size",
-		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
-		position = 6, section = layoutSection)
-	@Units(Units.PERCENT)
+				description = SIZE_HELP, position = 6, section = layoutSection)
+	@Units(PERCENT)
 	@Range(min = 50, max = 200)
 	default int size_COMPASS()
 	{
 		return 100;
 	}
 
-	@ConfigItem(keyName = "size_WORLD_MAP", name = "World map orb size",
-		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
-		position = 7, section = layoutSection)
-	@Units(Units.PERCENT)
+	@ConfigItem(keyName = "size_WORLD_MAP", name = "World map layout size",
+				description = SPACE_HELP, position = 7, section = layoutSection)
+	@Units(PERCENT)
 	@Range(min = 50, max = 200)
 	default int size_WORLD_MAP()
 	{
 		return 100;
 	}
 
-	@ConfigItem(keyName = "size_XP_ORB", name = "XP orb size",
-		description = "This orb's size as a share of UI scale, 50 to 200% (default 100%). Needs 'Move orbs as a group' off.",
-		position = 8, section = layoutSection)
-	@Units(Units.PERCENT)
+	@ConfigItem(keyName = "size_XP_ORB", name = "XP layout size",
+				description = SPACE_HELP, position = 8, section = layoutSection)
+	@Units(PERCENT)
 	@Range(min = 50, max = 200)
 	default int size_XP_ORB()
 	{
@@ -424,18 +408,18 @@ public interface SuperOrbsConfig extends Config {
 		return true;
 	}
 
-	@ConfigItem(keyName = "orbEnabled_WORLD_MAP", name = "Show world map orb",
-		description = "Moves and styles the world map button with the other orbs (default on). Switch off for the game's button.",
-		position = 21, section = layoutSection)
-	default boolean orbEnabled_WORLD_MAP()
+	@ConfigItem(hidden = true, keyName = "orbEnabled_WORLD_MAP", name = "Show world map orb",
+				description = LEGACY_MOVE, position = 21, section = layoutSection)
+	default boolean
+	orbEnabled_WORLD_MAP()
 	{
 		return true;
 	}
 
-	@ConfigItem(keyName = "orbEnabled_XP_ORB", name = "Show XP orb",
-		description = "Moves and styles the XP drops button with the other orbs (default on). Switch off for the game's button.",
-		position = 22, section = layoutSection)
-	default boolean orbEnabled_XP_ORB()
+	@ConfigItem(hidden = true, keyName = "orbEnabled_XP_ORB", name = "Show XP orb",
+				description = LEGACY_MOVE, position = 22, section = layoutSection)
+	default boolean
+	orbEnabled_XP_ORB()
 	{
 		return true;
 	}
@@ -496,16 +480,12 @@ public interface SuperOrbsConfig extends Config {
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "detachedMinimap",
-		name = "Detached minimap",
-		description = "Alt-drag the visible minimap and its buttons as one block in resizable mode (default off).",
-		position = 18,
-		section = layoutSection
-	)
-	default boolean detachedMinimap()
+	@ConfigItem(keyName = "detachedMinimap", name = "Detached minimap",
+				description = "Alt-drag the minimap and its buttons anywhere in resizable mode; Alt + right-click puts it back (default on).", position = 18, section = layoutSection)
+	default boolean
+	detachedMinimap()
 	{
-		return false;
+		return true;
 	}
 
 	@ConfigItem(
@@ -581,41 +561,40 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "look", name = "Look",
-		description = "Choose Rings (default), Classic with the game's orb artwork, Square, Rounded Square or Bars.",
-		position = 12, section = lookSection)
-	default com.superorbs.model.OrbLook look()
+				description = "Choose Rings (default), Classic with the game's orb artwork, Square, Rounded Square or Bars.", position = 12, section = lookSection)
+	default OrbLook
+	look()
 	{
 		return OrbLook.RINGS;
 	}
 
 	@ConfigItem(keyName = "ringThickness", name = "Ring thickness",
-		description = "Thin, Normal (default) or Thick for Rings, Square and Rounded Square; the orb size stays. Bars use their width settings.",
-		position = 13, section = lookSection)
-	default com.superorbs.model.RingThickness ringThickness()
+				description = "Thin, Normal (default) or Thick for Rings, Square and Rounded Square; the orb size stays. Bars use their width settings.", position = 13, section = lookSection)
+	default RingThickness
+	ringThickness()
 	{
 		return RingThickness.NORMAL;
 	}
 
 	@ConfigItem(keyName = "rim", name = "Rim",
-		description = "Dark (default), Silver or None for Rings, both square looks, and the compass and world map in every look.",
-		position = 14, section = lookSection)
-	default com.superorbs.model.RimStyle rim()
+				description = "Dark (default), Silver or None for Rings, both square looks, and the compass in every look.", position = 14, section = lookSection)
+	default RimStyle
+	rim()
 	{
 		return RimStyle.DARK;
 	}
 
 	@ConfigItem(keyName = "compassFace", name = "Compass face",
-		description = "Needle (default), Letters ring or Game image (the game's or a resource pack's compass) in Square and Rounded Square.",
-		position = 15, section = lookSection)
-	default com.superorbs.model.CompassFace compassFace()
+				description = "Needle (default), Letters ring or Game image (the game's or a resource pack's compass) in Square and Rounded Square.", position = 15, section = lookSection)
+	default CompassFace
+	compassFace()
 	{
 		return CompassFace.NEEDLE;
 	}
 
 	@ConfigItem(keyName = "barLength_HP", name = "Hitpoints bar length",
-		description = "Length of the hitpoints bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.",
-		position = 16, section = lookSection)
-	@Units(Units.PIXELS)
+				description = "Length of the hitpoints" + LENGTH_HELP, position = 16, section = lookSection)
+	@Units(PIXELS)
 	@Range(min = 30, max = 400)
 	default int barLength_HP()
 	{
@@ -623,9 +602,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barWidth_HP", name = "Hitpoints bar width",
-		description = "Thickness of the hitpoints bar in Bars, 6 to 80 pixels at normal scale (default 20).",
-		position = 17, section = lookSection)
-	@Units(Units.PIXELS)
+				description = "Thickness of the hitpoints" + WIDTH_HELP + "(default 20).", position = 17, section = lookSection)
+	@Units(PIXELS)
 	@Range(min = 6, max = 80)
 	default int barWidth_HP()
 	{
@@ -633,9 +611,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barLength_PRAYER", name = "Prayer bar length",
-		description = "Length of the prayer bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.",
-		position = 18, section = lookSection)
-	@Units(Units.PIXELS)
+				description = "Length of the prayer" + LENGTH_HELP, position = 18, section = lookSection)
+	@Units(PIXELS)
 	@Range(min = 30, max = 400)
 	default int barLength_PRAYER()
 	{
@@ -643,9 +620,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barWidth_PRAYER", name = "Prayer bar width",
-		description = "Thickness of the prayer bar in Bars, 6 to 80 pixels at normal scale (default 20).",
-		position = 19, section = lookSection)
-	@Units(Units.PIXELS)
+				description = "Thickness of the prayer" + WIDTH_HELP + "(default 20).", position = 19, section = lookSection)
+	@Units(PIXELS)
 	@Range(min = 6, max = 80)
 	default int barWidth_PRAYER()
 	{
@@ -653,9 +629,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barLength_RUN", name = "Run bar length",
-		description = "Length of the run bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.",
-		position = 20, section = lookSection)
-	@Units(Units.PIXELS)
+				description = "Length of the run" + LENGTH_HELP, position = 20, section = lookSection)
+	@Units(PIXELS)
 	@Range(min = 30, max = 400)
 	default int barLength_RUN()
 	{
@@ -663,9 +638,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barWidth_RUN", name = "Run bar width",
-		description = "Thickness of the run bar in Bars, 6 to 80 pixels at normal scale (default 16).",
-		position = 21, section = lookSection)
-	@Units(Units.PIXELS)
+				description = "Thickness of the run" + WIDTH_HELP + "(default 16).", position = 21, section = lookSection)
+	@Units(PIXELS)
 	@Range(min = 6, max = 80)
 	default int barWidth_RUN()
 	{
@@ -673,9 +647,8 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barLength_SPEC", name = "Special attack bar length",
-		description = "Length of the special attack bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.",
-		position = 22, section = lookSection)
-	@Units(Units.PIXELS)
+				description = "Length of the special attack" + LENGTH_HELP, position = 22, section = lookSection)
+	@Units(PIXELS)
 	@Range(min = 30, max = 400)
 	default int barLength_SPEC()
 	{
@@ -683,23 +656,98 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barWidth_SPEC", name = "Special attack bar width",
-		description = "Thickness of the special attack bar in Bars, 6 to 80 pixels at normal scale (default 16).",
-		position = 23, section = lookSection)
-	@Units(Units.PIXELS)
+				description = "Thickness of the special attack" + WIDTH_HELP + "(default 16).", position = 23, section = lookSection)
+	@Units(PIXELS)
 	@Range(min = 6, max = 80)
 	default int barWidth_SPEC()
 	{
 		return 16;
 	}
 
-	@ConfigItem(
-		keyName = "iconPlace", // was the tick box "showIcons" (moved once, see SuperOrbsPlugin.migrateShowIcons)
-		name = "Show orb icons",
-		description = "Draws the game's icons inside the orbs and bars, in the middle or at the top (default off). Classic always includes icons.",
-		position = 11,
-		section = lookSection
-	)
-	default com.superorbs.model.IconPlace iconPlace()
+	@ConfigItem(keyName = "railSide_HP", name = "Hitpoints bar rail side",
+				description = "Side of the hitpoints" + VERTICAL_HELP, position = 24, section = lookSection)
+	default RailSide
+	railSide_HP()
+	{
+		return RailSide.LEFT;
+	}
+
+	@ConfigItem(keyName = "railGap_HP", name = "Hitpoints bar rail gap",
+				description = "Clear space between the hitpoints" + RAIL_HELP, position = 25, section = lookSection)
+	@Units(PIXELS)
+	@Range(min = 0, max = 10)
+	default int
+	railGap_HP()
+	{
+		return 1;
+	}
+
+	@ConfigItem(keyName = "railSide_PRAYER", name = "Prayer bar rail side",
+				description = "Side of the prayer" + VERTICAL_HELP, position = 26, section = lookSection)
+	default RailSide
+	railSide_PRAYER()
+	{
+		return RailSide.LEFT;
+	}
+
+	@ConfigItem(keyName = "railGap_PRAYER", name = "Prayer bar rail gap",
+				description = "Clear space between the prayer" + RAIL_HELP, position = 27, section = lookSection)
+	@Units(PIXELS)
+	@Range(min = 0, max = 10)
+	default int
+	railGap_PRAYER()
+	{
+		return 1;
+	}
+
+	@ConfigItem(keyName = "railSide_RUN", name = "Run bar rail side",
+				description = "Side of the run" + HORIZONTAL_HELP, position = 28, section = lookSection)
+	default RailSide
+	railSide_RUN()
+	{
+		return RailSide.BOTTOM;
+	}
+
+	@ConfigItem(keyName = "railGap_RUN", name = "Run bar rail gap",
+				description = "Clear space between the run" + RAIL_HELP, position = 29, section = lookSection)
+	@Units(PIXELS)
+	@Range(min = 0, max = 10)
+	default int
+	railGap_RUN()
+	{
+		return 1;
+	}
+
+	@ConfigItem(keyName = "railSide_SPEC", name = "Special attack bar rail side",
+				description = "Side of the special attack" + HORIZONTAL_HELP, position = 30, section = lookSection)
+	default RailSide
+	railSide_SPEC()
+	{
+		return RailSide.BOTTOM;
+	}
+
+	@ConfigItem(keyName = "railGap_SPEC", name = "Special attack bar rail gap",
+				description = "Clear space between the special attack" + RAIL_HELP, position = 31, section = lookSection)
+	@Units(PIXELS)
+	@Range(min = 0, max = 10)
+	default int
+	railGap_SPEC()
+	{
+		return 1;
+	}
+
+	@ConfigItem(keyName = "hoverGlow", name = "Hover glow",
+				description = "Glows around status orbs and bars under the mouse (default on). The covered shade stays when off.", position = 32, section = lookSection)
+	default boolean
+	hoverGlow()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "iconPlace", // was the tick box "showIcons" (moved once, see SuperOrbsPlugin.migrateShowIcons)
+				name = "Show orb icons",
+				description = "Draws the game's icons inside the orbs and bars, in the middle or at the top (default off). Classic always includes icons.", position = 11, section = lookSection)
+	default IconPlace iconPlace()
 	{
 		return IconPlace.OFF;
 	}
@@ -712,38 +760,26 @@ public interface SuperOrbsConfig extends Config {
 		return true;
 	}
 
-	@ConfigItem(
-		keyName = "numberColourFull",
-		name = "Full colour",
-		description = "The number's colour when the orb is full (default green).<br>Needs 'Number colours by level' on.",
-		position = 0,
-		section = lookSection
-	)
-	default Color numberColourFull()
+	@ConfigItem(keyName = "numberColourFull", name = "Full colour",
+				description = "The number's colour when the orb is full (default green)." + LEVEL_HELP, position = 0, section = lookSection)
+	default Color
+	numberColourFull()
 	{
 		return new Color(0x00FF00);
 	}
 
-	@ConfigItem(
-		keyName = "numberColourLow",
-		name = "Low colour",
-		description = "The number's colour when the orb is empty (default red).<br>Needs 'Number colours by level' on.",
-		position = 1,
-		section = lookSection
-	)
-	default Color numberColourLow()
+	@ConfigItem(keyName = "numberColourLow", name = "Low colour",
+				description = "The number's colour when the orb is empty (default red)." + LEVEL_HELP, position = 1, section = lookSection)
+	default Color
+	numberColourLow()
 	{
 		return new Color(0xFF0000);
 	}
 
-	@ConfigItem(
-		keyName = "numberColourFade",
-		name = "Smooth fade",
-		description = "The colour fades smoothly between the full and low colours; off: it changes in three steps (default on).<br>Needs 'Number colours by level' on.",
-		position = 2,
-		section = lookSection
-	)
-	default boolean numberColourFade()
+	@ConfigItem(keyName = "numberColourFade", name = "Smooth fade",
+				description = "The colour fades smoothly between the full and low colours; off: it changes in three steps (default on)." + LEVEL_HELP, position = 2, section = lookSection)
+	default boolean
+	numberColourFade()
 	{
 		return true;
 	}
@@ -785,194 +821,130 @@ public interface SuperOrbsConfig extends Config {
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "customHpRingColour",
-		name = "Custom HP ring colour",
-		description = "Use your chosen colour for the HP ring and its empty part (default off, game colour).",
-		position = 1,
-		section = coloursSection
-	)
-	default boolean customHpRingColour()
+	@ConfigItem(keyName = "customHpRingColour", name = "Custom HP ring colour",
+				description = "Use your chosen colour for the HP" + RING_HELP, position = 1, section = coloursSection)
+	default boolean
+	customHpRingColour()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "ringColourHp",
-		name = "HP ring colour",
-		description = "Choose the colour of the HP ring and its empty part (default #FF0000). Needs 'Custom HP ring colour' on.",
-		position = 2,
-		section = coloursSection
-	)
-	default Color ringColourHp()
+	@ConfigItem(keyName = "ringColourHp", name = "HP ring colour",
+				description = "Choose the colour of the HP ring and its empty part (default #FF0000). Needs 'Custom HP ring colour' on.", position = 2, section = coloursSection)
+	default Color
+	ringColourHp()
 	{
 		return HP;
 	}
 
-	@ConfigItem(
-		keyName = "customHpInnerColour",
-		name = "Custom HP inner colour",
-		description = "Use your chosen colour for the HP inner fill (default off, game colour).",
-		position = 3,
-		section = coloursSection
-	)
-	default boolean customHpInnerColour()
+	@ConfigItem(keyName = "customHpInnerColour", name = "Custom HP inner colour",
+				description = "Use your chosen colour for the HP" + INNER_HELP, position = 3, section = coloursSection)
+	default boolean
+	customHpInnerColour()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "innerColourHp",
-		name = "HP inner colour",
-		description = "Choose the colour of the HP inner fill (default #FF0000). Needs 'Custom HP inner colour' on.",
-		position = 4,
-		section = coloursSection
-	)
-	default Color innerColourHp()
+	@ConfigItem(keyName = "innerColourHp", name = "HP inner colour",
+				description = "Choose the colour of the HP inner fill (default #FF0000). Needs 'Custom HP inner colour' on.", position = 4, section = coloursSection)
+	default Color
+	innerColourHp()
 	{
 		return HP;
 	}
 
-	@ConfigItem(
-		keyName = "customPrayerRingColour",
-		name = "Custom Prayer ring colour",
-		description = "Use your chosen colour for the Prayer ring and its empty part (default off, game colour).",
-		position = 5,
-		section = coloursSection
-	)
-	default boolean customPrayerRingColour()
+	@ConfigItem(keyName = "customPrayerRingColour", name = "Custom Prayer ring colour",
+				description = "Use your chosen colour for the Prayer" + RING_HELP, position = 5, section = coloursSection)
+	default boolean
+	customPrayerRingColour()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "ringColourPrayer",
-		name = "Prayer ring colour",
-		description = "Choose the colour of the Prayer ring and its empty part (default #12D8FF). Needs 'Custom Prayer ring colour' on.",
-		position = 6,
-		section = coloursSection
-	)
-	default Color ringColourPrayer()
+	@ConfigItem(keyName = "ringColourPrayer", name = "Prayer ring colour",
+				description = "Choose the colour of the Prayer ring and its empty part (default #12D8FF). Needs 'Custom Prayer ring colour' on.", position = 6, section = coloursSection)
+	default Color
+	ringColourPrayer()
 	{
 		return PRAYER;
 	}
 
-	@ConfigItem(
-		keyName = "customPrayerInnerColour",
-		name = "Custom Prayer inner colour",
-		description = "Use your chosen colour for the Prayer inner fill (default off, game colour).",
-		position = 7,
-		section = coloursSection
-	)
-	default boolean customPrayerInnerColour()
+	@ConfigItem(keyName = "customPrayerInnerColour", name = "Custom Prayer inner colour",
+				description = "Use your chosen colour for the Prayer" + INNER_HELP, position = 7, section = coloursSection)
+	default boolean
+	customPrayerInnerColour()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "innerColourPrayer",
-		name = "Prayer inner colour",
-		description = "Choose the colour of the Prayer inner fill (default #12D8FF). Needs 'Custom Prayer inner colour' on.",
-		position = 8,
-		section = coloursSection
-	)
-	default Color innerColourPrayer()
+	@ConfigItem(keyName = "innerColourPrayer", name = "Prayer inner colour",
+				description = "Choose the colour of the Prayer inner fill (default #12D8FF). Needs 'Custom Prayer inner colour' on.", position = 8, section = coloursSection)
+	default Color
+	innerColourPrayer()
 	{
 		return PRAYER;
 	}
 
-	@ConfigItem(
-		keyName = "customRunRingColour",
-		name = "Custom Run ring colour",
-		description = "Use your chosen colour for the Run ring and its empty part (default off, game colour).",
-		position = 9,
-		section = coloursSection
-	)
-	default boolean customRunRingColour()
+	@ConfigItem(keyName = "customRunRingColour", name = "Custom Run ring colour",
+				description = "Use your chosen colour for the Run" + RING_HELP, position = 9, section = coloursSection)
+	default boolean
+	customRunRingColour()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "ringColourRun",
-		name = "Run ring colour",
-		description = "Choose the colour of the Run ring and its empty part (default #F4F4F4). Needs 'Custom Run ring colour' on.",
-		position = 10,
-		section = coloursSection
-	)
-	default Color ringColourRun()
+	@ConfigItem(keyName = "ringColourRun", name = "Run ring colour",
+				description = "Choose the colour of the Run ring and its empty part (default #F4F4F4). Needs 'Custom Run ring colour' on.", position = 10, section = coloursSection)
+	default Color
+	ringColourRun()
 	{
 		return RUN;
 	}
 
-	@ConfigItem(
-		keyName = "customRunInnerColour",
-		name = "Custom Run inner colour",
-		description = "Use your chosen colour for the Run inner fill (default off, game colour).",
-		position = 11,
-		section = coloursSection
-	)
-	default boolean customRunInnerColour()
+	@ConfigItem(keyName = "customRunInnerColour", name = "Custom Run inner colour",
+				description = "Use your chosen colour for the Run" + INNER_HELP, position = 11, section = coloursSection)
+	default boolean
+	customRunInnerColour()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "innerColourRun",
-		name = "Run inner colour",
-		description = "Choose the colour of the Run inner fill (default #F4F4F4). Needs 'Custom Run inner colour' on.",
-		position = 12,
-		section = coloursSection
-	)
-	default Color innerColourRun()
+	@ConfigItem(keyName = "innerColourRun", name = "Run inner colour",
+				description = "Choose the colour of the Run inner fill (default #F4F4F4). Needs 'Custom Run inner colour' on.", position = 12, section = coloursSection)
+	default Color
+	innerColourRun()
 	{
 		return RUN;
 	}
 
-	@ConfigItem(
-		keyName = "customSpecRingColour",
-		name = "Custom Spec ring colour",
-		description = "Use your chosen colour for the Spec ring and its empty part (default off, game colour).",
-		position = 13,
-		section = coloursSection
-	)
-	default boolean customSpecRingColour()
+	@ConfigItem(keyName = "customSpecRingColour", name = "Custom Spec ring colour",
+				description = "Use your chosen colour for the Spec" + RING_HELP, position = 13, section = coloursSection)
+	default boolean
+	customSpecRingColour()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "ringColourSpec",
-		name = "Spec ring colour",
-		description = "Choose the colour of the Spec ring and its empty part (default #A45CFF). Needs 'Custom Spec ring colour' on.",
-		position = 14,
-		section = coloursSection
-	)
-	default Color ringColourSpec()
+	@ConfigItem(keyName = "ringColourSpec", name = "Spec ring colour",
+				description = "Choose the colour of the Spec ring and its empty part (default #A45CFF). Needs 'Custom Spec ring colour' on.", position = 14, section = coloursSection)
+	default Color
+	ringColourSpec()
 	{
 		return SPEC;
 	}
 
-	@ConfigItem(
-		keyName = "customSpecInnerColour",
-		name = "Custom Spec inner colour",
-		description = "Use your chosen colour for the Spec inner fill (default off, game colour).",
-		position = 15,
-		section = coloursSection
-	)
-	default boolean customSpecInnerColour()
+	@ConfigItem(keyName = "customSpecInnerColour", name = "Custom Spec inner colour",
+				description = "Use your chosen colour for the Spec" + INNER_HELP, position = 15, section = coloursSection)
+	default boolean
+	customSpecInnerColour()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "innerColourSpec",
-		name = "Spec inner colour",
-		description = "Choose the colour of the Spec inner fill (default #A45CFF). Needs 'Custom Spec inner colour' on.",
-		position = 16,
-		section = coloursSection
-	)
-	default Color innerColourSpec()
+	@ConfigItem(keyName = "innerColourSpec", name = "Spec inner colour",
+				description = "Choose the colour of the Spec inner fill (default #A45CFF). Needs 'Custom Spec inner colour' on.", position = 16, section = coloursSection)
+	default Color
+	innerColourSpec()
 	{
 		return SPEC;
 	}
@@ -1021,102 +993,6 @@ public interface SuperOrbsConfig extends Config {
 		section = coloursSection
 	)
 	default Color innerColourCompass()
-	{
-		return new Color(0x686256);
-	}
-
-	@ConfigItem(
-		keyName = "customWorldMapRingColour",
-		name = "Custom World map ring colour",
-		description = "Use your chosen colour for the World map frame (default off, game colour).",
-		position = 21,
-		section = coloursSection
-	)
-	default boolean customWorldMapRingColour()
-	{
-		return false;
-	}
-
-	@ConfigItem(
-		keyName = "ringColourWorldMap",
-		name = "World map ring colour",
-		description = "Choose the colour of the World map frame (default #686256). Needs 'Custom World map ring colour' on.",
-		position = 22,
-		section = coloursSection
-	)
-	default Color ringColourWorldMap()
-	{
-		return new Color(0x686256);
-	}
-
-	@ConfigItem(
-		keyName = "customWorldMapInnerColour",
-		name = "Custom World map inner colour",
-		description = "Use your chosen colour for the World map background behind the game art (default off, game colour).",
-		position = 23,
-		section = coloursSection
-	)
-	default boolean customWorldMapInnerColour()
-	{
-		return false;
-	}
-
-	@ConfigItem(
-		keyName = "innerColourWorldMap",
-		name = "World map inner colour",
-		description = "Choose the colour of the World map background behind the game art (default #686256). Needs 'Custom World map inner colour' on.",
-		position = 24,
-		section = coloursSection
-	)
-	default Color innerColourWorldMap()
-	{
-		return new Color(0x686256);
-	}
-
-	@ConfigItem(
-		keyName = "customXpOrbRingColour",
-		name = "Custom XP orb ring colour",
-		description = "Use your chosen colour for the XP orb frame (default off, game colour).",
-		position = 25,
-		section = coloursSection
-	)
-	default boolean customXpOrbRingColour()
-	{
-		return false;
-	}
-
-	@ConfigItem(
-		keyName = "ringColourXpOrb",
-		name = "XP orb ring colour",
-		description = "Choose the colour of the XP orb frame (default #686256). Needs 'Custom XP orb ring colour' on.",
-		position = 26,
-		section = coloursSection
-	)
-	default Color ringColourXpOrb()
-	{
-		return new Color(0x686256);
-	}
-
-	@ConfigItem(
-		keyName = "customXpOrbInnerColour",
-		name = "Custom XP orb inner colour",
-		description = "Use your chosen colour for the XP orb background behind the game art (default off, game colour).",
-		position = 27,
-		section = coloursSection
-	)
-	default boolean customXpOrbInnerColour()
-	{
-		return false;
-	}
-
-	@ConfigItem(
-		keyName = "innerColourXpOrb",
-		name = "XP orb inner colour",
-		description = "Choose the colour of the XP orb background behind the game art (default #686256). Needs 'Custom XP orb inner colour' on.",
-		position = 28,
-		section = coloursSection
-	)
-	default Color innerColourXpOrb()
 	{
 		return new Color(0x686256);
 	}
@@ -1253,14 +1129,18 @@ public interface SuperOrbsConfig extends Config {
 		return true;
 	}
 
-	@ConfigItem(
-		keyName = "steadyFlickHighlight",
-		name = "Steady highlight while flicking",
-		description = "Keeps the prayer orb lit while quick prayers are flicked at least every other tick (default on). It dims within two ticks after you stop.",
-		position = 15,
-		section = prayerSection
-	)
-	default boolean steadyFlickHighlight()
+	@ConfigItem(keyName = "prayerKeepColourWhenOn", name = "Keep colour when on",
+				description = "The prayer orb keeps its normal colour while a prayer is on. Only the glow shows it is on (default off).", position = 18, section = prayerSection)
+	default boolean
+	prayerKeepColourWhenOn()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "steadyFlickHighlight", name = "Steady highlight while flicking",
+				description = "Keeps the prayer orb lit while quick prayers are flicked at least every other tick (default on). It dims within two ticks after you stop.", position = 16, section = prayerSection)
+	default boolean
+	steadyFlickHighlight()
 	{
 		return true;
 	}
@@ -1325,28 +1205,44 @@ public interface SuperOrbsConfig extends Config {
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "lowPrayerFlash",
-		name = "Low prayer flash",
-		description = "Flashes for 3 seconds at 'Low prayer at' and again on drops to 3 points or fewer (default on).",
-		position = 8,
-		section = prayerSection
-	)
-	default boolean lowPrayerFlash()
+	@ConfigItem(keyName = "lowPrayerFlash", name = "Low prayer flash",
+				description = "Flashes for 3 seconds at 'Low prayer at' and again on drops to 3 points or fewer (default on).", position = 9, section = prayerSection)
+	default boolean
+	lowPrayerFlash()
 	{
 		return true;
 	}
 
-	@ConfigItem(
-		keyName = "lowPrayerRim",
-		name = "Low prayer optional pulse",
-		description = "Pulses red around the orb at low prayer (default off).<br>Set the level with 'Low prayer at'.",
-		position = 10,
-		section = prayerSection
-	)
-	default boolean lowPrayerRim()
+	@ConfigItem(keyName = "lowPrayerPulse", name = "Soft low-prayer pulse",
+				description = "Brightens the current fill every two seconds while low, replacing 'Low prayer flash' (default off).", position = 8, section = prayerSection)
+	default boolean
+	lowPrayerPulse()
 	{
 		return false;
+	}
+
+	@ConfigItem(keyName = "lowPrayerRim", name = "Low prayer optional pulse",
+				description = "Pulses red around the orb at low prayer (default off).<br>Set the level with 'Low prayer at'.", position = 11, section = prayerSection)
+	default boolean
+	lowPrayerRim()
+	{
+		return false;
+	}
+
+	@ConfigItem(keyName = "lowHpNotify", name = "Low hitpoints alert",
+				description = "Sends a RuneLite notification when hitpoints drop to 'Low hitpoints at' or below (default off).", position = 8, section = alertsSection)
+	default Notification
+	lowHpNotify()
+	{
+		return Notification.OFF;
+	}
+
+	@ConfigItem(keyName = "lowRunNotify", name = "Low run alert",
+				description = "Notifies you at 'Low run at' or below. Alerts resume after energy reaches ten points above it or full (default off).", position = 9, section = alertsSection)
+	default Notification
+	lowRunNotify()
+	{
+		return Notification.OFF;
 	}
 
 	@ConfigItem(
@@ -1409,50 +1305,34 @@ public interface SuperOrbsConfig extends Config {
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "prayerTooltip",
-		name = "Prayer hover tooltip",
-		description = "Hover to see estimated time left and your equipment's prayer bonus (default off). Time only also shows your points when the orb shows time.",
-		position = 11,
-		section = prayerSection
-	)
-	default boolean prayerTooltip()
+	@ConfigItem(keyName = "prayerTooltip", name = "Prayer hover tooltip",
+				description = "Hover to see estimated time left and your equipment's prayer bonus (default off). Time only also shows your points when the orb shows time.", position = 12, section = prayerSection)
+	default boolean
+	prayerTooltip()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "quickPrayerPreview",
-		name = "Quick prayer preview",
-		description = "Hover the prayer orb or bar to see your chosen standard quick prayers (default off).",
-		position = 12,
-		section = prayerSection
-	)
-	default boolean quickPrayerPreview()
+	@ConfigItem(keyName = "quickPrayerPreview", name = "Quick prayer preview",
+				description = "Hover the prayer orb or bar to see your chosen standard quick prayers (default off).", position = 13, section = prayerSection)
+	default boolean
+	quickPrayerPreview()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "quickPrayerPreviewPlace",
-		name = "Quick prayer preview position",
-		description = "Opposite (default) puts it on the other side of the mouse from RuneLite's tooltips. In the hover box joins the prayer box.",
-		position = 16,
-		section = prayerSection
-	)
-	default com.superorbs.model.QuickPreviewPlace quickPrayerPreviewPlace()
+	@ConfigItem(keyName = "quickPrayerPreviewPlace", name = "Quick prayer preview position",
+				description = "Opposite (default) puts it on the other side of the mouse from RuneLite's tooltips. In the hover box joins the prayer box.", position = 17, section = prayerSection)
+	default QuickPreviewPlace
+	quickPrayerPreviewPlace()
 	{
 		return QuickPreviewPlace.OPPOSITE;
 	}
 
-	@ConfigItem(
-		keyName = "flickTrainer",
-		name = "Flick trainer",
-		description = "Sweep, zone and click marks each tick on Rings and Square (default off). The combo replaces the time line (not Time only), Bars too.",
-		position = 13,
-		section = prayerSection
-	)
-	default boolean flickTrainer()
+	@ConfigItem(keyName = "flickTrainer", name = "Flick trainer",
+				description = "Sweep, zone and click marks each tick on Rings and Square (default off). The combo replaces the time line (not Time only), Bars too.", position = 14, section = prayerSection)
+	default boolean
+	flickTrainer()
 	{
 		return false;
 	}
@@ -1481,14 +1361,10 @@ public interface SuperOrbsConfig extends Config {
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "prayerBar",
-		name = "Prayer bar above player",
-		description = "Shows prayer above your character (default off). The bar also follows the flick line or trainer when either is active.",
-		position = 14,
-		section = prayerSection
-	)
-	default boolean prayerBar()
+	@ConfigItem(keyName = "prayerBar", name = "Prayer bar above player",
+				description = "Shows prayer above your character (default off). The bar also follows the flick line or trainer when either is active.", position = 15, section = prayerSection)
+	default boolean
+	prayerBar()
 	{
 		return false;
 	}
@@ -1764,9 +1640,9 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "compassWedgeGuides", name = "Wedge lines",
-		description = "When to draw the lines between the quarters: Always, On hover or Never (default).",
-		position = 2, section = compassSection)
-	default com.superorbs.model.WedgeGuides compassWedgeGuides()
+				description = "When to draw the lines between the quarters: Always, On hover or Never (default).", position = 2, section = compassSection)
+	default WedgeGuides
+	compassWedgeGuides()
 	{
 		return WedgeGuides.NEVER;
 	}

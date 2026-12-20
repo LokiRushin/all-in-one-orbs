@@ -6,11 +6,6 @@ import com.superorbs.model.*;
 import com.superorbs.render.*;
 import java.awt.image.BufferedImage;
 import static net.runelite.api.SpriteID.*;
-import com.superorbs.render.GameSprites;
-import com.superorbs.model.HpCondition;
-import com.superorbs.model.Orb;
-import com.superorbs.render.ClassicOrbArt;
-import net.runelite.api.SpriteID;
 
 /** The live icon and stock gauge sprites, with a circular frame made from the game frame's right edge. */
 public final class ClassicOrbSprites
@@ -100,25 +95,25 @@ public final class ClassicOrbSprites
 	{
 		switch (orb)
 		{
-			case HP:
-				switch (HpCondition.from(v.poisonVarp, v.diseaseVarp))
-				{
-					case POISON:
-						return config.poisonColour() ? SpriteID.MINIMAP_ORB_HITPOINTS_POISON : SpriteID.MINIMAP_ORB_HITPOINTS;
-					case VENOM:
-						return config.venomColour() ? SpriteID.MINIMAP_ORB_HITPOINTS_VENOM : SpriteID.MINIMAP_ORB_HITPOINTS;
-					case DISEASE:
-						return config.diseaseColour() ? SpriteID.MINIMAP_ORB_HITPOINTS_DISEASE : SpriteID.MINIMAP_ORB_HITPOINTS;
-					default:
-						return SpriteID.MINIMAP_ORB_HITPOINTS;
-				}
-			case PRAYER:
-				boolean lit = v.anyPrayerOn || v.prayer > 0 && config.steadyFlickHighlight() && v.steadyQuickPrayer;
-				return lit ? SpriteID.MINIMAP_ORB_PRAYER_ACTIVATED : SpriteID.MINIMAP_ORB_PRAYER;
-			case RUN:
-				return v.running ? SpriteID.MINIMAP_ORB_RUN_ACTIVATED : SpriteID.MINIMAP_ORB_RUN;
+		case HP:
+			switch (HpCondition.from(v.poisonVarp, v.diseaseVarp))
+			{
+			case POISON:
+				return config.poisonColour() ? MINIMAP_ORB_HITPOINTS_POISON : MINIMAP_ORB_HITPOINTS;
+			case VENOM:
+				return config.venomColour() ? MINIMAP_ORB_HITPOINTS_VENOM : MINIMAP_ORB_HITPOINTS;
+			case DISEASE:
+				return config.diseaseColour() ? MINIMAP_ORB_HITPOINTS_DISEASE : MINIMAP_ORB_HITPOINTS;
 			default:
-				return SpriteID.MINIMAP_ORB_SPECIAL;
+				return MINIMAP_ORB_HITPOINTS;
+			}
+		case PRAYER:
+			boolean lit = v.anyPrayerOn || v.prayer > 0 && config.steadyFlickHighlight() && v.steadyQuickPrayer;
+			return lit && !config.prayerKeepColourWhenOn() ? MINIMAP_ORB_PRAYER_ACTIVATED : MINIMAP_ORB_PRAYER;
+		case RUN:
+			return v.running ? MINIMAP_ORB_RUN_ACTIVATED : MINIMAP_ORB_RUN;
+		default:
+			return MINIMAP_ORB_SPECIAL;
 		}
 	}
 }

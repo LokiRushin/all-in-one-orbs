@@ -34,50 +34,20 @@ import java.util.*;
 import net.runelite.api.Client;
 import net.runelite.api.gameval.VarbitID;
 import static net.runelite.api.gameval.SpriteID.Prayeron.*;
-import java.awt.Graphics2D;
-import java.util.HashMap;
-import java.util.Map;
-import net.runelite.api.gameval.SpriteID;
 
 /** The quick prayers the player has chosen, as the game's own prayer icons (for the prayer orb's hover box). */
 public final class QuickPrayerIcons
 {
 	/** Game sprite of each bit of the quick-prayer selection (standard prayer book); -1 = no prayer on that bit. */
-	private static final int[] SPRITE_OF_BIT = new int[29];
-
-	static
-	{
-		java.util.Arrays.fill(SPRITE_OF_BIT, -1);
-		SPRITE_OF_BIT[0] = SpriteID.Prayeron.THICK_SKIN;
-		SPRITE_OF_BIT[1] = SpriteID.Prayeron.BURST_OF_STRENGTH;
-		SPRITE_OF_BIT[2] = SpriteID.Prayeron.CLARITY_OF_THOUGHT;
-		SPRITE_OF_BIT[3] = SpriteID.Prayeron.ROCK_SKIN;
-		SPRITE_OF_BIT[4] = SpriteID.Prayeron.SUPERHUMAN_STRENGTH;
-		SPRITE_OF_BIT[5] = SpriteID.Prayeron.IMPROVED_REFLEXES;
-		SPRITE_OF_BIT[6] = SpriteID.Prayeron.RAPID_RESTORE;
-		SPRITE_OF_BIT[7] = SpriteID.Prayeron.RAPID_HEAL;
-		SPRITE_OF_BIT[8] = SpriteID.Prayeron.PROTECT_ITEM;
-		SPRITE_OF_BIT[9] = SpriteID.Prayeron.STEEL_SKIN;
-		SPRITE_OF_BIT[10] = SpriteID.Prayeron.ULTIMATE_STRENGTH;
-		SPRITE_OF_BIT[11] = SpriteID.Prayeron.INCREDIBLE_REFLEXES;
-		SPRITE_OF_BIT[12] = SpriteID.Prayeron.PROTECT_FROM_MAGIC;
-		SPRITE_OF_BIT[13] = SpriteID.Prayeron.PROTECT_FROM_MISSILES;
-		SPRITE_OF_BIT[14] = SpriteID.Prayeron.PROTECT_FROM_MELEE;
-		SPRITE_OF_BIT[15] = SpriteID.Prayeron.RETRIBUTION;
-		SPRITE_OF_BIT[16] = SpriteID.Prayeron.REDEMPTION;
-		SPRITE_OF_BIT[17] = SpriteID.Prayeron.SMITE;
-		SPRITE_OF_BIT[18] = SpriteID.Prayeron.SHARP_EYE;
-		SPRITE_OF_BIT[19] = SpriteID.Prayeron.MYSTIC_WILL;
-		SPRITE_OF_BIT[20] = SpriteID.Prayeron.HAWK_EYE;
-		SPRITE_OF_BIT[21] = SpriteID.Prayeron.MYSTIC_LORE;
-		SPRITE_OF_BIT[22] = SpriteID.Prayeron.EAGLE_EYE;
-		SPRITE_OF_BIT[23] = SpriteID.Prayeron.MYSTIC_MIGHT;
-		SPRITE_OF_BIT[24] = SpriteID.Prayeron.RIGOUR;
-		SPRITE_OF_BIT[25] = SpriteID.Prayeron.CHIVALRY;
-		SPRITE_OF_BIT[26] = SpriteID.Prayeron.PIETY;
-		SPRITE_OF_BIT[27] = SpriteID.Prayeron.AUGURY;
-		SPRITE_OF_BIT[28] = SpriteID.Prayeron.PRESERVE;
-	}
+	private static final int[] SPRITE_OF_BIT = {
+		THICK_SKIN, BURST_OF_STRENGTH, CLARITY_OF_THOUGHT, ROCK_SKIN,
+		SUPERHUMAN_STRENGTH, IMPROVED_REFLEXES, RAPID_RESTORE, RAPID_HEAL,
+		PROTECT_ITEM, STEEL_SKIN, ULTIMATE_STRENGTH, INCREDIBLE_REFLEXES,
+		PROTECT_FROM_MAGIC, PROTECT_FROM_MISSILES, PROTECT_FROM_MELEE, RETRIBUTION,
+		REDEMPTION, SMITE, SHARP_EYE, MYSTIC_WILL,
+		HAWK_EYE, MYSTIC_LORE, EAGLE_EYE, MYSTIC_MIGHT,
+		RIGOUR, CHIVALRY, PIETY, AUGURY,
+		PRESERVE};
 
 	/** Bits whose prayer an unlock replaces (it shares the bit): Eagle Eye, Mystic Might, Piety. */
 	private static final int EAGLE_EYE_BIT = 22;

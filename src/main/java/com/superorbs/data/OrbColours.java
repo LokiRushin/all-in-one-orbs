@@ -5,8 +5,6 @@ import com.superorbs.model.Orb;
 import com.superorbs.render.OrbState;
 import java.awt.Color;
 import java.util.function.*;
-import java.util.function.Function;
-import java.util.function.Predicate;
 
 /** The independent ring and inner colour settings for each orb. */
 public enum OrbColours
@@ -20,11 +18,7 @@ public enum OrbColours
 	SPEC("customSpecRingColour", SuperOrbsConfig::customSpecRingColour, "ringColourSpec", SuperOrbsConfig::ringColourSpec,
 		"customSpecInnerColour", SuperOrbsConfig::customSpecInnerColour, "innerColourSpec", SuperOrbsConfig::innerColourSpec),
 	COMPASS("customCompassRingColour", SuperOrbsConfig::customCompassRingColour, "ringColourCompass", SuperOrbsConfig::ringColourCompass,
-		"customCompassInnerColour", SuperOrbsConfig::customCompassInnerColour, "innerColourCompass", SuperOrbsConfig::innerColourCompass),
-	WORLD_MAP("customWorldMapRingColour", SuperOrbsConfig::customWorldMapRingColour, "ringColourWorldMap", SuperOrbsConfig::ringColourWorldMap,
-		"customWorldMapInnerColour", SuperOrbsConfig::customWorldMapInnerColour, "innerColourWorldMap", SuperOrbsConfig::innerColourWorldMap),
-	XP_ORB("customXpOrbRingColour", SuperOrbsConfig::customXpOrbRingColour, "ringColourXpOrb", SuperOrbsConfig::ringColourXpOrb,
-		"customXpOrbInnerColour", SuperOrbsConfig::customXpOrbInnerColour, "innerColourXpOrb", SuperOrbsConfig::innerColourXpOrb);
+			"customCompassInnerColour", SuperOrbsConfig::customCompassInnerColour, "innerColourCompass", SuperOrbsConfig::innerColourCompass);
 	public final String ringToggleKey, ringColourKey, innerToggleKey, innerColourKey;
 	public final Predicate<SuperOrbsConfig> ringEnabled, innerEnabled;
 	public final Function<SuperOrbsConfig, Color> ringColour, innerColour;

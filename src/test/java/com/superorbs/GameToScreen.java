@@ -270,6 +270,8 @@ public final class GameToScreen
 
 	/** Opt-in: what the plugin writes through the config manager is what the config answers afterwards. */
 	public boolean writesStick;
+	/** RuneLite's saveOverlay writes the overlay's spot to the profile (and posts its ConfigChanged). */
+	public boolean saveWritesSpots;
 	/** RuneLite's overlay manager mock (its reset is modelled). */
 	public OverlayManager overlayManager;
 	/** Overlays that are not ours (RuneLite's own widget overlays), seen through the overlay manager. */
@@ -289,6 +291,13 @@ public final class GameToScreen
 	static GameToScreen positioned(SuperOrbsConfig base)
 	{
 		return new GameToScreen(base, game -> game.positionOverlays = true);
+	}
+
+	static MouseManager mouseManager() throws ReflectiveOperationException
+	{
+		Constructor<MouseManager> constructor = MouseManager.class.getDeclaredConstructor(RuneLiteConfig.class);
+		constructor.setAccessible(true);
+		return constructor.newInstance(mock(RuneLiteConfig.class));
 	}
 
 	GameToScreen(SuperOrbsConfig base, java.util.function.Consumer<GameToScreen> beforeStartup)
@@ -422,7 +431,20 @@ public final class GameToScreen
 			.when(om).removeIf(any());
 		org.mockito.Mockito.doAnswer(i ->
 		{
-			savedOverlays.add(i.getArgument(0));
+			Overlay saved = i.getArgument(0);
+			savedOverlays.add(saved);
+			if (saveWritesSpots && saved.getPreferredLocation() != null)
+			{
+				// RuneLite's saveOverlay writes the spot, and its ConfigChanged comes on the same thread
+				java.awt.Point at = new java.awt.Point(saved.getPreferredLocation());
+				org.mockito.Mockito.doReturn(at).when(configManager).getConfiguration("runelite",
+					saved.getName() + "_preferredLocation", java.awt.Point.class);
+				net.runelite.client.events.ConfigChanged written1 = new net.runelite.client.events.ConfigChanged();
+				written1.setGroup("runelite");
+				written1.setKey(saved.getName() + "_preferredLocation");
+				written1.setNewValue(at.x + ":" + at.y);
+				plugin.onConfigChanged(written1);
+			}
 			return null;
 		}).when(om).saveOverlay(any(Overlay.class));
 		// RuneLite's OverlayManager.resetOverlay: Overlay.reset() (no saved spot, size or position), then saveOverlay,
@@ -450,6 +472,8 @@ public final class GameToScreen
 			notifications.add(i.getArgument(0));
 			return null;
 		}).when(notifier).notify(any(String.class));
+		org.mockito.Mockito.doAnswer(i -> { notifications.add(i.getArgument(1)); return null; })
+			.when(notifier).notify(any(net.runelite.client.config.Notification.class), any(String.class));
 		org.mockito.Mockito.doAnswer(i ->
 		{
 			if (writesStick)
@@ -459,6 +483,8 @@ public final class GameToScreen
 			return null;
 		}).when(configManager).setConfiguration(any(String.class), any(String.class), any(String.class));
 		// a profile from after RuneLite's box became the face (a test of an earlier profile answers null)
+		when(configManager.getConfiguration(org.mockito.ArgumentMatchers.eq("superorbs"),
+			org.mockito.ArgumentMatchers.endsWith("FaceBox"))).thenReturn("1");
 		set("config", config);
 		set("overlayManager", om);
 		set("configManager", configManager);

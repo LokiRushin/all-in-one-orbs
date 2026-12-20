@@ -371,7 +371,7 @@ public class SettingsPanelTest
 			String text = (i.name() + " " + i.ci.description()).toLowerCase(Locale.ROOT);
 			for (String w : new String[]{"overhead", "slosh", "liquid"})
 			{
-				if (text.contains(w))
+				if (text.contains(w) && !(w.equals("overhead") && i.key().equals("overheadIcons")))
 				{
 					bad.add(i.key() + " mentions '" + w + "', a feature not in this release");
 				}

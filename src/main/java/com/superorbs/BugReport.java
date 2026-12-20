@@ -183,6 +183,8 @@ final class BugReport
 
 	private static String settingValue(Object value)
 	{
+		if (value instanceof net.runelite.client.config.Notification)
+			return String.valueOf(((net.runelite.client.config.Notification) value).isEnabled());
 		if (value instanceof Color)
 			return String.format(Locale.ROOT, "#%08X", ((Color) value).getRGB());
 		if (value instanceof Keybind || value instanceof Boolean || value instanceof Integer)

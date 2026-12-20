@@ -3,9 +3,6 @@ package com.superorbs;
 import com.superorbs.model.*;
 import com.superorbs.render.*;
 import java.awt.Dimension;
-import com.superorbs.model.Orb;
-import com.superorbs.render.BarGeometry;
-import com.superorbs.render.OrbPainter;
 
 /**
  * The Bars look's sizes (owner, 2026-12-12): each bar has its own length and thickness in pixels at normal scale,
@@ -64,6 +61,51 @@ public final class BarSizes
 				break;
 		}
 		return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, raw));
+	}
+
+	/** The side of the bar its timer rail sits on (owner 2026-12-12); a missing value is the bar's own side. */
+	public static RailSide railSide(SuperOrbsConfig config, Orb orb)
+	{
+		RailSide side;
+		switch (orb)
+		{
+		case HP:
+			side = config.railSide_HP();
+			break;
+		case PRAYER:
+			side = config.railSide_PRAYER();
+			break;
+		case RUN:
+			side = config.railSide_RUN();
+			break;
+		default:
+			side = config.railSide_SPEC();
+			break;
+		}
+		return side == null ? BarGeometry.defaultSide(orb) : side;
+	}
+
+	public static final int MAX_RAIL_GAP = 10;
+	/** Pixels at normal scale between the rail and the bar, kept in range (0: touching). */
+	public static int railGap(SuperOrbsConfig config, Orb orb)
+	{
+		int raw;
+		switch (orb)
+		{
+		case HP:
+			raw = config.railGap_HP();
+			break;
+		case PRAYER:
+			raw = config.railGap_PRAYER();
+			break;
+		case RUN:
+			raw = config.railGap_RUN();
+			break;
+		default:
+			raw = config.railGap_SPEC();
+			break;
+		}
+		return Math.max(0, Math.min(MAX_RAIL_GAP, raw));
 	}
 
 	/** The scale the bars are drawn at: "UI scale" (each bar's own size is its length and width). */

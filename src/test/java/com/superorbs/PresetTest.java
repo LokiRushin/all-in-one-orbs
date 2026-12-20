@@ -59,7 +59,12 @@ public class PresetTest
 	{
 		for (Preset p : new Preset[]{Preset.MINIMAL, Preset.PVM, Preset.EVERYTHING})
 		{
-			assertEquals(Feature.values().length + 1, Preset.values(p).size());
+			int owned = 0;
+			for (Feature f : Feature.values())
+			{
+				owned += f.presetOwned() ? 1 : 0;
+			}
+			assertEquals(owned + 1, Preset.values(p).size());
 		}
 	}
 
@@ -74,8 +79,8 @@ public class PresetTest
 		assertEquals("TIME_LEFT", e.get("prayerTextMode"));
 		assertEquals("false", e.get("lowRunRim"));
 		assertEquals("false", p.get("lowRunRim"));
-		assertEquals("false", e.get("hideMinimap"));
-		assertEquals("false", e.get("showPercent"));
+		assertFalse("hide boxes are the player's own", e.containsKey("hideMinimap"));
+		assertFalse("the number look is the player's own", e.containsKey("showPercent"));
 	}
 
 	@Test
@@ -115,7 +120,12 @@ public class PresetTest
 				.unreflectSpecial(method, SuperOrbsConfig.class).bindTo(proxy).invokeWithArguments());
 		for (Feature f : Feature.values())
 		{
-			assertEquals(f.key(), f.defaultIn(Preset.MINIMAL), SuperOrbsConfig.class.getMethod(f.key()).invoke(cfg));
+			Object value = SuperOrbsConfig.class.getMethod(f.key()).invoke(cfg);
+			if (value instanceof net.runelite.client.config.Notification)
+			{
+				value = ((net.runelite.client.config.Notification) value).isEnabled();
+			}
+			assertEquals(f.key(), f.defaultIn(Preset.MINIMAL), value);
 		}
 		assertEquals(Preset.MINIMAL, cfg.preset());
 	}
@@ -170,10 +180,10 @@ public class PresetTest
 		for (Preset p : new Preset[]{Preset.MINIMAL, Preset.PVM, Preset.EVERYTHING})
 		{
 			Map<String, String> v = Preset.values(p);
-			assertEquals(p.name(), "true", v.get("minimapToggleMenu"));
-			for (String k : new String[]{"hideWithSidePanel", "hideCompass", "hideLogoutX"})
+			// since the side panel a preset leaves layout and hide boxes alone (owner 2026-12-12)
+			for (String k : new String[]{"minimapToggleMenu", "hideWithSidePanel", "hideCompass", "hideLogoutX"})
 			{
-				assertEquals(p.name() + " " + k, "false", v.get(k));
+				assertFalse(p.name() + " " + k, v.containsKey(k));
 			}
 			// the hotkey itself is a value, never owned by a preset
 			assertFalse(v.containsKey("minimapToggleKey"));
@@ -182,20 +192,6 @@ public class PresetTest
 		assertEquals("layout", Feature.HIDE_WITH_SIDE_PANEL.section());
 		assertEquals("hide", Feature.HIDE_COMPASS.section());
 		assertEquals("hide", Feature.HIDE_LOGOUT_X.section());
-	}
-
-	@Test
-	public void detachedMinimapIsALayoutToggleOffInEveryPreset()
-	{
-		assertEquals("detachedMinimap", Feature.DETACHED_MINIMAP.key());
-		assertEquals("layout", Feature.DETACHED_MINIMAP.section());
-		for (Preset p : new Preset[]{Preset.MINIMAL, Preset.PVM, Preset.EVERYTHING})
-		{
-			assertEquals(p.name(), "false", Preset.values(p).get("detachedMinimap"));
-		}
-		assertFalse("off by default", new SuperOrbsConfig()
-		{
-		}.detachedMinimap());
 	}
 
 	@Test
@@ -236,8 +232,20 @@ public class PresetTest
 		assertEquals(keys, Preset.values(Preset.EVERYTHING).keySet());
 		for (Feature f : Feature.values())
 		{
-			assertTrue(f.key(), keys.contains(f.key()));
+			assertEquals(f.key(), f.presetOwned(), keys.contains(f.key()));
 		}
+	}
+
+	private static String featureName(String key)
+	{
+		for (Feature f : Feature.values())
+		{
+			if (f.key().equals(key))
+			{
+				return f.name();
+			}
+		}
+		throw new AssertionError(key);
 	}
 
 	/**

@@ -63,7 +63,7 @@ public class TopDragGameToScreenTest
 		int scale = displayScale * 100;
 		int pad = OrbPainter.pad(displayScale);
 		int radius = OrbPainter.radius(displayScale);
-		MouseManager mouse = mouseManager();
+		MouseManager mouse = GameToScreen.mouseManager();
 		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "groupOrbs", false, "look", look,
 			"scalePercent", scale, "orbEnabled_HP", false, "orbEnabled_PRAYER", false, "orbEnabled_SPEC", false), g ->
 		{
@@ -156,7 +156,7 @@ public class TopDragGameToScreenTest
 	@Test
 	public void stretchCanBeTurnedOnAfterTheOrbsHaveRegistered() throws ReflectiveOperationException
 	{
-		MouseManager mouse = mouseManager();
+		MouseManager mouse = GameToScreen.mouseManager();
 		Dimension logical = new Dimension(1000, 800);
 		Dimension display = new Dimension(1920, 1080);
 		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "groupOrbs", false), g ->

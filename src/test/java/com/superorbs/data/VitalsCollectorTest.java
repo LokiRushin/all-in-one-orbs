@@ -302,17 +302,28 @@ public class VitalsCollectorTest
 		assertTrue(tick().weaponHasSpecial);
 	}
 
-	/** Prayer Drain Timer's flick rule: prayers that only just came on do not drain this tick. */
 	@Test
-	public void drainEffectNeedsAPrayerFromLastTick()
+	public void continuousPrayerFillsThenCarriesTheExcess()
 	{
-		Set<Prayer> none = EnumSet.noneOf(Prayer.class);
-		assertEquals(0, VitalsCollector.drainEffect(EnumSet.of(Prayer.PIETY), none));
-		assertEquals(24, VitalsCollector.drainEffect(EnumSet.of(Prayer.PIETY), EnumSet.of(Prayer.PIETY)));
-		// one prayer kept on: everything active drains, the new one too
-		assertEquals(36, VitalsCollector.drainEffect(EnumSet.of(Prayer.PIETY, Prayer.PROTECT_FROM_MELEE),
-			EnumSet.of(Prayer.PROTECT_FROM_MELEE)));
-		assertEquals(0, VitalsCollector.drainEffect(none, EnumSet.of(Prayer.PIETY)));
+		active.add(Prayer.PROTECT_FROM_MELEE);
+		for (int i = 1; i <= 5; i++)
+		{
+			assertEquals(i / 5.0, tick().drainProgress, 1e-9);
+		}
+		boosted.put(Skill.PRAYER, 98);
+		assertEquals(0.2, tick().drainProgress, 1e-9);
+	}
+
+	@Test
+	public void unexpectedPointLossWhileOffResyncsProgress()
+	{
+		tick();
+		active.add(Prayer.PIETY);
+		tick();
+		assertEquals(0.8, tick().drainProgress, 1e-9);
+		active.clear();
+		boosted.put(Skill.PRAYER, 98);
+		assertEquals(0, tick().drainProgress, 0);
 	}
 
 	private void calibrateDrain()
@@ -831,7 +842,7 @@ public class VitalsCollectorTest
 		double[] piety = drainWith(Prayer.PIETY);
 		assertEquals(piety[0], zeal[0], 0);
 		assertEquals(piety[1], zeal[1], 1e-9);
-		assertEquals(24, VitalsCollector.drainEffect(EnumSet.of(Prayer.ZEAL), EnumSet.of(Prayer.ZEAL)));
+		assertEquals(24, com.superorbs.timer.PrayerDrainTable.sum(EnumSet.of(Prayer.ZEAL)));
 	}
 
 	/**
@@ -857,5 +868,26 @@ public class VitalsCollectorTest
 		active.clear();
 		varps.put(VarPlayerID.PRAYER0, 0);
 		assertTrue(c.activePrayers().isEmpty());
+	}
+
+	private void change(int id, int value)
+	{
+		VarbitChanged e = new VarbitChanged();
+		e.setVarbitId(id);
+		e.setValue(value);
+		c.onVarbitChanged(e);
+	}
+
+	@Test public void quickPrayerPulseWithNoIndividualEvents()
+	{
+		active.add(Prayer.PIETY);
+		varbits.put(VarbitID.QUICKPRAYER_ACTIVE, 1);
+		for (int i = 0; i < 5; i++)
+		{
+			change(VarbitID.QUICKPRAYER_ACTIVE, 0);
+			change(VarbitID.QUICKPRAYER_ACTIVE, 1);
+			assertEquals(0, tick().drainProgress, 0);
+		}
+		assertEquals(.4, tick().drainProgress, 0);
 	}
 }

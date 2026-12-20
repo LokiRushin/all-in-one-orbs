@@ -4,14 +4,6 @@ import com.superorbs.model.*;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.util.*;
-import com.superorbs.model.HpCondition;
-import com.superorbs.model.Lane;
-import com.superorbs.model.Orb;
-import com.superorbs.model.OrbLook;
-import com.superorbs.model.Palette;
-import com.superorbs.model.RingThickness;
-import com.superorbs.model.RimStyle;
-import java.util.OptionalDouble;
 
 /**
  * Everything the painter needs for one orb. Immutable; the painter never reads config.
@@ -27,7 +19,7 @@ public final class OrbState
 	public final Orb orb;
 	public final double fraction;
 	/** How full the disc is, 0..1 (the value: hitpoints, points, energy, stacks); drawn flat from the bottom up. */
-	public final double level;
+	public final double level, pulse;
 	public final Color ringColour;
 	/** The orb colour the disc is drawn from (darkened by the painter); a condition colour while poisoned etc. */
 	public final Color discColour;
@@ -43,14 +35,14 @@ public final class OrbState
 	public final double laneProgress;
 	public final boolean classicRing;
 	public final boolean solidBorder;
+	/** A bar's timer rail side (null: the bar's own, {@link BarGeometry#defaultSide}). */
+	public final RailSide railSide;
+	/** Clear pixels between a bar's rail and its body at normal scale (negative: the default, 1). */
+	public final int railGap;
 	/** The compass in the square looks: the N E S W ring face instead of the needle. */
 	public final boolean compassLetters;
 	/** The square looks show the game's (or a resource pack's) compass art instead of their own face. */
 	public final boolean compassGameImage;
-	/** The XP control's own "XP" lettering in this colour (null: the game's or a resource pack's art is drawn). */
-	public final java.awt.Color xpLetters;
-	/** XP drops are on: the lettering at full strength (dimmed while off, as the game's button darkens). */
-	public final boolean xpOn;
 	/** The compass ring's click wedges and letters (Compass Quadrants features); null = none. */
 	public final CompassWedges compassWedges;
 	public final Breathing breathing;
@@ -78,8 +70,8 @@ public final class OrbState
 	public final RingThickness ringThickness;
 	public final RimStyle rim;
 	public final OrbShape shape;
-	/** A prayer is in use (the prayer bar lights up and glows at its edge; the rings ignore it). */
-	public final boolean lit;
+	/** Bars glow when lit. Other looks glow when retaining the off colour. */
+	public final boolean lit, prayerGlow;
 	/** "Show orb icons" is "Inside at the top": the icon sits at the top (a long bar: its left end), not the middle. */
 	public final boolean iconTop;
 
@@ -90,6 +82,7 @@ public final class OrbState
 		orb = b.orb;
 		fraction = b.fraction;
 		level = b.level;
+		pulse = b.pulse;
 		ringColour = b.ringColour;
 		discColour = b.discColour;
 		customRing = b.customRing;
@@ -104,10 +97,10 @@ public final class OrbState
 		laneProgress = b.laneProgress;
 		classicRing = b.classicRing;
 		solidBorder = b.solidBorder;
+		railSide = b.railSide;
+		railGap = b.railGap;
 		compassLetters = b.compassLetters;
 		compassGameImage = b.compassGameImage;
-		xpLetters = b.xpLetters;
-		xpOn = b.xpOn;
 		compassWedges = b.compassWedges;
 		breathing = b.breathing;
 		flickLit = b.flickLit;
@@ -130,35 +123,14 @@ public final class OrbState
 		rim = b.rim;
 		shape = classicArt == null ? b.shape : OrbShape.CIRCLE;
 		lit = b.lit;
+		prayerGlow = b.prayerGlow;
 		iconTop = b.iconTop;
 	}
 
 	/** Compares freshly read values for raster reuse. The painter's breathing phase is checked by the caller. */
 	public boolean sameVisuals(OrbState other)
 	{
-		return this == other || other != null && orb == other.orb
-			&& same(fraction, other.fraction) && same(level, other.level)
-			&& java.util.Objects.equals(ringColour, other.ringColour) && java.util.Objects.equals(discColour, other.discColour)
-			&& customRing == other.customRing && customDisc == other.customDisc
-			&& dimmed == other.dimmed && flashBright == other.flashBright
-			&& java.util.Objects.equals(text, other.text) && java.util.Objects.equals(secondLine, other.secondLine)
-			&& java.util.Objects.equals(textColour, other.textColour) && textOutline == other.textOutline
-			&& lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing
-			&& solidBorder == other.solidBorder && compassLetters == other.compassLetters
-			&& compassGameImage == other.compassGameImage
-			&& java.util.Objects.equals(xpLetters, other.xpLetters) && xpOn == other.xpOn
-			&& java.util.Objects.equals(compassWedges, other.compassWedges)
-			&& breathing == other.breathing && flickLit == other.flickLit
-			&& costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo
-			&& ghostLevel.equals(other.ghostLevel) && same(flickLineProgress, other.flickLineProgress)
-			&& java.util.Objects.equals(flickLineColour, other.flickLineColour)
-			&& same(trainerHand, other.trainerHand) && same(trainerZoneStart, other.trainerZoneStart)
-			&& same(trainerZoneEnd, other.trainerZoneEnd) && java.util.Arrays.equals(trainerClicks, other.trainerClicks)
-			&& icon == other.icon && iconRotation == other.iconRotation && compassDiameter == other.compassDiameter
-			&& mapBackground == other.mapBackground
-			&& classicArt == other.classicArt && ringThickness == other.ringThickness && shape == other.shape
-			&& (classicArt != null && !customRing || rim == other.rim)
-			&& lit == other.lit && iconTop == other.iconTop;
+		return this == other || other != null && orb == other.orb && same(fraction, other.fraction) && same(level, other.level) && pulse == other.pulse && Objects.equals(ringColour, other.ringColour) && Objects.equals(discColour, other.discColour) && customRing == other.customRing && customDisc == other.customDisc && dimmed == other.dimmed && flashBright == other.flashBright && Objects.equals(text, other.text) && Objects.equals(secondLine, other.secondLine) && Objects.equals(textColour, other.textColour) && textOutline == other.textOutline && lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing && solidBorder == other.solidBorder && compassLetters == other.compassLetters && railSide == other.railSide && railGap == other.railGap && compassGameImage == other.compassGameImage && Objects.equals(compassWedges, other.compassWedges) && breathing == other.breathing && flickLit == other.flickLit && costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo && ghostLevel.equals(other.ghostLevel) && same(flickLineProgress, other.flickLineProgress) && Objects.equals(flickLineColour, other.flickLineColour) && same(trainerHand, other.trainerHand) && same(trainerZoneStart, other.trainerZoneStart) && same(trainerZoneEnd, other.trainerZoneEnd) && java.util.Arrays.equals(trainerClicks, other.trainerClicks) && icon == other.icon && iconRotation == other.iconRotation && compassDiameter == other.compassDiameter && mapBackground == other.mapBackground && classicArt == other.classicArt && ringThickness == other.ringThickness && shape == other.shape && (classicArt != null && !customRing || rim == other.rim) && lit == other.lit && prayerGlow == other.prayerGlow && iconTop == other.iconTop;
 	}
 
 	private static boolean same(double left, double right)
@@ -173,6 +145,7 @@ public final class OrbState
 		b.orb = orb;
 		b.fraction = fraction;
 		b.level = level;
+		b.pulse = pulse;
 		b.ringColour = ringColour;
 		b.discColour = discColour;
 		b.customRing = customRing;
@@ -187,10 +160,10 @@ public final class OrbState
 		b.laneProgress = laneProgress;
 		b.classicRing = classicRing;
 		b.solidBorder = solidBorder;
+		b.railSide = railSide;
+		b.railGap = railGap;
 		b.compassLetters = compassLetters;
 		b.compassGameImage = compassGameImage;
-		b.xpLetters = xpLetters;
-		b.xpOn = xpOn;
 		b.compassWedges = compassWedges;
 		b.breathing = breathing;
 		b.flickLit = flickLit;
@@ -213,6 +186,7 @@ public final class OrbState
 		b.rim = rim;
 		b.shape = shape;
 		b.lit = lit;
+		b.prayerGlow = prayerGlow;
 		b.iconTop = iconTop;
 		return b;
 	}
@@ -226,7 +200,7 @@ public final class OrbState
 	{
 		private Orb orb = Orb.HP;
 		private double fraction;
-		private double level = 1.0;
+		private double level = 1.0, pulse;
 		private Color ringColour = Palette.HP_HIGH;
 		private Color discColour = Palette.HP_HIGH;
 		private boolean customRing, customDisc;
@@ -240,10 +214,10 @@ public final class OrbState
 		private double laneProgress;
 		private boolean classicRing;
 		private boolean solidBorder;
+		private RailSide railSide;
+		private int railGap = -1;
 		private boolean compassLetters;
 		private boolean compassGameImage;
-		private java.awt.Color xpLetters;
-		private boolean xpOn;
 		private CompassWedges compassWedges;
 		private Breathing breathing = Breathing.NONE;
 		private boolean flickLit;
@@ -265,9 +239,13 @@ public final class OrbState
 		private RingThickness ringThickness = RingThickness.NORMAL;
 		private RimStyle rim = RimStyle.DARK;
 		private OrbShape shape = OrbShape.CIRCLE;
-		private boolean lit;
+		private boolean lit, prayerGlow;
 		private boolean iconTop;
-
+		public Builder prayerGlow(boolean v)
+		{
+			prayerGlow = v;
+			return this;
+		}
 		public Builder lit(boolean v)
 		{
 			lit = v;
@@ -340,7 +318,11 @@ public final class OrbState
 			fraction = v;
 			return this;
 		}
-
+		public Builder pulse(double v)
+		{
+			pulse = v;
+			return this;
+		}
 		public Builder level(double v)
 		{
 			level = v;
@@ -440,12 +422,6 @@ public final class OrbState
 			compassGameImage = game;
 			return this;
 		}
-		public Builder xpLetters(java.awt.Color colour, boolean on)
-		{
-			xpLetters = colour;
-			xpOn = on;
-			return this;
-		}
 		public Builder compassLetters(boolean letters)
 		{
 			compassLetters = letters;
@@ -457,7 +433,16 @@ public final class OrbState
 			solidBorder = show;
 			return this;
 		}
-
+		public Builder railSide(RailSide side)
+		{
+			railSide = side;
+			return this;
+		}
+		public Builder railGap(int pixels)
+		{
+			railGap = pixels;
+			return this;
+		}
 		public Builder breathing(Breathing v)
 		{
 			breathing = v;

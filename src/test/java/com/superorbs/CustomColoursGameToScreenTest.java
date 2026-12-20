@@ -31,6 +31,18 @@ public class CustomColoursGameToScreenTest
 	private static final Color RING = new Color(0x19F08F);
 	private static final Color INNER = new Color(0xEF23B9);
 
+	private static BufferedImage prayerImage(OrbLook look, OrbState state)
+	{
+		BufferedImage image = new BufferedImage(80, 80, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = image.createGraphics();
+		if (look == OrbLook.BARS)
+			com.superorbs.render.BarPainter.paint(g, state, new java.awt.Rectangle(28, 10, 24, 60), 1, 0, true, false);
+		else
+			OrbPainter.paint(g, state, 40, 40, 1, 0, true);
+		g.dispose();
+		return image;
+	}
+
 	@Test
 	public void ringAndInnerCanEachBeUsedAloneOrTogetherAcrossAllLooks()
 	{
@@ -54,6 +66,10 @@ public class CustomColoursGameToScreenTest
 				GameToScreen.Frame normal = settled(game);
 				for (Orb orb : Orb.values())
 				{
+					if (orb == Orb.WORLD_MAP || orb == Orb.XP_ORB)
+					{
+						continue; // the game's own art: no colour choices
+					}
 					OrbColours colours = OrbColours.valueOf(orb.name());
 					game.written.put(colours.ringColourKey, RING);
 					game.written.put(colours.innerColourKey, INNER);

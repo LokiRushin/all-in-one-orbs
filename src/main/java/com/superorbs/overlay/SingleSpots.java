@@ -109,46 +109,8 @@ public final class SingleSpots
 												   OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
 												   Set<Orb> manual, List<Rectangle> autoAvoid)
 	{
-		Map<Orb, Point> out = new EnumMap<>(Orb.class);
-		List<Rectangle> rings = new ArrayList<>();
-		List<Rectangle> clicks = new ArrayList<>();
-		for (Orb o : order)
-		{
-			Point w = want.get(o);
-			if (w == null || out.containsKey(o))
-			{
-				continue;
-			}
-			List<Dimension> sizes = buttons.getOrDefault(o, Collections.emptyList());
-			int extra = below.getOrDefault(o, 0);
-			Footprint f = feet.get(o);
-			boolean byHand = manual.contains(o);
-			List<Rectangle> parts = byHand || autoAvoid.isEmpty() ? controls : join(controls, autoAvoid);
-			w = clamp(w, f, extra, cw, ch, byHand);
-			Point at = free(w, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand)
-				? w : null;
-			if (at == null)
-			{
-				int[] offs = Offsets.ALL;
-				for (int i = 0; i < offs.length && at == null; i += 2)
-				{
-					Point c = new Point(w.x + offs[i], w.y + offs[i + 1]);
-					if (free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand))
-					{
-						at = c;
-					}
-				}
-			}
-			if (at == null)
-			{
-				at = w; // nowhere free nearby: it keeps its spot, the check after placing gives the game's orb back
-			}
-			out.put(o, at);
-			Rectangle ring = f.face(at);
-			rings.add(ring);
-			clicks.addAll(NativeOrbs.clickBoxesAt(ring, sizes));
-		}
-		return out;
+		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls, barsAvoid,
+								manual, autoAvoid, emptySet(), null, null);
 	}
 
 	static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,

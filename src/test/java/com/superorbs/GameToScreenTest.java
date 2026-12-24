@@ -1143,4 +1143,17 @@ public class GameToScreenTest
 		g.tick().tick().frame();
 		assertEquals(4, g.notifications.size());
 	}
+
+	@Test
+	public void bestDosePreview()
+	{
+		GameToScreen g = game("prayerDosePreview", true);
+		g.prayer(90, 99).carry(ItemID._4DOSEPRAYERRESTORE, ItemID._4DOSE2RESTORE, ItemID.SANFEW_SALVE_4_DOSE);
+		g.hoverOn(Orb.PRAYER).frame();
+		assertEquals("Sanfew serum: +9 points (24 wasted)", g.tooltips().shownText());
+		g.carry(ItemID._4DOSE2RESTORE).prayer(20, 99).frame();
+		assertEquals("Super restore: +32 points (0 wasted)", g.tooltips().shownText());
+		g.carry().frame();
+		assertEquals(null, g.tooltips().shownText());
+	}
 }

@@ -118,6 +118,20 @@ public class SuperOrbsPluginTest
 		verify(cm).setConfiguration(SuperOrbsConfig.GROUP, "preset", Preset.CUSTOM);
 	}
 
+	/** ... and switching to Separate or hiding an orb no longer relabels the preset Custom. */
+	@Test
+	public void layoutAndShowChangesKeepThePreset()
+	{
+		ConfigManager cm = mock(ConfigManager.class);
+		SuperOrbsConfig cfg = mock(SuperOrbsConfig.class);
+		when(cfg.preset()).thenReturn(Preset.PVM);
+		SuperOrbsPlugin p = plugin(cm, cfg);
+		p.onConfigChanged(change("groupOrbs", "true", "false"));
+		p.onConfigChanged(change("orbEnabled_SPEC", "true", "false"));
+		p.onConfigChanged(change("reducedMotion", "false", "true"));
+		verify(cm, never()).setConfiguration(SuperOrbsConfig.GROUP, "preset", Preset.CUSTOM);
+	}
+
 	@Test
 	public void choosingCustomWritesNothing()
 	{

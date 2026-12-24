@@ -303,6 +303,22 @@ public class VitalsCollectorTest
 	}
 
 	@Test
+	public void oneMissedQuickFlickCountsBothPrayersOnce()
+	{
+		tick();
+		varbits.put(VarbitID.QUICKPRAYER_ACTIVE, 1);
+		active.add(Prayer.PROTECT_FROM_MELEE);
+		active.add(Prayer.PIETY);
+		assertEquals(0, now().drainProgress, 0);
+		assertEquals(36 / 60.0, tick().drainProgress, 1e-9);
+		active.clear();
+		varbits.put(VarbitID.QUICKPRAYER_ACTIVE, 0);
+		assertEquals(36 / 60.0, tick().drainProgress, 1e-9);
+		wear(ItemID.ACB, -1);
+		assertEquals(36 / 70.0, tick().drainProgress, 1e-9);
+	}
+
+	@Test
 	public void continuousPrayerFillsThenCarriesTheExcess()
 	{
 		active.add(Prayer.PROTECT_FROM_MELEE);
@@ -324,6 +340,20 @@ public class VitalsCollectorTest
 		active.clear();
 		boosted.put(Skill.PRAYER, 98);
 		assertEquals(0, tick().drainProgress, 0);
+	}
+
+	@Test
+	public void drainCountsTheCurrentTickIncludingNewPrayers()
+	{
+		tick();
+		active.add(Prayer.PIETY);
+		assertEquals(24 / 60.0, tick().drainProgress, 1e-9);
+		assertEquals(48 / 60.0, tick().drainProgress, 1e-9);
+		active.add(Prayer.PROTECT_FROM_MELEE);
+		boosted.put(Skill.PRAYER, 98);
+		assertEquals((48 + 36 - 60) / 60.0, tick().drainProgress, 1e-9);
+		active.clear();
+		assertEquals(24 / 60.0, tick().drainProgress, 1e-9);
 	}
 
 	private void calibrateDrain()

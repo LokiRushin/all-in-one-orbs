@@ -581,4 +581,18 @@ public class DetachedMinimapTest
 		assertEquals("the container is put back on the retry", map.homeRelX, map.relX);
 		assertEquals(map.homeRelY, map.relY);
 	}
+
+	/** Hotfix 2026-12-16: RuneLite's snap corner applies in resizable mode only; Fixed keeps the game's own minimap. */
+	@Test
+	public void aMovedSnapCornerIsIgnoredInFixedMode()
+	{
+		b.setWanted(false);
+		b.setCorner(new Point(-300, 0));
+		assertTrue("resizable: RuneLite places the container", b.followsRuneLite());
+		when(client.isResized()).thenReturn(false);
+		assertFalse("fixed: no corner", b.followsRuneLite());
+		frame();
+		assertEquals(map.homeRelX, map.relX);
+		assertEquals(map.homeRelY, map.relY);
+	}
 }

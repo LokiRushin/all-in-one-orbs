@@ -181,6 +181,153 @@ public class TopDragGameToScreenTest
 		}
 	}
 
+	/**
+	 * Final review C1: a moved single ring is presented on top of later widgets, but never over the game's open
+	 * right-click menu: while a menu is open it is drawn in the normal pass (the menu, here the late widget, covers
+	 * it), it still counts as drawn (the game's orb is not handed back) and it is on top again once the menu closes.
+	 */
+	@Test
+	public void aMovedRingNeverCoversTheOpenMenu() throws ReflectiveOperationException
+	{
+		Dimension logical = new Dimension(1000, 600);
+		MouseManager mouse = GameToScreen.mouseManager();
+		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "groupOrbs", false,
+			"orbEnabled_HP", false, "orbEnabled_PRAYER", false, "orbEnabled_SPEC", false), g ->
+		{
+			g.keep = false;
+			g.productionOrder = true;
+			g.positionOverlays = true;
+			g.resizeCanvas(logical.width, logical.height);
+			g.frameImageWidth = logical.width;
+			g.frameImageHeight = logical.height;
+			for (Orb other : new Orb[] {Orb.HP, Orb.PRAYER, Orb.SPEC})
+			{
+				g.gameOrb(other)[0].hidden = true;
+			}
+			when(g.client.getRealDimensions()).thenReturn(logical);
+			g.setPlugin("mouseManager", mouse);
+		});
+		try
+		{
+			GameToScreen.Frame frame = game.frame();
+			for (int i = 0; i < 3; i++)
+			{
+				frame = game.frame();
+			}
+			game.plugin.singleDrag().hotkey().hotkeyPressed();
+			Point start = centre(frame, "start");
+			Point drop = new Point(400, 300);
+			assertTrue(mouse.processMousePressed(event(MouseEvent.MOUSE_PRESSED, start, logical, logical)).isConsumed());
+			assertTrue(mouse.processMouseDragged(event(MouseEvent.MOUSE_DRAGGED, drop, logical, logical)).isConsumed());
+			assertTrue(mouse.processMouseReleased(event(MouseEvent.MOUSE_RELEASED, drop, logical, logical)).isConsumed());
+			game.plugin.singleDrag().hotkey().hotkeyReleased();
+			game.lateWidgets = g ->
+			{
+				g.setColor(LATE_WIDGET);
+				g.fillRect(0, 0, logical.width, logical.height);
+			};
+			for (int i = 0; i < 3; i++)
+			{
+				frame = game.frame();
+			}
+			assertAt("moved, no menu: on top", frame, drop);
+			game.menuOpen(true);
+			for (int i = 0; i < 3; i++)
+			{
+				frame = game.frame();
+				assertEquals("menu open: the menu covers the ring", LATE_WIDGET.getRGB(), frame.px(Orb.RUN, 0, 0));
+				assertTrue("menu open: still counted as drawn", frame.painted.contains(Orb.RUN));
+				assertFalse("menu open: the game's orb is not handed back", frame.gameOrbVisible(Orb.RUN));
+			}
+			game.menuOpen(false);
+			frame = game.frame();
+			assertAt("menu closed: on top again", frame, drop);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	/**
+	 * Owner 2026-12-13 ("with other tooltips on, the prayers hide behind the bars"): a moved ring is drawn on top of
+	 * later widgets, but never over RuneLite's tooltips (other plugins' too) nor over the game's own tooltip widgets.
+	 */
+	@Test
+	public void aMovedRingNeverCoversATooltip() throws ReflectiveOperationException
+	{
+		Dimension logical = new Dimension(1000, 600);
+		MouseManager mouse = GameToScreen.mouseManager();
+		net.runelite.client.ui.overlay.tooltip.TooltipManager tips = new net.runelite.client.ui.overlay.tooltip.TooltipManager();
+		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "groupOrbs", false,
+			"orbEnabled_HP", false, "orbEnabled_PRAYER", false, "orbEnabled_SPEC", false), g ->
+		{
+			g.keep = false;
+			g.productionOrder = true;
+			g.positionOverlays = true;
+			g.resizeCanvas(logical.width, logical.height);
+			g.frameImageWidth = logical.width;
+			g.frameImageHeight = logical.height;
+			for (Orb other : new Orb[] {Orb.HP, Orb.PRAYER, Orb.SPEC})
+			{
+				g.gameOrb(other)[0].hidden = true;
+			}
+			when(g.client.getRealDimensions()).thenReturn(logical);
+			g.setPlugin("mouseManager", mouse);
+			g.setPlugin("tooltipManager", tips);
+		});
+		try
+		{
+			GameToScreen.Frame frame = game.frame();
+			for (int i = 0; i < 3; i++)
+			{
+				frame = game.frame();
+			}
+			game.plugin.singleDrag().hotkey().hotkeyPressed();
+			Point start = centre(frame, "start");
+			Point drop = new Point(400, 300);
+			assertTrue(mouse.processMousePressed(event(MouseEvent.MOUSE_PRESSED, start, logical, logical)).isConsumed());
+			assertTrue(mouse.processMouseDragged(event(MouseEvent.MOUSE_DRAGGED, drop, logical, logical)).isConsumed());
+			assertTrue(mouse.processMouseReleased(event(MouseEvent.MOUSE_RELEASED, drop, logical, logical)).isConsumed());
+			game.plugin.singleDrag().hotkey().hotkeyReleased();
+			// a RuneLite tooltip over the ring (another plugin adds it while the overlays draw)
+			game.lateWidgets = g ->
+			{
+				g.setColor(LATE_WIDGET);
+				g.fillRect(drop.x - 20, drop.y - 20, 40, 40);
+			};
+			game.afterBeforeRender = () -> tips.add(new net.runelite.client.ui.overlay.tooltip.Tooltip("Protect from Magic"));
+			for (int i = 0; i < 3; i++)
+			{
+				frame = game.frame();
+				assertEquals("tooltip: on top of the ring", LATE_WIDGET.getRGB(), frame.px(Orb.RUN, 0, 0));
+				assertTrue("tooltip: still counted as drawn", frame.painted.contains(Orb.RUN));
+				assertFalse("tooltip: the game's orb is not handed back", frame.gameOrbVisible(Orb.RUN));
+				tips.clear();
+			}
+			game.afterBeforeRender = () -> { };
+			frame = game.frame();
+			assertAt("no tooltip: on top again", frame, drop);
+			// the game's own prayer tooltip (a widget, drawn before any overlay) over the ring
+			game.lateWidgets = g -> { };
+			// the stat boost panel's tooltip layer is always there, empty and 512 x 334; it hid every orb under it
+			game.addWidget(InterfaceID.StatBoostsHud.TOOLTIP, 0, 0, 512, 334);
+			assertAt("empty tooltip layer", game.frame(), drop);
+			Fake tip = game.addWidget(InterfaceID.Prayerbook.TOOLTIP, drop.x - 8, drop.y - 8, 16, 16);
+			tip.children = new net.runelite.api.widgets.Widget[] {null, new Fake(tip, drop.x - 8, drop.y - 8, 16, 16).w};
+			frame = game.frame();
+			assertEquals("game tooltip: nothing of the ring over it", 0, frame.px(Orb.RUN, 0, 0));
+			assertNotEquals("game tooltip: the rest of the ring is drawn", 0, frame.px(Orb.RUN, 0, 12));
+			tip.hidden = true;
+			frame = game.frame();
+			assertAt("game tooltip closed: whole again", frame, drop);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
 	private static Point centre(GameToScreen.Frame frame, String context)
 	{
 		Rectangle ring = frame.canvas.get(Orb.RUN);

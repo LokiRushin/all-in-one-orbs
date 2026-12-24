@@ -24,7 +24,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The world map button with the game's real boxes (sizes, modes and parents read live on 2026-12-23, Resizable Modern).
+ * The world map button with the game's real boxes (sizes, modes and parents read from the running game, Resizable Modern).
  * An interface's root has no parent of its own in the client: laid out alone it takes the CANVAS as its parent, not the
  * box it is shown in. Handing it back like that left it canvas-sized and threw every right-aligned child off the screen.
  */

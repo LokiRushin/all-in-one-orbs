@@ -31,22 +31,42 @@ public class SingleDragTest
 	private static final int RADIUS = OrbPainter.radius(1);
 	private static final Canvas MOUSE = new Canvas();
 
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
 	@Test
-	public void cornerDropsStayOnTheLogicalCanvasInEveryLookAndWindowMode()
+	public void runBarStaysMaskedDuringScriptRefreshAtCanvasEdge()
+	{
+		GameToScreen game = game(OrbLook.BARS, 0);
+		try
+		{
+			GameToScreen.Frame first = ready(game);
+			SingleOrbDrag drag = drag(game);
+			press(drag, centre(first, Orb.RUN));
+			drag.mouseDragged(event(MouseEvent.MOUSE_DRAGGED, new Point(0, 0)));
+			assertFalse(game.frame().gameOrbVisible(Orb.RUN));
+			game.plugin.onScriptPostFired(new net.runelite.api.events.ScriptPostFired(447));
+			assertFalse(game.gameOrbVisibleNow(Orb.RUN));
+			game.plugin.onScriptPreFired(new net.runelite.api.events.ScriptPreFired(907));
+			game.plugin.onScriptPostFired(new net.runelite.api.events.ScriptPostFired(907));
+			assertFalse(game.gameOrbVisibleNow(Orb.RUN));
+			drag.mouseReleased(event(MouseEvent.MOUSE_RELEASED, new Point(0, 0)));
+			assertEquals(centre(game.frame(), Orb.RUN), game.buttonCentre(Orb.RUN));
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
+	@Test
+	public void cornerDropsStayOnTheLogicalCanvasInEveryLook()
 	{
 		for (OrbLook look : OrbLook.values())
 		{
-			for (int mode = 0; mode < 4; mode++)
+			for (boolean stretched : new boolean[] {false, true})
 			{
 				GameToScreen game = game(look, 0);
 				try
 				{
-					if ((mode & 1) != 0)
-					{
-						game.fixedMode();
-					}
-					if ((mode & 2) != 0)
+					if (stretched)
 					{
 						when(game.client.isStretchedEnabled()).thenReturn(true);
 						game.canvasW = WIDTH * 5 / 4;

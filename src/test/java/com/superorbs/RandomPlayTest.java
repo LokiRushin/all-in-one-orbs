@@ -19,7 +19,7 @@ public class RandomPlayTest extends LiveGame
 {
 	private static final int[] BUTTON = {Orbs.HEALTHBUTTON, Orbs.PRAYERBUTTON, Orbs.RUNBUTTON, Orbs.SPECBUTTON};
 	private static final String[] TICKS = {"groupOrbs", "hideMinimap", "hideWorldMap", "orbEnabled_HP", "orbEnabled_PRAYER", "orbEnabled_RUN", "orbEnabled_SPEC", "orbEnabled_COMPASS"};
-	private static final String[] CHOICES = "look RINGS,look CLASSIC,look SQUARE,arrangement ROW,arrangement COLUMN,arrangement ARC,scalePercent 70,scalePercent 130,gap 0,gap 20,hideWhenIdle FULL,hideWhenIdle OUT_OF_COMBAT".split(",");
+	private static final String[] CHOICES = "look RINGS,look BARS,barDirection_HP LYING,barDirection_RUN STANDING,look CLASSIC,look SQUARE,arrangement ROW,arrangement COLUMN,arrangement ARC,scalePercent 70,scalePercent 130,gap 0,gap 20,hideWhenIdle FULL,hideWhenIdle OUT_OF_COMBAT".split(",");
 	private LiveWidget bank;
 	private boolean groupByHand;
 	private String played = "";
@@ -90,7 +90,7 @@ public class RandomPlayTest extends LiveGame
 			if (f != null && (!canvas.contains(f) || managed.stream().noneMatch(v -> v instanceof OrbBounds && f.equals(((OrbBounds) v).lastBounds().get(o)))))
 				return o + " off the canvas or not painted " + f;
 			for (Orb n : faces.keySet())
-				if (f != null && n != o && Math.hypot(faces.get(n).getCenterX() - f.getCenterX(), faces.get(n).getCenterY() - f.getCenterY()) < f.width - 1)
+				if (f != null && n != o && f.intersects(faces.get(n)) && (f.width != f.height || Math.hypot(faces.get(n).getCenterX() - f.getCenterX(), faces.get(n).getCenterY() - f.getCenterY()) < f.width - 1))
 					return o + " on " + n + faces;
 			if (o.isMapControl()) continue;
 			var box = boxes.get(o).w;

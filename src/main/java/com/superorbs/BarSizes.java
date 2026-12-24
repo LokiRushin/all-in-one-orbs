@@ -6,7 +6,8 @@ import java.awt.Dimension;
 
 /**
  * The Bars look's sizes (owner, 2026-12-12): each bar has its own length and thickness in pixels at normal scale,
- * multiplied by "UI scale". Hitpoints and prayer stand upright, run and special attack lie flat.
+ * multiplied by "UI scale". Hitpoints and prayer stand upright, run and special attack lie flat, unless "bar direction"
+ * turns them.
  */
 public final class BarSizes
 {
@@ -63,6 +64,34 @@ public final class BarSizes
 		return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, raw));
 	}
 
+	/** Whether this bar points the other way than its own (see {@link BarGeometry#vertical(Orb)}). */
+	public static boolean turned(SuperOrbsConfig config, Orb orb)
+	{
+		BarDirection to;
+		switch (orb)
+		{
+			case HP:
+				to = config.barDirection_HP();
+				break;
+			case PRAYER:
+				to = config.barDirection_PRAYER();
+				break;
+			case RUN:
+				to = config.barDirection_RUN();
+				break;
+			default:
+				to = config.barDirection_SPEC();
+				break;
+		}
+		return to == (BarGeometry.vertical(orb) ? BarDirection.LYING : BarDirection.STANDING);
+	}
+
+	/** Whether this bar stands up now. */
+	public static boolean upright(SuperOrbsConfig config, Orb orb)
+	{
+		return BarGeometry.vertical(orb) != turned(config, orb);
+	}
+
 	/** The side of the bar its timer rail sits on (owner 2026-12-12); a missing value is the bar's own side. */
 	public static RailSide railSide(SuperOrbsConfig config, Orb orb)
 	{
@@ -117,7 +146,7 @@ public final class BarSizes
 	/** The bar's face in screen pixels at this scale. */
 	public static Dimension face(SuperOrbsConfig config, Orb orb, double scale)
 	{
-		return BarGeometry.face(orb, length(config, orb), width(config, orb), scale);
+		return BarGeometry.face(upright(config, orb), length(config, orb), width(config, orb), scale);
 	}
 
 	/** The config key of the bar's length or width setting. */

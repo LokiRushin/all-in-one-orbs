@@ -8,7 +8,7 @@ import com.superorbs.render.OrbState;
 import com.superorbs.render.OrbState.Breathing;
 import java.awt.Color;
 import java.util.*;
-import java.util.function.Supplier;
+import java.util.function.*;
 import static com.superorbs.Failsafe.*;
 import static java.lang.Math.*;
 
@@ -80,6 +80,12 @@ public final class StateBuilder implements OrbStateSource
 	private final FlickClock flick;
 	/** The current frame; a reading taken in another frame is never drawn as current (null = no check). */
 	private java.util.function.LongSupplier frames;
+	private Object styleOf;
+	private NumberSize numberSize;
+	private NumberPlace numberPlace;
+	private Map<Orb, String> widest;
+	private RingThickness ringThickness;
+	private RimStyle rim;
 
 	/** Task 10: the flick trainer's clicks and combo (null = none). */
 	private volatile FlickTrainer trainer;
@@ -198,11 +204,64 @@ public final class StateBuilder implements OrbStateSource
 				reportAlone(LOG, "the restore preview", e);
 			}
 		}
+		if (styleOf != v)
+		{
+			// one read for all orbs of a frame
+			styleOf = v;
+			numberSize = config.numberSize();
+			numberPlace = config.numberPlace();
+			widest = numberSize == NumberSize.NORMAL && numberPlace == NumberPlace.INSIDE ? Map.of() : widest();
+			ringThickness = config.ringThickness();
+			rim = config.rim();
+		}
 		if (frameLook == OrbLook.BARS && Orb.STATUS_ORBS.contains(o))
 		{
-			b.railSide(com.superorbs.BarSizes.railSide(config, o)).railGap(com.superorbs.BarSizes.railGap(config, o));
+			b.turned(com.superorbs.BarSizes.turned(config, o)).railSide(com.superorbs.BarSizes.railSide(config, o)).railGap(com.superorbs.BarSizes.railGap(config, o));
 		}
-		return Optional.of(b.orb(o).look(frameLook).ringThickness(config.ringThickness()).rim(config.rim()).flashBright(flashPhase(o, v, nowMs, b) == 2).build());
+		int flash = flashPhase(o, v, nowMs, b);
+		double solid = opacity.applyAsDouble(o);
+		return Optional.of(b.orb(o).look(frameLook).ringThickness(ringThickness).rim(rim).number(numberSize, numberPlace, widest).flashBright(flash == 2).opacity(solid < 1 && tells(config, o, v) ? 1 : solid).build());
+	}
+
+	/** The widest number texts of these settings: the size and place of a number never change with what it says. */
+	private Map<Orb, String> widest()
+	{
+		Map<Orb, String> m = new EnumMap<>(Orb.class);
+		if (config.showPercent())
+		{
+			m.put(Orb.RUN, "888%");
+			m.put(Orb.SPEC, "888%");
+		}
+		if (config.runTextMode() == RunTextMode.TIME_ONLY)
+			m.put(Orb.RUN, "88:88");
+		if (config.prayerTextMode() == PrayerTextMode.TIME_ONLY)
+			m.put(Orb.PRAYER, "888m");
+		return m;
+	}
+
+	/** Low, poisoned, diseased or armed: this orb is shown in full, also with "Hide orbs when idle" or "Opacity". */
+	public static boolean tells(SuperOrbsConfig config, Orb o, Vitals v)
+	{
+		switch (o)
+		{
+			case HP:
+				return v.poisonVarp > 0 || v.diseaseVarp > 0 || lowHp(v.hp, v.hpMax, config.lowHpPercent());
+			case PRAYER:
+				return !v.warming && lowPrayer(v.prayer, v.prayerMax, config.lowPrayerAt());
+			case RUN:
+				return lowRun(v.runEnergy, config.lowRunAt());
+			default:
+				return v.specArmed;
+		}
+	}
+
+	private ToDoubleFunction<Orb> opacity = o -> 1;
+
+	/** "Opacity" of an orb now, 0..1; a warning is shown at full strength whatever this says. */
+	public StateBuilder opacity(ToDoubleFunction<Orb> now)
+	{
+		opacity = now;
+		return this;
 	}
 
 	private RestorePreview restores;

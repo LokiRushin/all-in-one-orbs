@@ -214,7 +214,7 @@ public class BarPainterTest
 		for (int[] lw : new int[][] {{100, 20}, {160, 30}, {45, 8}})
 		{
 			Dimension face = BarGeometry.face(Orb.PRAYER, lw[0], lw[1], 1.0);
-			int[] back = BarGeometry.settingsForFace(Orb.PRAYER, face, 1.0, 30, 400, 6, 80, 30, 6);
+			int[] back = BarGeometry.settingsForFace(true, face, 1.0, 30, 400, 6, 80, 30, 6);
 			assertEquals(lw[0], back[0]);
 			assertEquals(lw[1], back[1]);
 		}

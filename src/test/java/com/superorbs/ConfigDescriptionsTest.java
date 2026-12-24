@@ -338,7 +338,7 @@ public class ConfigDescriptionsTest
 		}
 		assertFalse(keys.contains("sidebarButton"));
 		assertTrue(keys.contains("overheadIcons"));
-		assertEquals(166, itemMethods().size());      // + Hide orbs when idle and its delay, Restore preview, Run orb text
+		assertEquals(173, itemMethods().size());      // + Hide orbs when idle and its delay, Restore preview, Run orb text, Opacity, four bar directions, Number size and place
 	}
 
 	@Test

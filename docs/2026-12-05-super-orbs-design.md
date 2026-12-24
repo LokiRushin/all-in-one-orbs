@@ -385,6 +385,9 @@ v1 = in the first release; later = after v1; out = not carried, with the reason.
   follows the spot), the game orb's art is hidden under it and clicks go through the game's own box as usual. If an
   orb cannot be reached (spot not known yet, box does not fit) the game's orb is shown at home and our ring is not
   drawn there: never both, never a display-only ring on top of a game orb (R2/R3).
+- **Opacity** `opacity` (20 to 100 %, default 100): the finished picture of an orb, bar or our own compass fades as one
+  before its number is painted, so the number stays solid and nothing shows through twice. Full strength while the orb
+  has something to tell (the rule of "Hide orbs when idle"), under the mouse or its menu and with Alt held.
 - **UI scale** (owner, 2026-12-05: "Give it a ui scaling option too"): the setting `scalePercent` is shown as
   "UI scale", 60-200 %, top of the Look section, for all orbs; optional per-orb override later. (It already scales
   with the game in Stretched Mode, because it draws on the game canvas.)

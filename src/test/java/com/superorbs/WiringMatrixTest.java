@@ -196,6 +196,8 @@ public class WiringMatrixTest
 			g.pray(net.runelite.api.Prayer.PIETY).frame();
 			g.frame();
 		}), Scenarios.with("look", com.superorbs.model.OrbLook.BARS, "iconPlace", com.superorbs.model.IconPlace.INSIDE_TOP), m);
+		run(Preset.MINIMAL, Scenarios.s("the bars draw the other way", g -> g.frame()), Scenarios.with("look", com.superorbs.model.OrbLook.BARS,
+			"barDirection_HP", com.superorbs.model.BarDirection.LYING, "barDirection_RUN", com.superorbs.model.BarDirection.STANDING), m);
 		run(Preset.MINIMAL, Scenarios.s("single bars draw", g ->
 		{
 			g.frame();
@@ -235,11 +237,15 @@ public class WiringMatrixTest
 			Scenarios.with("runRingMode", com.superorbs.model.RunRingMode.NONE), m);
 		run(Preset.MINIMAL, Scenarios.s("a hovered shark shows what it heals", g -> g.hp(50, 99).hoverItem(net.runelite.api.gameval.ItemID.SHARK,
 			net.runelite.api.gameval.InterfaceID.Inventory.ITEMS).frame()), Scenarios.with("restorePreview", true), m);
+		run(Preset.MINIMAL, Scenarios.s("see-through orbs", g -> g.frame()), Scenarios.with("opacity", 40), m);
 		run(Preset.MINIMAL, Scenarios.s("the orbs hide out of combat", g -> g.hp(99, 99).ticks(20).frame()),
 			Scenarios.with("hideWhenIdle", com.superorbs.model.HideIdle.OUT_OF_COMBAT), m);
 		run(Preset.MINIMAL, Scenarios.s("thick rings draw", g -> g.frame()),
 			Scenarios.with("ringThickness", com.superorbs.model.RingThickness.THICK,
 				"rim", com.superorbs.model.RimStyle.SILVER), m);
+		run(Preset.MINIMAL, Scenarios.s("a large number stands beside its orb", g -> g.frame()),
+			Scenarios.with("numberSize", com.superorbs.model.NumberSize.LARGE,
+				"numberPlace", com.superorbs.model.NumberPlace.LEFT, "showPercent", true), m);
 		// the rest of the config is read by a couple of extra situations
 		run(Preset.MINIMAL, Scenarios.s("the player picks a preset", g -> g.configChanged("preset", "PVM").frame()),
 			Scenarios.with(), m);

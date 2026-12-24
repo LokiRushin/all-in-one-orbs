@@ -823,6 +823,8 @@ public class SuperOrbsPlugin extends Plugin
 	private volatile Set<Orb> ringBlocked = EnumSet.noneOf(Orb.class);
 	/** The rings an open interface covers this pass. */
 	private Set<Orb> coveredNow = EnumSet.noneOf(Orb.class);
+	/** The interfaces open this pass. */
+	private List<Rectangle> openNow = emptyList();
 	/**
 	 * Whether the overlays were built as one group. RuneLite writes a setting before it posts the change, so a frame
 	 * between the two must follow the overlays it has, not the setting.
@@ -892,7 +894,7 @@ public class SuperOrbsPlugin extends Plugin
 			// the game's art keeps its needle; its lone N and its ticks give way to the four letters
 			art = CompassWedges.withoutNorthLetter(art);
 		}
-		var state = OrbState.builder().orb(orb).look(frameLook).rim(config.rim()).compassWedges(wedges).mapBackground(frameLook == OrbLook.CLASSIC ? gameSprites.get(net.runelite.api.SpriteID.MINIMAP_ORB_EMPTY) : null).icon(art).iconRotation(angle).compassDiameter(nativeOrbs.compassDiameter()).solidBorder(true).compassLetters(face == CompassFace.LETTERS).compassGameImage(gameImage);
+		var state = OrbState.builder().orb(orb).look(frameLook).rim(config.rim()).compassWedges(wedges).mapBackground(frameLook == OrbLook.CLASSIC ? gameSprites.get(net.runelite.api.SpriteID.MINIMAP_ORB_EMPTY) : null).icon(art).iconRotation(angle).compassDiameter(nativeOrbs.compassDiameter()).solidBorder(true).compassLetters(face == CompassFace.LETTERS).compassGameImage(gameImage).opacity(opacity(orb));
 		return Optional.of(OrbColours.apply(config, orb, state, null).build());
 	}
 
@@ -1064,6 +1066,7 @@ public class SuperOrbsPlugin extends Plugin
 		settlingLayout = false;
 		started = true;
 		hoverGlow = config.hoverGlow();
+		opacity = config.opacity();
 		mapControls = EnumSet.noneOf(Orb.class);
 		xpDropsEnabled = -1;
 		xpRetriesThrough = 0;
@@ -1100,7 +1103,7 @@ public class SuperOrbsPlugin extends Plugin
 		vitals = collector;
 		var icons = new OrbIcons(client, gameSprites);
 		restores = new com.superorbs.data.RestorePreview(client, itemStats::get);
-		StateBuilder sb = new StateBuilder(config, collector::snapshot, flickClock).frames(() -> frameNo).trainer(flickTrainer).useFrameLook(() -> frameLook).restores(restores).icons(icons::icon).classicSprites(new ClassicOrbSprites(icons, gameSprites, config));
+		StateBuilder sb = new StateBuilder(config, collector::snapshot, flickClock).frames(() -> frameNo).trainer(flickTrainer).useFrameLook(() -> frameLook).opacity(this::opacity).restores(restores).icons(icons::icon).classicSprites(new ClassicOrbSprites(icons, gameSprites, config));
 		builder = sb;
 		stateSource = (orb, now) -> orb.isMapControl() ? mapControlState(orb) : sb.state(orb, now);
 		tooltips = new OrbTooltips(config, client, this::hoverLevel, this::ringDrawnNow, this::tooltipObstacles, this::dangerous, () -> clock.getAsLong(), () -> vitals == null ? null : vitals.snapshot(), new QuickPrayerIcons(gameSprites), this::enduranceCharges, () -> force("tooltip"), () -> appliedShape);
@@ -1851,10 +1854,10 @@ public class SuperOrbsPlugin extends Plugin
 	private long lostTick = Long.MIN_VALUE / 2;
 	private int lastHp;
 
-	/** A reminder or a warning on its rim, or a restore preview, is something to tell: this orb shows and can be clicked */
+	/** An orb with something to tell shows and can be clicked. */
 	private void showIfTold(Orb o, Optional<OrbState> state)
 	{
-		if (state.isPresent() && (state.get().breathing != OrbState.Breathing.NONE || state.get().restoreFrom >= 0))
+		if (state.isPresent() && state.get().tells())
 			idle.remove(o);
 	}
 
@@ -1880,17 +1883,19 @@ public class SuperOrbsPlugin extends Plugin
 			idleMouse = client.getMouseCanvasPosition();
 		boolean any = mode == HideIdle.OUT_OF_COMBAT;
 		Set<Orb> out = EnumSet.noneOf(Orb.class);
-		if ((any || v.hp >= v.hpMax) && v.poisonVarp <= 0 && v.diseaseVarp <= 0 && tickNo - lostTick >= 10 && !dangerous())
+		if ((any || v.hp >= v.hpMax) && tickNo - lostTick >= 10 && !dangerous())
 			out.add(HP);
 		// a prayer flicked off for a moment is still in use
 		if ((any || v.prayer >= v.prayerMax) && v.prayerOffTicks >= 10 && !prayerAtStake())
 			out.add(PRAYER);
-		if ((any || v.runEnergy >= 100) && !StateBuilder.lowRun(v.runEnergy, config.lowRunAt()))
+		if (any || v.runEnergy >= 100)
 			out.add(RUN);
-		if ((any || v.specEnergy >= 100) && !v.specArmed)
+		if (any || v.specEnergy >= 100)
 			out.add(SPEC);
 		var m = idleMouse;
 		out.removeIf(o -> {
+			if (StateBuilder.tells(config, o, v))
+				return true;
 			if (m == null || !faces.containsKey(o))
 				return false;
 			var near = new Rectangle(faces.get(o));
@@ -2467,6 +2472,8 @@ public class SuperOrbsPlugin extends Plugin
 		{
 			// a failed pass never leaves an old covered list swallowing clicks
 			hover = next;
+			if (!client.isMenuOpen())
+				pointed = next.keySet();
 			if (guard != null)
 				guard.covered(coveredFaces, appliedShape);
 			var n = nativeOrbs;
@@ -2838,7 +2845,8 @@ public class SuperOrbsPlugin extends Plugin
 		blocked.addAll(distrusted);
 		rings.keySet().removeAll(distrusted);
 		// a ring under an open interface is not drawn and lets go of its clicks; the game's orb shows at home meanwhile
-		coveredNow = coveredBy(openInterfaces(), planned);
+		openNow = openInterfaces();
+		coveredNow = coveredBy(openNow, planned);
 		blocked.addAll(coveredNow);
 		rings.keySet().removeAll(coveredNow);
 		ringBlocked = blocked;
@@ -3911,6 +3919,18 @@ public class SuperOrbsPlugin extends Plugin
 
 	/** The "Hover glow" setting, read on start and on its change (never per frame). */
 	private volatile boolean hoverGlow = true;
+	/** The "Opacity" setting in percent, read when it changes. */
+	private volatile int opacity = 100;
+
+	/** The orbs under the mouse, kept while a menu is open: the pointer is then on the menu. */
+	private volatile Set<Orb> pointed = emptySet();
+
+	/** How solid this orb is drawn: all of it under the mouse, under its own menu and while Alt is held. */
+	private double opacity(Orb o)
+	{
+		return opacity >= 100 || pointed.contains(o) || singleDrag.modifierHeld() ? 1 : max(20, opacity) / 100.0;
+	}
+
 	private void configureOrbOverlay(Overlay overlay)
 	{
 		var orb = (OrbBounds) overlay;
@@ -3927,6 +3947,15 @@ public class SuperOrbsPlugin extends Plugin
 			public boolean glows()
 			{
 				return hoverGlow;
+			}
+
+			@Override
+			public List<Rectangle> numberRoom()
+			{
+				var room = new ArrayList<Rectangle>();
+				room.add(new Rectangle(canvas()));
+				room.addAll(openNow);
+				return room;
 			}
 
 			@Override
@@ -4223,6 +4252,7 @@ public class SuperOrbsPlugin extends Plugin
 		singleDrag.cancel();
 		invalidateLayout();
 		hoverGlow = config.hoverGlow();
+		opacity = config.opacity();
 		shownMinimapCover = null;
 		seeProfileStamp();
 		migratePrayerTimeLine();
@@ -4368,7 +4398,7 @@ public class SuperOrbsPlugin extends Plugin
 		for (Orb orb : STATUS_ORBS)
 		{
 			if (frameLook == OrbLook.BARS)
-				scale = 31 * (31 * scale + BarSizes.length(config, orb)) + BarSizes.width(config, orb);
+				scale = 31 * (31 * scale + BarSizes.length(config, orb)) + BarSizes.width(config, orb) * (BarSizes.turned(config, orb) ? -1 : 1);
 		}
 		return new DefaultKey(null, scale, config.gap(), config.order(), config.arrangement(), bits);
 	}
@@ -4418,6 +4448,8 @@ public class SuperOrbsPlugin extends Plugin
 		var key = e.getKey();
 		if ("hoverGlow".equals(key))
 			hoverGlow = !"false".equals(e.getNewValue());
+		if ("opacity".equals(key))
+			opacity = config.opacity();
 		if ("hideMinimap".equals(key) || "hideWorldMap".equals(key) || "minimapToggleMenu".equals(key))
 			hiddenNoteCheck = true;
 		invalidateLayout();

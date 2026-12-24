@@ -78,7 +78,7 @@ public class SingleOrbOverlay extends OrbBounds
 	{
 		if (asked == null || !bars())
 			return null;
-		return BarGeometry.settingsForFace(orb, asked, BarSizes.scale(config),
+		return BarGeometry.settingsForFace(BarSizes.upright(config, orb), asked, BarSizes.scale(config),
 										   BarSizes.MIN_LENGTH, BarSizes.MAX_LENGTH, BarSizes.MIN_WIDTH,
 										   BarSizes.MAX_WIDTH, BarSizes.length(config, orb),
 										   BarSizes.width(config, orb));
@@ -118,7 +118,7 @@ public class SingleOrbOverlay extends OrbBounds
 			size.height = settle.resizeSpan(orb, previous, faces, false, top, size.height, height);
 		}
 		var values = settings(size);
-		var actual = BarGeometry.face(orb, values[0], values[1],
+		var actual = BarGeometry.face(BarSizes.upright(config, orb), values[0], values[1],
 									  BarSizes.scale(config));
 		resizeFace = new Rectangle(previous.x + (left ? previous.width - actual.width : 0),
 								   previous.y + (top ? previous.height - actual.height : 0), actual.width, actual.height);
@@ -139,7 +139,7 @@ public class SingleOrbOverlay extends OrbBounds
 			return Footprint.orb(scale);
 		var resized = resizedSettings();
 		var face = resized == null ? BarSizes.face(config, orb, scale)
-								   : BarGeometry.face(orb, resized[0], resized[1], scale);
+								   : BarGeometry.face(BarSizes.upright(config, orb), resized[0], resized[1], scale);
 		return Footprint.bar(face, scale);
 	}
 

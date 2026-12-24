@@ -25,7 +25,7 @@ public class ConfigFlipKeepsClickBoxesTest
 {
 	/** The settings that move, resize, show or hide an orb, a bar or a part of the minimap. */
 	private static final String LAYOUT = "look|arrangement|gap|scalePercent|groupOrbs|orbEnabled_.*|size_.*|bar(Length|Width)_.*"
-		+ "|rail(Gap|Side)_.*|hide.*|detachedMinimap|minimapToggleButton|ringThickness|rim|prayerTextMode|showNumber_.*"
+		+ "|rail(Gap|Side)_.*|hide.*|detachedMinimap|minimapToggleButton|ringThickness|rim|number(Size|Place)|prayerTextMode|showNumber_.*"
 		+ "|iconPlace|noClickThrough|compassFace";
 	/** Settings that do something else than change how the orbs are laid out or drawn. */
 	private static final List<String> NOT_SETTINGS = List.of("resetColours", "preset", "debugFrameTiming");

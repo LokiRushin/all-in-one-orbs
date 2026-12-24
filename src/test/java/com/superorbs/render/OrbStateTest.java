@@ -71,6 +71,10 @@ public class OrbStateTest
 		{
 			return new double[] {0.2 + i / 1000.0};
 		}
+		if (t == java.util.Map.class)
+		{
+			return java.util.Map.of(com.superorbs.model.Orb.RUN, "text" + i);
+		}
 		if (t.isEnum())
 		{
 			Object[] values = t.getEnumConstants();

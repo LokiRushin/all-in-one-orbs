@@ -37,7 +37,10 @@ public class OrbGroupOverlay extends OrbBounds
 	{
 		super(config, source, clock);
 		for (Orb orb : ORBS)
+		{
 			pixels[orb.ordinal()] = new PreparedOrb(orb);
+			pixels[orb.ordinal()].group = true;
+		}
 	}
 
 	@Override
@@ -223,7 +226,7 @@ public class OrbGroupOverlay extends OrbBounds
 		int enabled = enabledBits();
 		var order = config.order();
 		int gap = (int) round(max(0, min(100, config.gap())) * scale);
-		var sizes = new int[8];
+		var sizes = new int[12]; // length and width of each bar, then 1 for one that stands
 		var active = active(enabled);
 		for (Orb orb : active)
 		{
@@ -231,6 +234,7 @@ public class OrbGroupOverlay extends OrbBounds
 			{
 				sizes[2 * orb.ordinal()] = com.superorbs.BarSizes.length(config, orb);
 				sizes[2 * orb.ordinal() + 1] = com.superorbs.BarSizes.width(config, orb);
+				sizes[8 + orb.ordinal()] = com.superorbs.BarSizes.upright(config, orb) ? 1 : 0;
 			}
 		}
 		var previous = cachedLayout;
@@ -242,7 +246,7 @@ public class OrbGroupOverlay extends OrbBounds
 		List<Orb> row = new ArrayList<>();
 		List<Orb> stack = new ArrayList<>();
 		for (Orb o : orbs)
-			(o.isMapControl() || BarGeometry.vertical(o) ? row : stack).add(o);
+			(o.isMapControl() || sizes[8 + o.ordinal()] == 1 ? row : stack).add(o);
 		List<Orb> placedOrder = new ArrayList<>(row);
 		placedOrder.addAll(stack);
 		Map<Orb, Footprint> feet = new EnumMap<>(Orb.class);
@@ -250,7 +254,7 @@ public class OrbGroupOverlay extends OrbBounds
 		for (Orb o : placedOrder)
 		{
 			var f = o.isMapControl() ? Footprint.orb(scale)
-									 : Footprint.bar(BarGeometry.face(o, sizes[2 * o.ordinal()], sizes[2 * o.ordinal() + 1], scale), scale);
+									 : Footprint.bar(BarGeometry.face(sizes[8 + o.ordinal()] == 1, sizes[2 * o.ordinal()], sizes[2 * o.ordinal() + 1], scale), scale);
 			feet.put(o, f);
 			margin = max(margin, outerMargin(new Rectangle(f.faceWidth, f.faceHeight)));
 		}

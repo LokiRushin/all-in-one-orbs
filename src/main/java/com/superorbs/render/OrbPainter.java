@@ -15,22 +15,6 @@ import static com.superorbs.model.Palette.*;
 import static java.awt.Color.*;
 import static java.awt.RenderingHints.*;
 import static java.lang.Math.*;
-import com.superorbs.Failsafe;
-import com.superorbs.model.RingThickness;
-import com.superorbs.model.RimStyle;
-import com.superorbs.model.Lane;
-import com.superorbs.model.Orb;
-import com.superorbs.model.Palette;
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Graphics2D;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
-import java.awt.AlphaComposite;
-import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
 
 /**
  * Draws one ring-style orb (spec section 4, "Look v2"): a flat solid disc and every ring layer rasterised by our own anti-aliased coverage test (Java2D only does the text and the flick line); near-black outline, track + value ring,
@@ -1280,6 +1264,8 @@ public final class OrbPainter
 		double level = s.orb.isMapControl() && s.customDisc ? 1
 			: s.solidBorder ? 0 : s.flashBright || s.armedHalo ? 1 : s.level;
 		int steps = levelSteps(level, inner);
+		if (s.pulse > 0)
+			return drawDisc(s, base, rad, col, steps);
 		long colours = col.getRGB() & 0xFFFFFFFFL;
 		if (s.customDisc)
 		{
@@ -1293,53 +1279,53 @@ public final class OrbPainter
 			WIPES.incrementAndGet();
 			FLAT.clear();
 		}
-		BufferedImage cached = FLAT.get(key);
-		return cached != null ? cached : FLAT.computeIfAbsent(key, k ->
+		var cached = FLAT.get(key);
+		return cached != null ? cached : FLAT.computeIfAbsent(key, k -> drawDisc(s, base, rad, col, steps));
+	}
+
+	private static BufferedImage drawDisc(OrbState s, int base, int rad, Color col, int steps)
+	{
+		REBUILDS.incrementAndGet();
+		int size = 2 * rad;
+		var img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+		var px = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
+		int n = FLAT_SUB;
+		var empty = emptyColour(s);
+		// y (in sprite pixels from the top) where the fill starts
+		double top = 2 * rad - steps / (double) FLAT_SUB;
+		double ea = empty.getAlpha() / 255.0;
+		double fa = col.getAlpha() / 255.0;
+		var cover = coverage(s.shape, base, rad);
+		for (int y = 0; y < size; y++)
 		{
-			REBUILDS.incrementAndGet();
-			int size = 2 * rad;
-			BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-			int[] px = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
-			int n = FLAT_SUB;
-			Color empty = emptyColour(s);
-			// y (in sprite pixels from the top) where the fill starts
-			double top = 2 * inner - steps / (double) FLAT_SUB;
-			double ea = empty.getAlpha() / 255.0;
-			double fa = col.getAlpha() / 255.0;
-			byte[] cover = coverage(s.shape, base, rad);
-			for (int y = 0; y < size; y++)
+			for (int x = 0; x < size; x++)
 			{
-				for (int x = 0; x < size; x++)
+				double sumA = 0, sumR = 0, sumG = 0, sumB = 0;
+				int sample = (y * size + x) * n;
+				for (int sy = 0; sy < n; sy++)
 				{
-					double sumA = 0, sumR = 0, sumG = 0, sumB = 0;
-					int sample = (y * size + x) * n;
-					for (int sy = 0; sy < n; sy++)
-					{
-						int cnt = cover[sample + sy];
-						if (cnt == 0)
-						{
-							continue;
-						}
-						boolean filled = y + (sy + 0.5) / n >= top;
-						Color c = filled ? col : empty;
-						double a = (filled ? fa : ea) * cnt;
-						sumA += a;
-						sumR += a * c.getRed();
-						sumG += a * c.getGreen();
-						sumB += a * c.getBlue();
-					}
-					if (sumA > 0)
-					{
-						int a = (int) Math.round(255.0 * sumA / (n * n));
-						int r = (int) Math.round(sumR / sumA);
-						int g = (int) Math.round(sumG / sumA);
-						int bl = (int) Math.round(sumB / sumA);
-						px[y * size + x] = (a << 24) | (r << 16) | (g << 8) | bl;
-					}
+					int cnt = cover[sample + sy];
+					if (cnt == 0)
+						continue;
+					boolean filled = y + (sy + 0.5) / n >= top;
+					var c = filled ? col : empty;
+					double a = (filled ? fa : ea) * cnt;
+					sumA += a;
+					sumR += a * c.getRed();
+					sumG += a * c.getGreen();
+					sumB += a * c.getBlue();
+				}
+				if (sumA > 0)
+				{
+					int a = (int) round(255.0 * sumA / (n * n));
+					int r = (int) round(sumR / sumA);
+					int g = (int) round(sumG / sumA);
+					int bl = (int) round(sumB / sumA);
+					px[y * size + x] = (a << 24) | (r << 16) | (g << 8) | bl;
 				}
 			}
-			return img;
-		});
+		}
+		return img;
 	}
 
 	private static final Map<Integer, byte[]> COVER = new ConcurrentHashMap<>();

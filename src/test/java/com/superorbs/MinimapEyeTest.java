@@ -85,6 +85,33 @@ public class MinimapEyeTest
 		}
 	}
 
+	@Test
+	public void hiddenMinimapKeepsEyeStableAcrossEmptyWidgetFrames()
+	{
+		GameToScreen game = new GameToScreen(Cfg.with("minimapToggleButton", true, "hideMinimap", true));
+		when(game.client.getRealDimensions()).thenReturn(new java.awt.Dimension(480, 160));
+		var map = game.addWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP, 300, 20, 100, 100);
+		when(map.w.getBounds()).thenReturn(new Rectangle(300, 20, 100, 100), new Rectangle(),
+			new Rectangle(301, 20, 100, 100));
+		var eye = game.overlays().stream().filter(MinimapEyeOverlay.class::isInstance)
+			.map(MinimapEyeOverlay.class::cast).findFirst().get();
+		var g = new BufferedImage(480, 160, BufferedImage.TYPE_INT_ARGB).createGraphics();
+		try
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				eye.render(g);
+				assertEquals(new Rectangle(274, 42, 24, 24), eye.getBounds());
+			}
+			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
+		}
+		finally
+		{
+			g.dispose();
+			game.shutDown();
+		}
+	}
+
 	/** Fable review m5: with the minimap hidden, a wider window moves the eye with the top-right corner. */
 	@Test
 	public void theEyeFollowsTheCornerWhenTheWindowWidensWhileTheMinimapIsHidden()
@@ -196,6 +223,55 @@ public class MinimapEyeTest
 		}
 	}
 
+	/**
+	 * Tester 2026-12-12: a right-click on the eye made it vanish (the game's menu opened under it and the eye steps away
+	 * while a menu is open). The eye takes its own right-click: no menu, still drawn. And it dims under the mouse, as
+	 * Compact Orbs' button does.
+	 */
+	@Test
+	public void rightClickKeepsTheEyeAndHoverDimsIt()
+	{
+		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL));
+		game.writesStick = true;
+		game.written.put("minimapToggleButton", true);
+		when(game.client.getRealDimensions()).thenReturn(new java.awt.Dimension(480, 160));
+		game.configChanged("minimapToggleButton", "true");
+		com.superorbs.nativeorbs.Fake map = game.addWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP, 300, 20, 100, 100);
+		when(map.w.getBounds()).thenReturn(new Rectangle(300, 20, 100, 100));
+		MinimapEyeOverlay eye = (MinimapEyeOverlay) game.overlays().stream()
+			.filter(o -> o instanceof MinimapEyeOverlay).findFirst().get();
+		try
+		{
+			game.mouseAt(5, 150, 0);
+			BufferedImage plain = new BufferedImage(480, 160, BufferedImage.TYPE_INT_ARGB);
+			Graphics2D g = plain.createGraphics();
+			eye.render(g);
+			g.dispose();
+			assertTrue("eye drawn", plain.getRGB(285, 52) != 0);
+			MouseEvent right = new MouseEvent(new Canvas(), MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON3_DOWN_MASK, 285, 52, 1,
+				true, MouseEvent.BUTTON3);
+			assertTrue("the eye's own right-click: no game menu", eye.mouse().mousePressed(right).isConsumed());
+			assertTrue(eye.mouse().mouseReleased(new MouseEvent(new Canvas(), MouseEvent.MOUSE_RELEASED, 0, 0, 285, 52, 1,
+				false, MouseEvent.BUTTON3)).isConsumed());
+			MouseEvent away = new MouseEvent(new Canvas(), MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON3_DOWN_MASK, 200, 52, 1,
+				true, MouseEvent.BUTTON3);
+			assertFalse("a right-click elsewhere is the game's", eye.mouse().mousePressed(away).isConsumed());
+			game.mouseAt(285, 52, 0);
+			BufferedImage hovered = new BufferedImage(480, 160, BufferedImage.TYPE_INT_ARGB);
+			g = hovered.createGraphics();
+			eye.render(g);
+			g.dispose();
+			int a = plain.getRGB(285, 52) >>> 24;
+			int b = hovered.getRGB(285, 52) >>> 24;
+			assertTrue("still drawn under the mouse", b > 0);
+			assertTrue("dimmed under the mouse: alpha " + a + " -> " + b, b < a);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
 	private static MouseEvent mouse(MinimapEyeOverlay eye, int type, int x)
 	{
 		return mouse(eye, type, x, 52);
@@ -212,33 +288,6 @@ public class MinimapEyeTest
 				return eye.mouse().mouseReleased(event);
 			default:
 				return eye.mouse().mouseClicked(event);
-		}
-	}
-
-	@Test
-	public void hiddenMinimapKeepsEyeStableAcrossEmptyWidgetFrames()
-	{
-		GameToScreen game = new GameToScreen(Cfg.with("minimapToggleButton", true, "hideMinimap", true));
-		when(game.client.getRealDimensions()).thenReturn(new java.awt.Dimension(480, 160));
-		var map = game.addWidget(InterfaceID.ToplevelOsrsStretch.MINIMAP, 300, 20, 100, 100);
-		when(map.w.getBounds()).thenReturn(new Rectangle(300, 20, 100, 100), new Rectangle(),
-			new Rectangle(301, 20, 100, 100));
-		var eye = game.overlays().stream().filter(MinimapEyeOverlay.class::isInstance)
-			.map(MinimapEyeOverlay.class::cast).findFirst().get();
-		var g = new BufferedImage(480, 160, BufferedImage.TYPE_INT_ARGB).createGraphics();
-		try
-		{
-			for (int i = 0; i < 3; i++)
-			{
-				eye.render(g);
-				assertEquals(new Rectangle(274, 42, 24, 24), eye.getBounds());
-			}
-			assertTrue(mouse(eye, MouseEvent.MOUSE_PRESSED, 285).isConsumed());
-		}
-		finally
-		{
-			g.dispose();
-			game.shutDown();
 		}
 	}
 

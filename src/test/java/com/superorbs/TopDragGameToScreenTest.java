@@ -192,6 +192,74 @@ public class TopDragGameToScreenTest
 		}
 	}
 
+	/**
+	 * Final review C1: a moved single ring is presented on top of later widgets, but never over the game's open
+	 * right-click menu: while a menu is open it is drawn in the normal pass (the menu, here the late widget, covers
+	 * it), it still counts as drawn (the game's orb is not handed back) and it is on top again once the menu closes.
+	 */
+	@Test
+	public void aMovedRingNeverCoversTheOpenMenu() throws ReflectiveOperationException
+	{
+		Dimension logical = new Dimension(1000, 600);
+		MouseManager mouse = GameToScreen.mouseManager();
+		GameToScreen game = new GameToScreen(Cfg.preset(Preset.MINIMAL, "groupOrbs", false,
+			"orbEnabled_HP", false, "orbEnabled_PRAYER", false, "orbEnabled_SPEC", false), g ->
+		{
+			g.keep = false;
+			g.productionOrder = true;
+			g.positionOverlays = true;
+			g.resizeCanvas(logical.width, logical.height);
+			g.frameImageWidth = logical.width;
+			g.frameImageHeight = logical.height;
+			for (Orb other : new Orb[] {Orb.HP, Orb.PRAYER, Orb.SPEC})
+			{
+				g.gameOrb(other)[0].hidden = true;
+			}
+			when(g.client.getRealDimensions()).thenReturn(logical);
+			g.setPlugin("mouseManager", mouse);
+		});
+		try
+		{
+			GameToScreen.Frame frame = game.frame();
+			for (int i = 0; i < 3; i++)
+			{
+				frame = game.frame();
+			}
+			game.plugin.singleDrag().hotkey().hotkeyPressed();
+			Point start = centre(frame, "start");
+			Point drop = new Point(400, 300);
+			assertTrue(mouse.processMousePressed(event(MouseEvent.MOUSE_PRESSED, start, logical, logical)).isConsumed());
+			assertTrue(mouse.processMouseDragged(event(MouseEvent.MOUSE_DRAGGED, drop, logical, logical)).isConsumed());
+			assertTrue(mouse.processMouseReleased(event(MouseEvent.MOUSE_RELEASED, drop, logical, logical)).isConsumed());
+			game.plugin.singleDrag().hotkey().hotkeyReleased();
+			game.lateWidgets = g ->
+			{
+				g.setColor(LATE_WIDGET);
+				g.fillRect(0, 0, logical.width, logical.height);
+			};
+			for (int i = 0; i < 3; i++)
+			{
+				frame = game.frame();
+			}
+			assertAt("moved, no menu: on top", frame, drop);
+			game.menuOpen(true);
+			for (int i = 0; i < 3; i++)
+			{
+				frame = game.frame();
+				assertEquals("menu open: the menu covers the ring", LATE_WIDGET.getRGB(), frame.px(Orb.RUN, 0, 0));
+				assertTrue("menu open: still counted as drawn", frame.painted.contains(Orb.RUN));
+				assertFalse("menu open: the game's orb is not handed back", frame.gameOrbVisible(Orb.RUN));
+			}
+			game.menuOpen(false);
+			frame = game.frame();
+			assertAt("menu closed: on top again", frame, drop);
+		}
+		finally
+		{
+			game.shutDown();
+		}
+	}
+
 	private static Point centre(GameToScreen.Frame frame, String context)
 	{
 		Rectangle ring = frame.canvas.get(Orb.RUN);

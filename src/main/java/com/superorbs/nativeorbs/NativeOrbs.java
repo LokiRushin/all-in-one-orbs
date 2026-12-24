@@ -16,17 +16,6 @@ import static com.superorbs.model.Orb.*;
 import static com.superorbs.render.OrbShape.*;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
-import com.superorbs.Failsafe;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.EnumMap;
-import java.util.EnumSet;
-import java.util.IdentityHashMap;
-import java.util.Map;
-import java.util.Set;
-import net.runelite.api.widgets.Widget;
 
 /**
  * Keeps the game's own orbs invisible (opacity 255, never hidden) and clickable exactly under the rings.
@@ -375,34 +364,6 @@ public class NativeOrbs
 	public int compassDiameter()
 	{
 		return mapOrbs.compassDiameter();
-	}
-
-	/**
-	 * Fable review N1: the game's own boxes of these status orbs as the widgets are now, visible ones only. For an orb
-	 * that stays the game's they are at home, and a ring that reaches one is given up by the check after placing.
-	 */
-	public java.util.List<Rectangle> gameBoxes(Set<Orb> orbs)
-	{
-		java.util.List<Rectangle> out = new java.util.ArrayList<>();
-		for (Orb o : orbs)
-		{
-			if (o.isMapControl())
-			{
-				continue;
-			}
-			for (Widget[] pair : pairs(o))
-			{
-				if (!pair[0].isHidden())
-				{
-					Rectangle box = gameBoxBounds(pair[0], pair[1]);
-					if (!box.isEmpty())
-					{
-						out.add(box);
-					}
-				}
-			}
-		}
-		return out;
 	}
 
 	/**
@@ -1558,11 +1519,11 @@ public class NativeOrbs
 			write(box).setOriginalHeight(boxH);
 			write(box).revalidate();
 		}
-		Rectangle bb = WidgetGeometry.bounds(box);
-		Rectangle btn = WidgetGeometry.bounds(button);
-		if (btn.width == face.width && btn.height == face.height && btn.x == bb.x && btn.y == bb.y
-			&& button.getWidthMode() == net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE
-			&& button.getHeightMode() == net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE)
+		int relX = (boxW - face.width) / 2;
+		int relY = (boxH - face.height) / 2;
+		var bb = bounds(box);
+		var btn = bounds(button);
+		if (btn.width == face.width && btn.height == face.height && btn.x - bb.x == relX && btn.y - bb.y == relY && button.getWidthMode() == WidgetSizeMode.ABSOLUTE && button.getHeightMode() == WidgetSizeMode.ABSOLUTE)
 		{
 			return;
 		}
@@ -1577,7 +1538,7 @@ public class NativeOrbs
 		write(button).setHeightMode(WidgetSizeMode.ABSOLUTE);
 		write(button).setOriginalWidth(face.width);
 		write(button).setOriginalHeight(face.height);
-		WidgetWrites.write(button).setForcedPosition(0, 0);
+		write(button).setForcedPosition(relX, relY);
 		write(button).revalidate();
 	}
 

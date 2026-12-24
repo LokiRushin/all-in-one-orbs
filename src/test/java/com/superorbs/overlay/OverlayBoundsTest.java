@@ -95,7 +95,14 @@ public class OverlayBoundsTest
 				SuperOrbsConfig cfg = mock(SuperOrbsConfig.class, CALLS_REAL_METHODS);
 				doReturn(pct).when(cfg).scalePercent();
 				SingleOrbOverlay ov = new SingleOrbOverlay(Orb.HP, cfg, (o, now) -> Optional.of(state(o, t, "55")));
-				check(ov::render, "single " + pct + "% " + t);
+				// RuneLite's box is the face (owner live 2026-12-12): the rim and halo lie round it, inside the
+				// painted box, and the second line below
+				check(ov::render, "single " + pct + "% " + t, d ->
+				{
+					Footprint f = ov.footprintNow();
+					java.awt.Point in = f.inset();
+					return new java.awt.Rectangle(-in.x, -in.y, f.boxWidth, Math.max(f.boxHeight, in.y + d.height));
+				});
 			}
 		}
 	}

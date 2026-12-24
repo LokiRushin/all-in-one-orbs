@@ -77,8 +77,9 @@ public class Live3ProfileRegressionTest
 			events.post(new PostMenuSort());
 			assertEquals(List.of("Activate Quick-prayers", "Cancel"), menu.topToBottom());
 			events.post(new MenuOpened());
-			// that profile hides the world map orb: its Show entry comes with the minimap one
-			assertEquals(List.of("Activate Quick-prayers", BugReport.MENU_OPTION, "Show world map orb", "Hide minimap", "Cancel"),
+			// that profile hides the world map orb and the XP orb: their Show entries come with the minimap one
+			assertEquals(List.of("Activate Quick-prayers", BugReport.MENU_OPTION, "Show world map orb", "Show XP orb",
+				"Hide minimap", "Cancel"),
 				menu.topToBottom());
 			menu.hover(game.client, 20, 20);
 			events.post(new PostMenuSort());

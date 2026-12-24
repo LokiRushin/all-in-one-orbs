@@ -749,48 +749,33 @@ public final class OrbPainter
 	}
 
 	/**
-	 * N, E, S and W at Compass Quadrants' radius, turned with the wedges and tilted with them like the game's N. On
-	 * the game's art they take the chosen colours; on the dark square faces the light letters stay until the colours
-	 * are changed.
+	 * N, E, S and W at Compass Quadrants' radius, circling with the wedges and always upright and pixel-crisp, as on the
+	 * Letters face (tilted or smoothed one-pixel strokes fade away). On the game's art they take the chosen colours; on
+	 * the dark square faces the light letters stay until the colours are changed.
 	 */
 	private static void paintWedgeLetters(Graphics2D g, OrbState s, CompassWedges w, int inner, double scale)
 	{
 		boolean dark = !gameArt(s) && !w.customLetters;
 		var kit = compassKit(scale, inner);
-		double rotation = w.wedgeRotation();
-		// on the game's art at Compass Quadrants' radius; on the needle face where its N sat, past the needle's tip
-		var northBox = kit.northLetter.createGlyphVector(g.getFontRenderContext(), "N").getVisualBounds();
-		double ring = gameArt(s) ? inner * CompassWedges.LETTER_RADIUS
-								 : min(39 * kit.u, inner - max(northBox.getWidth(), northBox.getHeight()) / 2 - max(1, kit.u));
-		g.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
-		for (int k = 0; k < 4; k++)
+		var box = kit.crisp.createGlyphVector(g.getFontRenderContext(), "W").getVisualBounds();
+		double half = max(box.getWidth(), box.getHeight()) / 2 + (dark ? kit.crispEdge : 0);
+		double ring = min(gameArt(s) ? inner * CompassWedges.LETTER_RADIUS : 39 * kit.u, inner - half - max(1, kit.u));
+		var t = (Graphics2D) g.create();
+		try
 		{
-			Font font = k == 0 ? kit.northLetter : kit.letter;
-			var glyph = font.createGlyphVector(g.getFontRenderContext(), CompassWedges.LETTERS[k]);
-			var box = glyph.getVisualBounds();
-			double a = rotation + k * PI / 2;
-			var at = new java.awt.geom.AffineTransform();
-			at.translate(sin(a) * ring, -cos(a) * ring);
-			at.rotate(rotation);
-			var letter = at.createTransformedShape(glyph.getOutline((float) -box.getCenterX(), (float) -box.getCenterY()));
-			var t = (Graphics2D) g.create();
-			try
+			if (s.dimmed)
+				t.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
+			for (int k = 0; k < letters(inner); k++)
 			{
-				if (s.dimmed)
-					t.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
-				if (dark)
-				{
-					t.setColor(BLACK);
-					t.setStroke(kit.letterEdge);
-					t.draw(letter);
-				}
-				t.setColor(dark ? (k == 0 ? LETTER_NORTH : LETTER) : k == 0 ? w.northLetter : w.otherLetter);
-				t.fill(letter);
+				double a = w.wedgeRotation() + k * PI / 2;
+				var letter = crispGlyph(t, kit.crisp, CompassWedges.LETTERS[k], sin(a) * ring, -cos(a) * ring);
+				var colour = dark ? (k == 0 ? LETTER_NORTH : LETTER) : k == 0 ? w.northLetter : w.otherLetter;
+				paintCrisp(t, letter, dark ? kit.crispEdge : 0, colour);
 			}
-			finally
-			{
-				t.dispose();
-			}
+		}
+		finally
+		{
+			t.dispose();
 		}
 	}
 
@@ -804,16 +789,12 @@ public final class OrbPainter
 		final Font base;
 		final int inner;
 		final double u;
-		final Font needleLetter;
-		final Font northLetter;
-		final Font letter;
 		/** The control faces' letters: the game font at a whole multiple of its size, so every pixel is whole. */
 		final Font crisp;
 		/** Their outline, whole pixels wide. */
 		final int crispEdge;
 		final BasicStroke tickStroke;
 		final BasicStroke needleEdge;
-		final BasicStroke letterEdge;
 		final BasicStroke ringStroke;
 		final BasicStroke armStroke;
 		final Line2D[] ticks = new Line2D[3];
@@ -824,17 +805,12 @@ public final class OrbPainter
 			this.base = base;
 			this.inner = inner;
 			u = inner / 50.0;
-			needleLetter = base.deriveFont((float) max(base.getSize2D(), 17 * u));
-			northLetter = base.deriveFont((float) max(base.getSize2D(), 19 * u));
-			letter = base.deriveFont((float) max(base.getSize2D(), 15 * u));
 			int times = max(1, (int) round(15 * u / base.getSize2D()));
 			crisp = times == 1 ? base : base.deriveFont(base.getSize2D() * times);
 			crispEdge = times * max(1, (int) round(base.getSize2D() / BASE_FONT_SIZE));
 			tickStroke = new BasicStroke((float) max(1, 3 * u), BasicStroke.CAP_ROUND,
 										 BasicStroke.JOIN_ROUND);
 			needleEdge = new BasicStroke((float) max(1, 1.5 * u));
-			letterEdge = new BasicStroke((float) max(1.5, 2.5 * u), BasicStroke.CAP_ROUND,
-										 BasicStroke.JOIN_ROUND);
 			ringStroke = new BasicStroke((float) max(1, 2 * u));
 			armStroke = new BasicStroke((float) max(1.5, 5 * u), BasicStroke.CAP_ROUND,
 										BasicStroke.JOIN_ROUND);
@@ -907,7 +883,10 @@ public final class OrbPainter
 			r.setColor(NEEDLE_TICK);
 			r.setStroke(kit.tickStroke);
 			for (Line2D tick : kit.ticks)
-				r.draw(tick);
+			{
+				if (northLetter)
+					r.draw(tick);
+			}
 			var north = kit.north;
 			var south = kit.south;
 			r.setStroke(kit.needleEdge);
@@ -927,30 +906,11 @@ public final class OrbPainter
 			if (!northLetter)
 				return;
 			// the N sits past the north tip and stays upright while it circles
-			var glyph = kit.needleLetter.createGlyphVector(r.getFontRenderContext(), "N");
-			var box = glyph.getVisualBounds();
+			var box = kit.crisp.createGlyphVector(r.getFontRenderContext(), "N").getVisualBounds();
 			// in-game sizes are small: keep the whole letter inside the face (live check 2026-12-08)
-			double nx = 0, ny = -min(39 * u, inner - max(box.getWidth(), box.getHeight()) / 2 - max(1, u));
-			var at = r.getTransform();
-			at.translate(nx, ny);
-			at.rotate(-s.iconRotation);
-			var t = (Graphics2D) g.create();
-			try
-			{
-				if (s.dimmed)
-					t.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
-				t.setTransform(at);
-				var letter = glyph.getOutline((float) -box.getCenterX(), (float) -box.getCenterY());
-				t.setColor(BLACK);
-				t.setStroke(kit.letterEdge);
-				t.draw(letter);
-				t.setColor(WHITE);
-				t.fill(letter);
-			}
-			finally
-			{
-				t.dispose();
-			}
+			double ring = min(39 * u, inner - max(box.getWidth(), box.getHeight()) / 2 - kit.crispEdge - max(1, u));
+			r.rotate(-s.iconRotation);
+			paintCrisp(r, crispGlyph(r, kit.crisp, "N", sin(s.iconRotation) * ring, -cos(s.iconRotation) * ring), kit.crispEdge, WHITE);
 		}
 		finally
 		{
@@ -994,9 +954,9 @@ public final class OrbPainter
 			var names = COMPASS_NAMES;
 			// held-still wedges keep the letters with them (N at the top); the needle still shows true north
 			double letterTurn = s.compassWedges == null ? s.iconRotation : s.compassWedges.wedgeRotation();
-			var letters = new Shape[4];
+			var letters = new Shape[letters(inner)];
 			var clear = new Area(new Rectangle(-2 * inner, -2 * inner, 4 * inner, 4 * inner));
-			for (int k = 0; k < 4; k++)
+			for (int k = 0; k < letters.length; k++)
 			{
 				double a = letterTurn + k * PI / 2;
 				letters[k] = crispGlyph(r, font, names[k], sin(a) * ring, -cos(a) * ring);
@@ -1029,7 +989,7 @@ public final class OrbPainter
 			}
 			var w = s.compassWedges;
 			boolean chosen = w != null && w.customLetters;
-			for (int k = 0; k < 4; k++)
+			for (int k = 0; k < letters.length; k++)
 			{
 				paintCrisp(r, letters[k], kit.crispEdge, chosen ? (k == 0 ? w.northLetter : w.otherLetter)
 					: k == 0 ? LETTER_NORTH : LETTER);
@@ -1039,6 +999,12 @@ public final class OrbPainter
 		{
 			r.dispose();
 		}
+	}
+
+	/** How many letters a compass face takes: four run into each other on one this small (about 75 % and below), so N alone. */
+	private static int letters(int inner)
+	{
+		return inner < 12 ? 1 : 4;
 	}
 
 	/** The game font's native size (RuneLite's small RuneScape font); a multiple of it draws whole pixels. */
@@ -1072,7 +1038,7 @@ public final class OrbPainter
 			t.setRenderingHint(KEY_TEXT_ANTIALIASING, VALUE_TEXT_ANTIALIAS_OFF);
 			t.setRenderingHint(KEY_STROKE_CONTROL, VALUE_STROKE_NORMALIZE);
 			t.setColor(BLACK);
-			for (int dy = -edge; dy <= edge; dy += edge)
+			for (int dy = -edge; edge > 0 && dy <= edge; dy += edge)
 			{
 				for (int dx = -edge; dx <= edge; dx += edge)
 				{

@@ -7,14 +7,6 @@ import net.runelite.api.Client;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.gameval.InterfaceID.*;
 import static java.util.Collections.*;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.EnumSet;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import net.runelite.api.gameval.InterfaceID;
 
 /**
  * The "Hide game parts" switches: hides minimap, XP orb, world map, store, activity adviser, wiki, compass and Logout-X
@@ -174,10 +166,10 @@ public class GameParts
 		}
 	}
 
-	/** The visible native globe and its backing, including layouts with separately positioned graphics. */
-	public static List<Rectangle> worldMapBounds(Client client)
+	/** This part's visible game widgets (none while hidden). */
+	public static List<Rectangle> visibleBoundsOf(Client client, Part part)
 	{
-		return visibleBounds(client, Part.WORLD_MAP, Collections.emptySet());
+		return visibleBounds(client, part, emptySet());
 	}
 
 	/** The compass graphic and click area can have different positions and sizes. */

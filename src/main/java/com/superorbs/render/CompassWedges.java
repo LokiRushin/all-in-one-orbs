@@ -176,7 +176,7 @@ public final class CompassWedges
 	private static BufferedImage erasedFrom;
 	private static BufferedImage erased;
 
-	/** The game's compass art without its N (kept for the same source image), so all four letters can be ours. */
+	/** The game's compass art without its N and its E, S, W ticks (kept for the same source image), so all four letters can be ours. */
 	public static BufferedImage withoutNorthLetter(BufferedImage source)
 	{
 		synchronized (ERASED_LOCK)
@@ -198,7 +198,7 @@ public final class CompassWedges
 	/**
 	 * Adapted from Compass Quadrants: the face is a radial gradient, so the median colour at each radius rebuilds the
 	 * background behind the letter; anything in the northern sector far enough from that is the letter and is painted
-	 * over with it. The needle and the tick marks stay.
+	 * over with it, as are the ticks where our E, S and W go. The needle stays.
 	 */
 	static BufferedImage eraseNorthLetter(BufferedImage compass)
 	{
@@ -251,7 +251,7 @@ public final class CompassWedges
 				double dx = x - cx;
 				double dy = y - cy;
 				double distance = hypot(dx, dy);
-				if (distance < half * LETTER_INNER_EDGE || distance > half * LETTER_OUTER_EDGE || abs(toDegrees(atan2(dx, -dy))) > LETTER_SECTOR_DEGREES)
+				if (distance < half * LETTER_INNER_EDGE || distance > half * LETTER_OUTER_EDGE || abs(IEEEremainder(toDegrees(atan2(dx, -dy)), 90)) > LETTER_SECTOR_DEGREES)
 				{
 					continue;
 				}

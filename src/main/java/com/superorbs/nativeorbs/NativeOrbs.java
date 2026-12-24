@@ -156,6 +156,16 @@ public class NativeOrbs
 	private static final int BOX_W = 57;
 	private static final int BOX_H = 34;
 	private static final int BOX_SLACK = 8;
+	public boolean hasStaleBox(Orb orb)
+	{
+		for (Widget[] pair : pairs(orb))
+		{
+			var box = pair[0];
+			if (box.getWidth() == 32 && box.getHeight() == 32 && !grownBoxes.containsKey(box))
+				return true;
+		}
+		return false;
+	}
 
 	private static boolean inside(Widget child, Widget ancestor)
 	{
@@ -610,8 +620,8 @@ public class NativeOrbs
 	/** Buttons made smaller than the game had them (the ring's bounding square): widget -> {w, h, widthMode, heightMode}. */
 	private final Map<Widget, int[]> shrunk = new IdentityHashMap<>();
 	private final Map<Widget, Widget> shrunkBox = new IdentityHashMap<>();
-
-	private java.util.List<Rectangle> clickTargets = java.util.Collections.emptyList();	/** What counts as "on the ring": the button's centre within this many pixels of the ring's centre. */
+	private List<Rectangle> clickTargets = emptyList();
+	/** What counts as "on the ring": the button's centre within this many pixels of the ring's centre. */
 	static final int CENTRE_TOLERANCE = 1;
 
 	/**
@@ -1069,13 +1079,16 @@ public class NativeOrbs
 	/** Reserve room for the outer painted bands around controls that keep their own click areas. */
 	private boolean guardReachesAny(Rectangle ring, List<Rectangle> controls)
 	{
+		return guardReachesAny(shape, ring, controls);
+	}
+
+	public static boolean guardReachesAny(OrbShape shape, Rectangle ring, List<Rectangle> controls)
+	{
 		int reach = OrbPainter.outerReach(ring.width / 2);
 		for (Rectangle control : controls)
 		{
 			if (shape.intersects(ring, control, reach))
-			{
 				return true;
-			}
 		}
 		return false;
 	}
@@ -1791,14 +1804,11 @@ public class NativeOrbs
 		planningGlobe.clear();
 		quietly(this::restoreLayout);
 		for (Orb o : EnumSet.allOf(Orb.class))
+			quietly(() -> restoreOrb(o));
 		// opacities whose restore failed (the record was kept): once more, then forget
+		for (Map.Entry<Widget, Integer> e : new ArrayList<>(originalOpacity.entrySet()))
 		{
-			Failsafe.quietly(() -> restoreOrb(o));
-		}
-		// opacities whose restore failed (the record was kept): once more, then forget
-		for (Map.Entry<Widget, Integer> e : new java.util.ArrayList<>(originalOpacity.entrySet()))
-		{
-			Failsafe.quietly(() -> WidgetWrites.write(e.getKey()).setOpacity(e.getValue()));
+			quietly(() -> write(e.getKey()).setOpacity(e.getValue()));
 		}
 		originalOpacity.clear();
 		seeThroughTree.clear();
@@ -1819,9 +1829,8 @@ public class NativeOrbs
 	{
 		restoreAll();
 		if (block != null)
-		{
-			Failsafe.quietly(block::reset);
-		}
+			quietly(block::reset);
+		mapOrbs.forgetHomes();
 		homes.clear();
 		pendingHomes.clear();
 	}

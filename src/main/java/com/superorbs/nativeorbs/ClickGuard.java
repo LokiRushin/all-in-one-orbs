@@ -14,14 +14,6 @@ import net.runelite.client.input.MouseListener;
 import static com.superorbs.render.OrbShape.*;
 import static java.util.Collections.*;
 import static javax.swing.SwingUtilities.*;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import javax.swing.SwingUtilities;
 
 /**
  * Spec R3: a left click on a ring that would reach the game world (the player walks away) is consumed instead, so a
@@ -37,8 +29,6 @@ public final class ClickGuard implements MouseListener
 	private final Client client;
 	/** One immutable snapshot: both lists change together (no half-updated state between two writes). */
 	private volatile Snapshot snap = Snapshot.EMPTY;
-	/** The rings drawn right now (client thread writes them in render): a ring is guarded from its first frame. */
-	private volatile java.util.function.Supplier<Collection<Rectangle>> drawnNow = Collections::emptyList;
 	private boolean pressConsumed;
 	/**
 	 * Final review I1: the faces of rings whose left click, in the menu the game last built (Astra review 2: worked out
@@ -100,7 +90,7 @@ public final class ClickGuard implements MouseListener
 
 	private static final class Snapshot
 	{
-		static final Snapshot EMPTY = new Snapshot(List.of(), List.of(), OrbShape.CIRCLE, List.of(), List.of());
+		static final Snapshot EMPTY = new Snapshot(emptyList(), emptyList(), CIRCLE, emptyList(), emptyList());
 		final List<Rectangle> rings;
 		final List<Rectangle> targets;
 		final OrbShape shape;
@@ -141,7 +131,7 @@ public final class ClickGuard implements MouseListener
 	public void update(Collection<Rectangle> drawn, Collection<Rectangle> clickTargets, OrbShape shape,
 		List<Rectangle> compass)
 	{
-		snap = new Snapshot(new ArrayList<>(drawn), new ArrayList<>(clickTargets), shape, compass, List.of());
+		snap = new Snapshot(new ArrayList<>(drawn), new ArrayList<>(clickTargets), shape, compass, emptyList());
 	}
 
 	/** As above, with the faces whose game button covers the whole face read from the orbs. */
@@ -150,12 +140,6 @@ public final class ClickGuard implements MouseListener
 		List<Rectangle> fullFaces = new ArrayList<>();
 		drawn.forEach((orb, face) -> { if(orbs.coversWholeFace(orb)) fullFaces.add(face); });
 		snap = new Snapshot(new ArrayList<>(drawn.values()), new ArrayList<>(orbs.clickTargets()), shape, compass, fullFaces);
-	}
-
-	/** Where the rings drawn right now come from (the overlays' last bounds). */
-	public void useDrawn(java.util.function.Supplier<Collection<Rectangle>> source)
-	{
-		drawnNow = source;
 	}
 
 	public void clear()
@@ -208,13 +192,11 @@ public final class ClickGuard implements MouseListener
 			if (CIRCLE.containsPixel(face, p.x, p.y, Math.min(face.width, face.height) / 2.0))
 				return false;
 		}
-		List<Rectangle> rings = sn.rings;
-		Collection<Rectangle> now = drawnNow.get();
 		boolean inOuter = false;
 		boolean onFace = false;
 		boolean onShape = false;
 		boolean inFullFace = false;
-		for (Rectangle r : concat(rings, now))
+		for (Rectangle r : sn.rings)
 		{
 			onShape |= sn.shape.containsPixel(r, p.x, p.y, r.width / 2.0);
 			inFullFace |= r.contains(p) && sn.fullFaces.contains(r);
@@ -253,18 +235,6 @@ public final class ClickGuard implements MouseListener
 			return true; // a button with no ring over it: dead, never a hidden action
 		}
 		return inOuter && !(onTarget && onFace);
-	}
-
-	private static List<Rectangle> concat(List<Rectangle> a, Collection<Rectangle> b)
-	{
-		if (b == null || b.isEmpty())
-		{
-			return a;
-		}
-		List<Rectangle> all = new ArrayList<>(a.size() + b.size());
-		all.addAll(a);
-		all.addAll(b);
-		return all;
 	}
 
 	private boolean applies(MouseEvent e)

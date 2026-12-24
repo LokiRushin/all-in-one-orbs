@@ -27,6 +27,8 @@ public final class Vitals
 	public final int runEnergyRaw;
 	public final boolean running;
 	public final boolean stamina;
+	/** Ticks of running left while run energy goes down; 0 = it does not, -1 = unknown (see {@link VitalsCollector#runTicks}). */
+	public final int runTicksLeft;
 	/** Stamina time left as a fraction of the longest time seen since it started, 0..1. */
 	public final double staminaProgress;
 	/** Special attack energy 0..100. */
@@ -97,6 +99,7 @@ public final class Vitals
 		runEnergy = b.runEnergy;
 		runEnergyRaw = b.runEnergyRaw >= 0 ? b.runEnergyRaw : b.runEnergy * 100;
 		running = b.running;
+		runTicksLeft = b.runTicksLeft;
 		stamina = b.stamina;
 		staminaProgress = b.staminaProgress;
 		specEnergy = b.specEnergy;
@@ -159,6 +162,7 @@ public final class Vitals
 		private int runEnergy = 100;
 		private int runEnergyRaw = -1;
 		private boolean running;
+		int runTicksLeft;
 		private boolean stamina;
 		private double staminaProgress;
 		private int specEnergy = 100;

@@ -282,18 +282,19 @@ public final class BarPainter
 	/** Settings audit 2026-12-12: the dose ghost on a bar, as on the ring (a faint band up to one dose, a light top). */
 	private static void paintDoseGhost(Graphics2D g, OrbState s, Rectangle body, int o)
 	{
-		if (!s.ghostLevel.isPresent() || s.flashBright)
+		boolean restore = !Double.isNaN(s.restoreFrom);
+		if (!s.ghostLevel.isPresent() || !restore && s.flashBright)
 			return;
 		double gl = max(0, min(1, s.ghostLevel.getAsDouble()));
-		double lv = fillLevel(s);
+		double lv = restore ? s.restoreFrom : fillLevel(s);
 		if (gl <= lv)
 			return;
 		var in = inside(body, o);
 		if (in.width <= 0 || in.height <= 0)
 			return;
 		int line = max(1, o);
-		var band = s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
-		var top = s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
+		var band = restore ? restoreColour(s) : s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
+		var top = restore ? RESTORE_LINE : s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
 		if (vertical(s.orb))
 		{
 			int from = in.y + in.height - (int) round(lv * in.height);
@@ -463,7 +464,18 @@ public final class BarPainter
 		boolean dim = s.dimmed;
 		var c1 = mix(bg, s.textColour, dim ? 0.80 : 1.0);
 		var c2 = mix(bg, Color.WHITE, (dim ? 0.80 : 1.0) * 0.9);
-		var b1 = shapedBounds(font, s.text);
+		var text = s.text;
+		var b1 = shapedBounds(font, text);
+		if (s.orb == Orb.RUN && !s.secondLine.isEmpty())
+		{
+			// the flat run bar has no room under its number: the time goes beside it, when both fit
+			var both = shapedBounds(font, text + "  " + s.secondLine);
+			if (both.width + 2 <= inside(body, o).width)
+			{
+				text += "  " + s.secondLine;
+				b1 = both;
+			}
+		}
 		int cx = (int) round(body.getCenterX());
 		int cy = (int) round(body.getCenterY());
 		int gap = shadow + 1;
@@ -491,7 +503,7 @@ public final class BarPainter
 			var in = inside(body, o);
 			if (b1.height <= in.height && b1.width + 2 <= in.width)
 				g.clip(in);
-			drawText(g, s.text, cx, top - b1.y, m, c1, true, contrast);
+			drawText(g, text, cx, top - b1.y, m, c1, true, contrast);
 			g.setClip(clip);
 		}
 	}

@@ -103,14 +103,15 @@ public final class SingleSettle
 		autoAvoid = parts == null ? Collections.<Rectangle>emptyList() : parts;
 	}
 
-	/** An orb of this layout is missing: look for a free spot on the whole canvas, and correct a move that did not land. */
-	private boolean rescue;
+	/**
+	 * These orbs of this layout are missing: look for a free spot on the whole canvas (for one the player placed only if
+	 * it is one of them), and correct a move that did not land. Null = all are in place.
+	 */
+	private Set<Orb> rescue;
 	private final Map<Orb, Integer> corrected = new EnumMap<>(Orb.class);
-	public void rescue(boolean on)
+	public void rescue(Set<Orb> missing)
 	{
-		if (rescue == on)
-			return;
-		rescue = on;
+		rescue = missing;
 		corrected.clear();
 		stuck.clear();
 		stuckAt.clear();
@@ -418,7 +419,7 @@ public final class SingleSettle
 			var e = expect.get(o);
 			if (e != null && m != null && m.equals(pref) && !e.equals(r[1]))
 			{
-				if (rescue && corrected.merge(o, 1, Integer::sum) <= 30)
+				if (rescue != null && corrected.merge(o, 1, Integer::sum) <= 30)
 				{
 					// its own spot lay past the canvas edge, so RuneLite's clamp was counted into the move: take it out (a clamped spot shows only part of it)
 					var next = new Point(pref.x + e.x - r[1].x, pref.y + e.y - r[1].y);

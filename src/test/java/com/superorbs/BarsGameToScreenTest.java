@@ -365,29 +365,6 @@ public class BarsGameToScreenTest
 		}
 	}
 
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
-	@Test
-	public void fixedModeWithTheGroupFallsBackToSquareOrbsOnTheGamesSpots()
-	{
-		GameToScreen g = bars();
-		try
-		{
-			g.fixedMode();
-			GameToScreen.Frame f = settle(g);
-			for (Orb o : new Orb[] {Orb.HP, Orb.PRAYER, Orb.RUN, Orb.SPEC})
-			{
-				assertTrue(o + " drawn in fixed mode: " + f.canvas + " " + Failsafe.recentWarnings(), f.drawn(o));
-				Rectangle r = f.canvas.get(o);
-				assertEquals(o + " square in fixed mode", r.width, r.height);
-				assertEquals(com.superorbs.render.OrbShape.SQUARE, g.lastState(o).shape);
-			}
-		}
-		finally
-		{
-			g.shutDown();
-		}
-	}
-
 	@Test
 	public void theBarsPictureShowsTheGamesNumbersFillsAndAHoverHalo()
 	{

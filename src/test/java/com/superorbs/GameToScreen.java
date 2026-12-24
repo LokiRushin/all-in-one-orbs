@@ -226,11 +226,11 @@ public final class GameToScreen
 	public GameToScreen mouseAt(int x, int y, int param1)
 	{
 		stubMouse();
-		// the game's frame order: ClientTick sees the new pointer with the menu built for the old one; then the menu is
-		// rebuilt for the new pointer and sorted (PostMenuSort), then input is processed (Astra review 2)
+		// the client's order: the menu is built for the new pointer (MenuEntryAdded), then ClientTick, then it is sorted
+		// (PostMenuSort), then input is processed
 		mouse = new net.runelite.api.Point(x, y);
-		plugin.onClientTick(new net.runelite.api.events.ClientTick());
 		menuParam1 = param1;
+		plugin.onClientTick(new net.runelite.api.events.ClientTick());
 		plugin.onPostMenuSort(new net.runelite.api.events.PostMenuSort());
 		return this;
 	}
@@ -498,6 +498,7 @@ public final class GameToScreen
 		}).when(client).playSoundEffect(anyInt(), anyInt());
 		plugin.usePrayerBarAnchor(p -> barAnchor);
 		set("spriteManager", spriteManager);
+		set("itemStats", (com.google.inject.Provider<net.runelite.client.plugins.itemstats.ItemStatChanges>) () -> ITEM_STATS);
 		plugin.useClock(() -> now);
 		beforeStartup.accept(this);
 		plugin.startUp();
@@ -578,7 +579,7 @@ public final class GameToScreen
 		set(name, v);
 	}
 
-	private void set(String name, Object v)
+	void set(String name, Object v)
 	{
 		try
 		{
@@ -698,10 +699,31 @@ public final class GameToScreen
 	}
 
 	/** The inventory holds these items (and the game sends its change event). */
+	/** RuneLite's food and potion table, made as the plugin gets it: without its Item Stats plugin. */
+	private static final net.runelite.client.plugins.itemstats.ItemStatChanges ITEM_STATS =
+		com.google.inject.Guice.createInjector().getInstance(net.runelite.client.plugins.itemstats.ItemStatChanges.class);
+
+	/** One client tick with the pointer on this item of this interface (0: on nothing), as the client rebuilds its menu. */
+	public GameToScreen hoverItem(int itemId, int widgetId)
+	{
+		if (itemId > 0)
+		{
+			Widget w = mock(Widget.class);
+			when(w.getItemId()).thenReturn(itemId);
+			net.runelite.api.MenuEntry e = mock(net.runelite.api.MenuEntry.class);
+			when(e.getWidget()).thenReturn(w);
+			when(e.getParam1()).thenReturn(widgetId);
+			plugin.onMenuEntryAdded(new net.runelite.api.events.MenuEntryAdded(e));
+		}
+		plugin.onClientTick(new net.runelite.api.events.ClientTick());
+		return this;
+	}
+
 	public GameToScreen carry(int... itemIds)
 	{
 		ItemContainer inv = mock(ItemContainer.class);
 		Item[] items = new Item[28];
+		java.util.Arrays.fill(items, new Item(-1, 0)); // the client's empty slots
 		for (int i = 0; i < itemIds.length && i < items.length; i++)
 		{
 			items[i] = new Item(itemIds[i], 1);
@@ -1250,7 +1272,8 @@ public final class GameToScreen
 			{
 				continue;
 			}
-			if (o == Orb.PRAYER && config.prayerTextMode() == com.superorbs.model.PrayerTextMode.TIME_ONLY && timeLike(s.text))
+			if ((o == Orb.PRAYER && config.prayerTextMode() == com.superorbs.model.PrayerTextMode.TIME_ONLY
+				|| o == Orb.RUN && config.runTextMode() == com.superorbs.model.RunTextMode.TIME_ONLY) && timeLike(s.text))
 			{
 				continue;
 			}

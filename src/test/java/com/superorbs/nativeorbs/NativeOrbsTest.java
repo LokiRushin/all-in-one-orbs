@@ -528,7 +528,7 @@ public class NativeOrbsTest
 		java.awt.Point corner = new java.awt.Point(0, faces.get(Orb.PRAYER).y + 1);
 		assertTrue(n.clickTargets().stream().anyMatch(t -> t.contains(corner)));
 		ClickGuard guard = new ClickGuard(client);
-		guard.update(faces, n, com.superorbs.render.OrbShape.CIRCLE, java.util.List.of());
+		guard.update(faces, n, com.superorbs.render.OrbShape.CIRCLE, java.util.List.of(), java.util.Set.of());
 		assertTrue(guard.wouldReachTheWorld(faces.get(Orb.HP).getLocation()));
 		assertFalse(guard.wouldReachTheWorld(corner));
 	}

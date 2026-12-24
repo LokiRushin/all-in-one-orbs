@@ -102,7 +102,7 @@ final class PreparedOrb
 			boolean markSpot = true;
 			try
 			{
-				hoverLevel = hover.level(orb);
+				hoverLevel = st.hidden ? 0 : hover.level(orb);
 				markSpot = hover.marksLiveSpot(orb);
 				glows = hover.glows();
 				keepOut = hover.keepOut();
@@ -149,7 +149,11 @@ final class PreparedOrb
 			y = disc.y + disc.height / 2 - pad;
 			this.plan = plan;
 			shape = st.shape;
-			if (bar != null)
+			if (st.hidden)
+			{
+				// the picture stays empty
+			}
+			else if (bar != null)
 			{
 				// the whole bar clicks (the game's button follows the pointer on it): no spot to mark, the halo says live
 				var face = new Rectangle(barInset.x, barInset.y, bar.width, bar.height);
@@ -162,7 +166,7 @@ final class PreparedOrb
 			}
 			try
 			{
-				if (bar != null)
+				if (bar != null || st.hidden)
 				{
 					// drawn with the bar above
 				}

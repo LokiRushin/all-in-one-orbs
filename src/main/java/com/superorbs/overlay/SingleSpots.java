@@ -43,13 +43,13 @@ public final class SingleSpots
 												   Set<Orb> manual, List<Rectangle> autoAvoid)
 	{
 		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls, barsAvoid,
-								manual, autoAvoid, false, emptySet(), null, null);
+								manual, autoAvoid, null, emptySet(), null, null);
 	}
 
 	static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
 											Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
 											OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
-											Set<Orb> manual, List<Rectangle> autoAvoid, boolean everywhere,
+											Set<Orb> manual, List<Rectangle> autoAvoid, Set<Orb> everywhere,
 											Set<Orb> legacyBars, Orb dropped,
 											java.util.function.Function<List<Rectangle>, Point> snap)
 	{
@@ -88,7 +88,7 @@ public final class SingleSpots
 					}
 				}
 			}
-			if (at == null && everywhere && o != dropped)
+			if (at == null && everywhere != null && (!byHand || everywhere.contains(o)) && o != dropped)
 			{
 				var from = w;
 				at = anywhere(from, cw, ch, c -> free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand, near));

@@ -44,6 +44,7 @@ public class WiringMatrixTest
 		COVERED.put(Feature.LOW_HP_NOTIFY, "GameToScreenTest#lowAlertsRespectRecoveryAndWarmup");
 		COVERED.put(Feature.LOW_RUN_NOTIFY, "GameToScreenTest#lowAlertsRespectRecoveryAndWarmup");
 		COVERED.put(Feature.PRAYER_DOSE_PREVIEW, "GameToScreenTest#bestDosePreview");
+		COVERED.put(Feature.RESTORE_PREVIEW, "RestorePreviewGameToScreenTest#theBandShowsTheGainInEveryLookAndGoesAgain");
 		COVERED.put(Feature.MINIMAP_TOGGLE_MENU, "NativeOrbsWiringTest#menuEntryIsAbsentWithTheTickBoxOff");
 		COVERED.put(Feature.MINIMAP_TOGGLE_BUTTON, "MinimapEyeTest#optionalEyeTogglesOnlyTheMinimapAndConsumesItsOwnClick");
 		COVERED.put(Feature.HIDE_WITH_SIDE_PANEL, "NativeOrbsWiringTest#sidePanelClosedHidesTheRingsAndTheGameOrbBoxesAndOpenPlacesThemAgain");
@@ -67,6 +68,7 @@ public class WiringMatrixTest
 
 	static
 	{
+		PLANNED_STATE.put("hidden", "set by the plugin after the builder: HideIdleOrbsTest");
 	}
 
 	static Map<String, String> planned() throws Exception
@@ -231,6 +233,10 @@ public class WiringMatrixTest
 				"alwaysUseMyColours", true), m);
 		run(Preset.MINIMAL, Scenarios.s("run shows its solid border", g -> g.energy(6070, true).frame()),
 			Scenarios.with("runRingMode", com.superorbs.model.RunRingMode.NONE), m);
+		run(Preset.MINIMAL, Scenarios.s("a hovered shark shows what it heals", g -> g.hp(50, 99).hoverItem(net.runelite.api.gameval.ItemID.SHARK,
+			net.runelite.api.gameval.InterfaceID.Inventory.ITEMS).frame()), Scenarios.with("restorePreview", true), m);
+		run(Preset.MINIMAL, Scenarios.s("the orbs hide out of combat", g -> g.hp(99, 99).ticks(20).frame()),
+			Scenarios.with("hideWhenIdle", com.superorbs.model.HideIdle.OUT_OF_COMBAT), m);
 		run(Preset.MINIMAL, Scenarios.s("thick rings draw", g -> g.frame()),
 			Scenarios.with("ringThickness", com.superorbs.model.RingThickness.THICK,
 				"rim", com.superorbs.model.RimStyle.SILVER), m);

@@ -168,7 +168,7 @@ public class FeatureTest
 		}
 		assertTrue(String.join("\n", bad), bad.isEmpty());
 		assertEquals("boxes counted one by one", Feature.values().length, t.boxes.size());
-		assertEquals("one row per box plus the prayer time and run ring choices", Feature.values().length + 2, t.rows);
+		assertEquals("one row per box plus the prayer time, run ring and run text choices", Feature.values().length + 3, t.rows);
 	}
 
 	@Test

@@ -477,6 +477,11 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 	@Override
 	public Dimension render(Graphics2D g)
 	{
+		if (placement != null && placement.get() == null)
+		{
+			lastBounds = emptyMap();
+			return null; // fixed mode: no size, so RuneLite offers no box to Alt-drag
+		}
 		long frame = frames.getAsLong();
 		var layout = layoutFrame == frame ? frameLayout : layout();
 		var bounds = getBounds();
@@ -510,7 +515,7 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 	@Override
 	public void presentMissed(Graphics2D graphics)
 	{
-		if (placement != null)
+		if (placement != null && placement.get() != null)
 			present(graphics, placement.get(), frames.getAsLong(), 0, 0, true);
 	}
 

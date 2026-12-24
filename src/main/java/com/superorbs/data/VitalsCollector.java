@@ -200,6 +200,7 @@ public final class VitalsCollector
 			}
 			observeQuickPrayer(onAtTick);
 		});
+		guard("the run time", this::runTick);
 		// The first game tick with every prayer off ends the sweep.
 		prayerOffTicks = activePrayers().isEmpty() ? Math.min(999, prayerOffTicks + 1) : -1;
 		if (equipmentDue)
@@ -599,11 +600,47 @@ public final class VitalsCollector
 		justDied = false;
 	}
 
+	/** The ring of endurance's charges as core Run Energy keeps them; null = unknown. */
+	public volatile java.util.function.Supplier<Integer> enduranceCharges = () -> null;
+	private int lastEnergy = -1;
+	/** Ticks the run time stays up after the last loss: a single step costs nothing. */
+	private int losing;
+	private int runTicksLeft;
+
+	private void runTick()
+	{
+		int energy = client.getEnergy();
+		losing = energy < lastEnergy ? 2 : energy > lastEnergy ? 0 : Math.max(0, losing - 1);
+		lastEnergy = energy;
+		runTicksLeft = 0;
+		if (losing == 0)
+			return;
+		var worn = client.getItemContainer(InventoryID.WORN);
+		boolean ring = worn != null && worn.count(ItemID.RING_OF_ENDURANCE) == 1;
+		runTicksLeft = runTicks(energy, client.getWeight(), client.getBoostedSkillLevel(Skill.AGILITY),
+			client.getVarbitValue(STAMINA_ACTIVE) != 0, ring, ring ? enduranceCharges.get() : null);
+	}
+
+	/** Ticks until run energy is empty, with core Run Energy's drain; -1 = a ring of endurance with unknown charges. */
+	public static int runTicks(int energy, int weight, int agility, boolean stamina, boolean enduranceRing, Integer charges)
+	{
+		int loss = (int) ((60 + (67 * Math.min(Math.max(weight, 0), 64) / 64)) * (1 - agility / 300.0));
+		if (stamina)
+			loss *= 0.3;
+		else if (enduranceRing && charges == null)
+			return energy > 0 ? -1 : 0; // the passive needs 500 charges: no number rather than a wrong one
+		else if (enduranceRing && charges >= 500)
+			loss *= 0.85; // the ring's passive (not with a stamina)
+		return (int) Math.ceil(energy / (double) Math.max(1, loss));
+	}
+
 	private void resetStamina()
 	{
 		staminaLastUnits = -1;
 		staminaMaxTicks = 0;
 		staminaTicksSinceChange = 0;
+		lastEnergy = -1;
+		losing = runTicksLeft = 0;
 	}
 
 	/** Where the frame number stamped on each reading comes from (the plugin's BeforeRender counter). */
@@ -664,6 +701,7 @@ public final class VitalsCollector
 		guard("the stamina", () -> {
 			boolean stamina = client.getVarbitValue(STAMINA_ACTIVE) == 1;
 			b.stamina(stamina, stamina ? staminaProgress() : 0);
+			b.runTicksLeft = runTicksLeft;
 		});
 		guard("the soulreaper stacks", () -> b.soulreaper(soulreaper, client.getVarpValue(VarPlayerID.SOULREAPER_STACKS)));
 		guard("the rondache charges", () -> b.rondache(rondache, client.getVarbitValue(RONDACHE_CHARGES)));

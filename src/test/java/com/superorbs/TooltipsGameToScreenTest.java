@@ -102,7 +102,7 @@ public class TooltipsGameToScreenTest
 		g.boosted.put(net.runelite.api.Skill.AGILITY, 70);
 		g.energy(5000, true).frame();
 		Frame f = g.hoverOn(Orb.RUN).frame();
-		assertEquals(Collections.singletonList("Run to empty: 0:50 (estimate)</br>Rest to full: 2:17 (estimate)</br>Weight: 20 kg"),
+		assertEquals(Collections.singletonList("Run to empty: 0:49 (estimate)</br>Rest to full: 2:17 (estimate)</br>Weight: 20 kg"),
 			f.tooltips);
 	}
 

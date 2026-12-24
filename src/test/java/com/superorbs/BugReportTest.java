@@ -48,6 +48,21 @@ public class BugReportTest
 		return m;
 	}
 
+	/** A Bars report names the sizes; colours read as before; a text nobody expects stays out. */
+	@Test
+	public void valuesAreReadableAndFreeTextIsKeptOut()
+	{
+		ConfigManager m = manager(DEFAULTS);
+		when(m.getConfiguration(SuperOrbsConfig.GROUP, "look")).thenReturn("my own text, with a name");
+		Map<String, String> s = BugReport.settings(DEFAULTS, m);
+		assertEquals("100", s.get("barLength_HP"));
+		assertEquals("LEFT", s.get("railSide_HP"));
+		assertEquals("#FFFFFFFF", s.get("flickLineColour"));
+		assertEquals("#C8FFFFFF", s.get("compassWedgeLineColour"));
+		assertEquals("false", s.get("lowHpNotify"));
+		assertEquals("[redacted]", s.get("look"));
+	}
+
 	@Test
 	public void reportCollectorHasNoRuntimeReflectionAndDoesNotReadLocations() throws Exception
 	{

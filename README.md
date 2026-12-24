@@ -50,7 +50,7 @@ Every setting has a tooltip that says what it does and its default. The sections
 
 | Section | What is in it |
 | --- | --- |
-| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel**, **Detached minimap** and **Snap when dragging**. |
+| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel**, **Hide orbs when idle**, **Detached minimap** and **Snap when dragging**. |
 | Look | Choose Rings, Classic, Square, Rounded Square or Bars. Each bar has a length, width, rail side and rail gap setting (**Hitpoints bar length**, **Hitpoints bar width**, **Hitpoints bar rail side**, **Hitpoints bar rail gap** and the same for prayer, run and special attack). Rings and both square looks support **Ring thickness** and **Rim** (Dark, Silver or None). The square looks draw their own compass, chosen with **Compass face** (Needle, Letters ring, or Game image: the game's or your resource pack's compass art). **Full colour**, **Low colour** and **Smooth fade** for the numbers. **Show percent instead of number**, **Dim when switched off**, **Show orb icons** (Off, Inside or Inside at the top; for orbs and bars), **Hover glow** (status orbs and bars only) and **Reduced motion**. |
 | Compass | **Click a wedge to face it** (left-click a quarter of the compass ring), **Wedges follow the compass** (off: north stays at the top, a rim mark shows true north), **Wedge lines** (Always, On hover, Never), **Shade the hovered wedge**, their colours, **All four letters** and the letter colours. |
 | Hitpoints | **Hitpoint regen ring**, **Low hitpoints flash** with **Low hitpoints at**, an optional pulse, the **Next poison/venom hit line**, poison, venom and disease colours, **Colour by health** and the **Hitpoints hover tooltip**. |
@@ -82,6 +82,9 @@ instead. The two narrow arrows can be hard to see against dark ground.
 
 - **Flick line**: a line sweeps across the prayer orb once per game tick while you pray. **Flick dot**: a dot at the
   top of the ring lights at the start of each tick.
+- **Restore preview** (under **Look**, off by default): hover food or a potion in the inventory and the matching orb or bar shows
+  in a lighter colour how far it would fill you. On a full orb an over-heal shows as a band of its size at the top. The
+  numbers are RuneLite's own food and potion table, whether its Item Stats plugin is on or off.
 - **Prayer time line** shows the estimated time left or the ticks to your next lost point while you pray and the
   prayer number is visible. Existing profiles with *Small second line* enabled in Points mode migrate to *Time left*. When the text can't fit inside
   the orb, it appears below it if there is room. *Time only* shows the countdown as the main number, for example
@@ -130,6 +133,9 @@ extras (flick line and dot, flick trainer, dose ghost, the poison-hit and regen-
 
 ### Energy gauges
 
+- **Run orb text** shows the percentage. *Time left* adds how long you can keep running (on bars beside the number, if wide
+  enough) and *Time only* shows it instead, with the percentage on hover. The time is RuneLite's own Run Energy estimate and
+  shows only while your energy goes down; while you stand, walk or recover it is the percentage.
 - **Run ring** defaults to *Next percent timer*. Select *Run energy level* to track your current energy or *None*
   for a solid border with no energy fill. **Stamina time ring** shows the dose timer over either active gauge.
 - **Highlight when spec is on** lights the special attack orb’s entire fill and inner border with a steady purple
@@ -208,6 +214,12 @@ Quadrants off, since it would also draw over the ring.
 In resizable modern,
 **Hide orbs with the side panel** hides the rings while the side panel is closed, but never while your hitpoints are
 low or you were hit in the last 10 ticks. Do not rely on it in dangerous content.
+
+**Hide orbs when idle** (default Never) hides each orb or bar while it is full, while you are out of combat, or only when both
+are true. Combat starts with the first hit you give or take, blocked ones too, not when something only targets you, and
+**Idle after combat** sets how long the orbs stay after the last hit. Low or poisoned hitpoints, hitpoints lost in the last 10
+ticks, low prayer, an active prayer, low run energy and a special attack that is switched on always show. Move the mouse to an
+orb's place to see and use it, or hold Alt (RuneLite's drag hotkey) to see them all; a click on an orb you cannot see yet does nothing.
 
 <!-- Screenshot: detached minimap with the rings arranged in an arc. -->
 

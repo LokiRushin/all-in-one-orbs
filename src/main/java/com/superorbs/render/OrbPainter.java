@@ -1422,6 +1422,14 @@ public final class OrbPainter
 
 	/** The regen-potion reminder rim: the same lighter cyan as the regen-potion line. */
 	static final Color REGEN_CUE = mix(PRAYER, WHITE, 0.45);
+	/** The top edge of the restore preview's band, and the band: the orb's own liquid, much lighter (Classic: over the game's art). */
+	static final Color RESTORE_LINE = new Color(255, 255, 255, 230);
+	private static final Color RESTORE_CLASSIC = new Color(255, 255, 255, 120);
+	static Color restoreColour(OrbState s)
+	{
+		return s.classicArt == null ? mix(shadeDisc(s.discColour), WHITE, 0.5) : RESTORE_CLASSIC;
+	}
+
 	private static final int GHOST_BAND = new Color(255, 255, 255, 56).getRGB();
 	private static final int GHOST_LINE = new Color(255, 255, 255, 150).getRGB();
 	private static final int GHOST_BAND_DIM = new Color(255, 255, 255, (int) round(56 * 0.55)).getRGB();
@@ -1434,20 +1442,21 @@ public final class OrbPainter
 	private static void paintDoseGhost(int[] px, int size, OrbState s, int inner, double scale)
 	{
 		// the low flash lights the whole disc on purpose (no level-like line may sit on it: review M1)
-		if (!s.ghostLevel.isPresent() || s.flashBright)
+		boolean restore = !Double.isNaN(s.restoreFrom);
+		if (!s.ghostLevel.isPresent() || (restore ? s.solidBorder : s.flashBright))
 			return;
 		double gl = clamp(s.ghostLevel.getAsDouble());
-		double lv = clamp(s.level);
+		double lv = clamp(restore ? s.restoreFrom : s.level);
 		if (gl <= lv)
 			return;
 		int m = max(1, (int) floor(scale + 1e-9));
 		int c = size / 2;
 		int rad = radius(scale);
 		int top = (int) floor(c + inner - gl * 2 * inner);
-		int bottom = (int) floor(c + inner - lv * 2 * inner); // first row of the fill's top pixel
+		int bottom = (int) floor(c + inner - lv * 2 * inner) + (restore ? 1 : 0); // first row of the fill's top pixel, or past it
 		// dim means off: the ghost dims with the orb (x0.55), so it never outshines the fill's own level
-		int line = s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
-		int band = s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
+		int line = restore ? RESTORE_LINE.getRGB() : s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
+		int band = restore ? restoreColour(s).getRGB() : s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
 		// the flick line (drawn under this layer) keeps its columns clear: the ghost never washes it out
 		int fx0 = Integer.MIN_VALUE;
 		int fx1 = Integer.MIN_VALUE;

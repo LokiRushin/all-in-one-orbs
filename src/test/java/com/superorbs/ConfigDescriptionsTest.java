@@ -338,7 +338,7 @@ public class ConfigDescriptionsTest
 		}
 		assertFalse(keys.contains("sidebarButton"));
 		assertTrue(keys.contains("overheadIcons"));
-		assertEquals(162, itemMethods().size());      // owner 2026-12-15: + Snap when dragging
+		assertEquals(166, itemMethods().size());      // + Hide orbs when idle and its delay, Restore preview, Run orb text
 	}
 
 	@Test

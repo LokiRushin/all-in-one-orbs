@@ -53,6 +53,8 @@ public final class Vitals
 	public final boolean poisonExact;
 	public final double hpRegenProgress;
 	public final boolean hpRegenExact;
+	/** A worn Hitpoints or max cape also heals, on a clock of its own that nothing shows. */
+	public final boolean capeHeals;
 	public final double specRegenProgress;
 	public final boolean specRegenExact;
 	public final double drainProgress;
@@ -116,6 +118,7 @@ public final class Vitals
 		poisonExact = b.poisonExact;
 		hpRegenProgress = b.hpRegenProgress;
 		hpRegenExact = b.hpRegenExact;
+		capeHeals = b.capeHeals;
 		specRegenProgress = b.specRegenProgress;
 		specRegenExact = b.specRegenExact;
 		drainProgress = b.drainProgress;
@@ -177,6 +180,7 @@ public final class Vitals
 		private boolean poisonExact;
 		private double hpRegenProgress;
 		private boolean hpRegenExact;
+		private boolean capeHeals;
 		private double specRegenProgress;
 		private boolean specRegenExact;
 		private double drainProgress;
@@ -311,6 +315,12 @@ public final class Vitals
 		{
 			hpRegenProgress = progress;
 			hpRegenExact = exact;
+			return this;
+		}
+
+		public Builder capeHeals(boolean v)
+		{
+			capeHeals = v;
 			return this;
 		}
 

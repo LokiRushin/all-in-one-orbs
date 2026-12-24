@@ -15,22 +15,6 @@ import static com.superorbs.model.Palette.*;
 import static java.awt.Color.*;
 import static java.awt.RenderingHints.*;
 import static java.lang.Math.*;
-import com.superorbs.Failsafe;
-import com.superorbs.model.RingThickness;
-import com.superorbs.model.RimStyle;
-import com.superorbs.model.Lane;
-import com.superorbs.model.Orb;
-import com.superorbs.model.Palette;
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.FontMetrics;
-import java.awt.Graphics2D;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
-import java.awt.AlphaComposite;
-import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
 
 /**
  * Draws one ring-style orb (spec section 4, "Look v2"): a flat solid disc and every ring layer rasterised by our own anti-aliased coverage test (Java2D only does the text and the flick line); near-black outline, track + value ring,
@@ -144,6 +128,8 @@ public final class OrbPainter
 		HOVER_GLOWS.clear();
 		FLAT.clear();
 		SHAPED.clear();
+		COVER.clear();
+		COMPASS_KITS.clear();
 		SquareBands.clearCache();
 	}
 	/**
@@ -331,7 +317,15 @@ public final class OrbPainter
 		}
 	}
 
-	static int argb(Color c, double alpha)
+	/** The breathing rim's colour now (rings and bars). */
+	static int rimColour(OrbState s, long nowMs, boolean reducedMotion)
+	{
+		double a = reducedMotion ? 0.40 : 0.375 - 0.175 * cos(2 * PI * nowMs / 1800.0);
+		// the regen-potion reminder: the regen line's lighter cyan, fainter than the warnings
+		return s.breathing == OrbState.Breathing.SOFT ? argb(REGEN_CUE, a * 0.7) : argb(s.breathing == OrbState.Breathing.RED ? HP_LOW : HP_MID, a);
+	}
+
+	private static int argb(Color c, double alpha)
 	{
 		return (((int) round(255 * clamp(alpha)) & 255) << 24) | (c.getRGB() & 0xFFFFFF);
 	}
@@ -625,8 +619,7 @@ public final class OrbPainter
 		try
 		{
 			force("paint.text");
-			paintText(g, s, cx, cy + (!classic && s.icon != null && s.iconTop ? iconTopShift(inner) : 0), scale, inner, o,
-				labelRoom);
+			paintText(g, s, cx, cy, scale, inner, o, labelRoom);
 		}
 		catch (RuntimeException | LinkageError e)
 		{
@@ -643,6 +636,17 @@ public final class OrbPainter
 	private static void paintCompass(Graphics2D g, OrbState s, int cx, int cy, double scale)
 	{
 		force("paint.fill");
+		if (s.icon == null)
+		{
+			// the game's own compass lies under this picture: a rim round it, whatever our size, and the wedges over it
+			int own = (s.compassDiameter + 1) / 2;
+			int edge = s.customRing || s.rim != RimStyle.NONE ? 2 : 0;
+			if (edge > 0 && own < pad(scale))
+				g.drawImage(frame(own + 1, edge, 0, s.rim, s.shape, s.customRing ? s.ringColour : null).frame, cx - own - 1, cy - own - 1, null);
+			if (s.compassWedges != null)
+				paintCompassWedges(g, s, cx, cy, scale, own + 1, own - 1, edge);
+			return;
+		}
 		int radius = radius(scale);
 		int rimWidth = s.customRing ? outline(scale) : rimWidth(scale, s.rim);
 		int inner = radius - rimWidth;
@@ -657,12 +661,13 @@ public final class OrbPainter
 		{
 			art.translate(cx, cy);
 			art.clip(s.shape.outline(radius, inner));
-			art.setRenderingHint(KEY_INTERPOLATION, VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+			// whole pixels on a quarter turn; at the angles between they would tear the needle into loose pixels
+			art.setRenderingHint(KEY_INTERPOLATION, abs(IEEEremainder(s.iconRotation, PI / 2)) < 1e-6 ? VALUE_INTERPOLATION_NEAREST_NEIGHBOR : VALUE_INTERPOLATION_BILINEAR);
 			if (s.mapBackground != null && !s.customDisc)
 			{
 				art.drawImage(s.mapBackground, -inner, -inner, 2 * inner, 2 * inner, null);
 			}
-			if (s.orb == Orb.COMPASS && !gameArt(s))
+			if (!gameArt(s))
 			{
 				// the square looks: a flat needle face that matches the number squares (owner pick A, 2026-12-08)
 				if (s.compassLetters)
@@ -675,7 +680,7 @@ public final class OrbPainter
 					paintNeedleFace(art, s, inner, scale, s.compassWedges == null || !s.compassWedges.allLetters);
 				}
 			}
-			else if (s.orb == Orb.COMPASS)
+			else
 			{
 				if (s.shape != OrbShape.CIRCLE && !s.customDisc)
 				{
@@ -686,7 +691,8 @@ public final class OrbPainter
 				// The native widget uses a circular mask and rotates the texture around (25, 25) in its source.
 				int sourceRadius = max(1, s.compassDiameter / 2);
 				int artRadius = s.customDisc ? max(1, inner - outline(scale)) : inner;
-				art.clip(OrbShape.CIRCLE.outline(artRadius, artRadius));
+				if (s.shape != OrbShape.CIRCLE || artRadius != inner)
+					art.clip(OrbShape.CIRCLE.outline(artRadius, artRadius));
 				art.rotate(s.iconRotation);
 				art.scale((double) artRadius / sourceRadius, (double) artRadius / sourceRadius);
 				art.drawImage(s.icon, -s.icon.getWidth() / 2, -s.icon.getHeight() / 2, null);
@@ -696,7 +702,7 @@ public final class OrbPainter
 		{
 			art.dispose();
 		}
-		if (s.orb == Orb.COMPASS && s.compassWedges != null)
+		if (s.compassWedges != null)
 		{
 			paintCompassWedges(g, s, cx, cy, scale, radius, inner, rimWidth);
 		}
@@ -734,6 +740,8 @@ public final class OrbPainter
 		{
 			face.dispose();
 		}
+		if (w.followFace)
+			return;
 		var rim = (Graphics2D) g.create();
 		try
 		{
@@ -756,26 +764,14 @@ public final class OrbPainter
 	private static void paintWedgeLetters(Graphics2D g, OrbState s, CompassWedges w, int inner, double scale)
 	{
 		boolean dark = !gameArt(s) && !w.customLetters;
+		int edge = dark ? 1 : 0;
 		var kit = compassKit(scale, inner);
-		var box = kit.crisp.createGlyphVector(g.getFontRenderContext(), "W").getVisualBounds();
-		double half = max(box.getWidth(), box.getHeight()) / 2 + (dark ? kit.crispEdge : 0);
-		double ring = min(gameArt(s) ? inner * CompassWedges.LETTER_RADIUS : 39 * kit.u, inner - half - max(1, kit.u));
-		var t = (Graphics2D) g.create();
-		try
+		double ring = min(gameArt(s) ? inner * CompassWedges.LETTER_RADIUS : 39 * kit.u, inner - kit.half - edge * kit.crispEdge - max(1, kit.u));
+		for (int k = 0; k < letters(inner); k++)
 		{
-			if (s.dimmed)
-				t.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
-			for (int k = 0; k < letters(inner); k++)
-			{
-				double a = w.wedgeRotation() + k * PI / 2;
-				var letter = crispGlyph(t, kit.crisp, CompassWedges.LETTERS[k], sin(a) * ring, -cos(a) * ring);
-				var colour = dark ? (k == 0 ? LETTER_NORTH : LETTER) : k == 0 ? w.northLetter : w.otherLetter;
-				paintCrisp(t, letter, dark ? kit.crispEdge : 0, colour);
-			}
-		}
-		finally
-		{
-			t.dispose();
+			double a = w.wedgeRotation() + k * PI / 2;
+			var letter = kit.letter(k, edge, dark ? (k == 0 ? LETTER_NORTH : LETTER) : k == 0 ? w.northLetter : w.otherLetter);
+			letter.paint(g, letter.at(sin(a) * ring, -cos(a) * ring));
 		}
 	}
 
@@ -793,6 +789,9 @@ public final class OrbPainter
 		final Font crisp;
 		/** Their outline, whole pixels wide. */
 		final int crispEdge;
+		/** Half of the widest letter's longer side. */
+		final double half;
+		private final Map<Long, Letter> letters = new ConcurrentHashMap<>();
 		final BasicStroke tickStroke;
 		final BasicStroke needleEdge;
 		final BasicStroke ringStroke;
@@ -808,6 +807,7 @@ public final class OrbPainter
 			int times = max(1, (int) round(15 * u / base.getSize2D()));
 			crisp = times == 1 ? base : base.deriveFont(base.getSize2D() * times);
 			crispEdge = times * max(1, (int) round(base.getSize2D() / BASE_FONT_SIZE));
+			half = letter(3, 1, LETTER).half;
 			tickStroke = new BasicStroke((float) max(1, 3 * u), BasicStroke.CAP_ROUND,
 										 BasicStroke.JOIN_ROUND);
 			needleEdge = new BasicStroke((float) max(1, 1.5 * u));
@@ -833,6 +833,57 @@ public final class OrbPainter
 			south.lineTo(-11 * u, 0);
 			south.closePath();
 		}
+
+		/** N, E, S or W (0 to 3) in this colour, with ({@code edge} 1) or without its outline. */
+		Letter letter(int k, int edge, Color fill)
+		{
+			long key = ((long) fill.getRGB() << 8) | k << 1 | edge;
+			var letter = letters.get(key);
+			if (letter == null)
+			{
+				if (letters.size() > 32)
+					letters.clear(); // a colour being picked
+				letter = new Letter(crisp, CompassWedges.LETTERS[k], edge * crispEdge, fill);
+				letters.put(key, letter);
+			}
+			return letter;
+		}
+	}
+
+	/** A crisp letter, painted once: it is upright and on whole pixels wherever it goes, so then it is only copied. */
+	static final class Letter
+	{
+		private final BufferedImage image;
+		private final Rectangle box;
+		private final int edge;
+		private final double x, y;
+		final double half;
+		Letter(Font font, String text, int edge, Color fill)
+		{
+			this.edge = edge;
+			var glyph = font.createGlyphVector(FRC, text);
+			var bounds = glyph.getVisualBounds();
+			x = bounds.getCenterX();
+			y = bounds.getCenterY();
+			half = max(bounds.getWidth(), bounds.getHeight()) / 2;
+			box = glyph.getOutline().getBounds();
+			image = new BufferedImage(box.width + 2 * edge, box.height + 2 * edge, BufferedImage.TYPE_INT_ARGB);
+			var g = image.createGraphics();
+			paintCrisp(g, glyph.getOutline(edge - box.x, edge - box.y), edge, fill);
+			g.dispose();
+		}
+
+		/** The letter's box when centred here, on whole pixels (half a pixel off, its thin strokes fade). */
+		Rectangle at(double cx, double cy)
+		{
+			// a hair more, so the noise of a sine never decides an exact half
+			return new Rectangle(box.x + (int) round(cx - x + 1e-9), box.y + (int) round(cy - y + 1e-9), box.width, box.height);
+		}
+
+		void paint(Graphics2D g, Rectangle at)
+		{
+			g.drawImage(image, at.x - edge, at.y - edge, null);
+		}
 	}
 
 	private static final Map<Integer, CompassKit> COMPASS_KITS = new ConcurrentHashMap<>();
@@ -852,7 +903,6 @@ public final class OrbPainter
 	}
 
 	private static final Color HUB = new Color(25, 25, 25);
-	private static final String[] COMPASS_NAMES = {"N", "E", "S", "W"};
 	private static final Color LETTER_RING = new Color(90, 95, 100);
 	private static final Color NEEDLE_FACE = new Color(35, 39, 44);
 	private static final Color NEEDLE_NORTH = new Color(205, 30, 35);
@@ -875,8 +925,6 @@ public final class OrbPainter
 		var r = (Graphics2D) g.create();
 		try
 		{
-			if (s.dimmed)
-				r.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
 			r.rotate(s.iconRotation);
 			var kit = compassKit(scale, inner);
 			double u = kit.u;
@@ -906,11 +954,10 @@ public final class OrbPainter
 			if (!northLetter)
 				return;
 			// the N sits past the north tip and stays upright while it circles
-			var box = kit.crisp.createGlyphVector(r.getFontRenderContext(), "N").getVisualBounds();
+			var letter = kit.letter(0, 1, WHITE);
 			// in-game sizes are small: keep the whole letter inside the face (live check 2026-12-08)
-			double ring = min(39 * u, inner - max(box.getWidth(), box.getHeight()) / 2 - kit.crispEdge - max(1, u));
-			r.rotate(-s.iconRotation);
-			paintCrisp(r, crispGlyph(r, kit.crisp, "N", sin(s.iconRotation) * ring, -cos(s.iconRotation) * ring), kit.crispEdge, WHITE);
+			double ring = min(39 * u, inner - letter.half - kit.crispEdge - max(1, u));
+			letter.paint(g, letter.at(sin(s.iconRotation) * ring, -cos(s.iconRotation) * ring));
 		}
 		finally
 		{
@@ -942,33 +989,32 @@ public final class OrbPainter
 		var r = (Graphics2D) g.create();
 		try
 		{
-			if (s.dimmed)
-				r.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
 			var kit = compassKit(scale, inner);
 			double u = kit.u;
-			Font font = kit.crisp;
-			var letterBox = font.createGlyphVector(r.getFontRenderContext(), "W").getVisualBounds();
-			double half = max(letterBox.getWidth(), letterBox.getHeight()) / 2 + kit.crispEdge;
+			double half = kit.half + kit.crispEdge;
 			// the letters sit on the ring and must stay whole inside the face at the small in-game sizes too
 			double ring = min(36 * u, inner - half - max(1, u));
-			var names = COMPASS_NAMES;
+			var w = s.compassWedges;
+			boolean chosen = w != null && w.customLetters;
 			// held-still wedges keep the letters with them (N at the top); the needle still shows true north
-			double letterTurn = s.compassWedges == null ? s.iconRotation : s.compassWedges.wedgeRotation();
-			var letters = new Shape[letters(inner)];
-			var clear = new Area(new Rectangle(-2 * inner, -2 * inner, 4 * inner, 4 * inner));
+			double letterTurn = w == null ? s.iconRotation : w.wedgeRotation();
+			var letters = new Letter[letters(inner)];
+			var at = new Rectangle[letters.length];
+			var clear = new Area(new Rectangle(-inner, -inner, 2 * inner, 2 * inner));
 			for (int k = 0; k < letters.length; k++)
 			{
 				double a = letterTurn + k * PI / 2;
-				letters[k] = crispGlyph(r, font, names[k], sin(a) * ring, -cos(a) * ring);
-				var b = letters[k].getBounds();
-				int e = kit.crispEdge + 1;
-				clear.subtract(new Area(new Rectangle(b.x - e, b.y - e, b.width + 2 * e, b.height + 2 * e)));
+				letters[k] = kit.letter(k, 1, chosen ? (k == 0 ? w.northLetter : w.otherLetter) : k == 0 ? LETTER_NORTH : LETTER);
+				at[k] = letters[k].at(sin(a) * ring, -cos(a) * ring);
+				var b = new Rectangle(at[k]);
+				b.grow(kit.crispEdge + 1, kit.crispEdge + 1);
+				clear.subtract(new Area(b));
 			}
 			// ring and needle stop at the letters: nothing of them shows between a letter's strokes
 			var under = (Graphics2D) r.create();
 			try
 			{
-				under.clip(clear);
+				under.setClip(clear);
 				under.setColor(LETTER_RING);
 				under.setStroke(kit.ringStroke);
 				under.draw(new Ellipse2D.Double(-ring, -ring, 2 * ring, 2 * ring));
@@ -987,13 +1033,8 @@ public final class OrbPainter
 			{
 				under.dispose();
 			}
-			var w = s.compassWedges;
-			boolean chosen = w != null && w.customLetters;
 			for (int k = 0; k < letters.length; k++)
-			{
-				paintCrisp(r, letters[k], kit.crispEdge, chosen ? (k == 0 ? w.northLetter : w.otherLetter)
-					: k == 0 ? LETTER_NORTH : LETTER);
-			}
+				letters[k].paint(r, at[k]);
 		}
 		finally
 		{
@@ -1010,26 +1051,8 @@ public final class OrbPainter
 	/** The game font's native size (RuneLite's small RuneScape font); a multiple of it draws whole pixels. */
 	private static final float BASE_FONT_SIZE = 16f;
 
-	/** The colour of the control faces' letters (the compass's E S W, the XP control's "XP") until one is chosen. */
-	public static final Color CONTROL_LETTER = LETTER;
-
-	/**
-	 * The text's outline centred on (cx, cy) in this graphics' space, its origin on a whole device pixel (owner
-	 * 2026-12-12: only the E, which happened to sit on whole pixels, looked crisp).
-	 */
-	static Shape crispGlyph(Graphics2D g, Font font, String text, double cx, double cy)
-	{
-		var glyph = font.createGlyphVector(g.getFontRenderContext(), text);
-		var box = glyph.getVisualBounds();
-		var t = g.getTransform();
-		double tx = t.getTranslateX(), ty = t.getTranslateY();
-		float ox = (float) (round(tx + cx - box.getCenterX()) - tx);
-		float oy = (float) (round(ty + cy - box.getCenterY()) - ty);
-		return glyph.getOutline(ox, oy);
-	}
-
 	/** A crisp letter: no smoothing, a whole-pixel black outline on all eight sides, then the fill. */
-	static void paintCrisp(Graphics2D g, Shape letter, int edge, Color fill)
+	private static void paintCrisp(Graphics2D g, Shape letter, int edge, Color fill)
 	{
 		var t = (Graphics2D) g.create();
 		try
@@ -1088,15 +1111,6 @@ public final class OrbPainter
 		}
 		try
 		{
-			force("paint.cost");
-			paintCostMark(px, size, s, inner, scale);
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.cost", e);
-		}
-		try
-		{
 			force("paint.ghost");
 			paintDoseGhost(px, size, s, inner, scale);
 		}
@@ -1120,6 +1134,16 @@ public final class OrbPainter
 		catch (RuntimeException | LinkageError e)
 		{
 			report(LOG, "paint.ring", e);
+		}
+		// after the ring, which would cut the tick on its filled side
+		try
+		{
+			force("paint.cost");
+			paintCostMark(px, size, s, inner, scale);
+		}
+		catch (RuntimeException | LinkageError e)
+		{
+			report(LOG, "paint.cost", e);
 		}
 		try
 		{
@@ -1175,15 +1199,7 @@ public final class OrbPainter
 			force("paint.rim");
 			if (s.breathing != OrbState.Breathing.NONE)
 			{
-				double a = reducedMotion ? 0.40 : 0.375 - 0.175 * cos(2 * PI * nowMs / 1800.0);
-				var base = s.breathing == OrbState.Breathing.RED ? HP_LOW : HP_MID;
-				if (s.breathing == OrbState.Breathing.SOFT)
-				{
-					// the regen-potion reminder: the regen line's lighter cyan, fainter than the warnings
-					base = REGEN_CUE;
-					a *= 0.7;
-				}
-				band(px, size, s.shape, rad, rad + 2 * o + 2 + LANE_EXTRA, pad, argb(base, a), 1, false);
+				band(px, size, s.shape, rad, rad + 2 * o + 2 + LANE_EXTRA, pad, rimColour(s, nowMs, reducedMotion), 1, false);
 			}
 		}
 		catch (RuntimeException | LinkageError e)
@@ -1242,11 +1258,6 @@ public final class OrbPainter
 	}
 
 	/** The dark disc above the fill level. */
-	public static Color emptyColour()
-	{
-		return EMPTY;
-	}
-
 	static Color emptyColour(OrbState s)
 	{
 		if (!s.customDisc)
@@ -1284,7 +1295,7 @@ public final class OrbPainter
 		if (s.customDisc)
 		{
 			int effects = (s.dimmed ? 1 : 0) | (s.flashBright ? 2 : 0) | (s.armedHalo ? 4 : 0);
-			colours = (1L << 61) | ((long) effects << 24) | (s.discColour.getRGB() & 0xFFFFFFL);
+			colours = (1L << 61) | round(s.pulse * 30) << 27 | ((long) effects << 24) | (s.discColour.getRGB() & 0xFFFFFFL);
 		}
 		long key = ((long) s.shape.ordinal() << 62) | ((long) base << 48) | ((long) rad << 42)
 			| ((long) steps << 32) | colours;
@@ -1293,53 +1304,53 @@ public final class OrbPainter
 			WIPES.incrementAndGet();
 			FLAT.clear();
 		}
-		BufferedImage cached = FLAT.get(key);
-		return cached != null ? cached : FLAT.computeIfAbsent(key, k ->
+		var cached = FLAT.get(key);
+		return cached != null ? cached : FLAT.computeIfAbsent(key, k -> drawDisc(s, base, rad, col, steps));
+	}
+
+	private static BufferedImage drawDisc(OrbState s, int base, int rad, Color col, int steps)
+	{
+		REBUILDS.incrementAndGet();
+		int size = 2 * rad;
+		var img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+		var px = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
+		int n = FLAT_SUB;
+		var empty = emptyColour(s);
+		// y (in sprite pixels from the top) where the fill starts
+		double top = 2 * rad - steps / (double) FLAT_SUB;
+		double ea = empty.getAlpha() / 255.0;
+		double fa = col.getAlpha() / 255.0;
+		var cover = coverage(s.shape, base, rad);
+		for (int y = 0; y < size; y++)
 		{
-			REBUILDS.incrementAndGet();
-			int size = 2 * rad;
-			BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-			int[] px = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
-			int n = FLAT_SUB;
-			Color empty = emptyColour(s);
-			// y (in sprite pixels from the top) where the fill starts
-			double top = 2 * inner - steps / (double) FLAT_SUB;
-			double ea = empty.getAlpha() / 255.0;
-			double fa = col.getAlpha() / 255.0;
-			byte[] cover = coverage(s.shape, base, rad);
-			for (int y = 0; y < size; y++)
+			for (int x = 0; x < size; x++)
 			{
-				for (int x = 0; x < size; x++)
+				double sumA = 0, sumR = 0, sumG = 0, sumB = 0;
+				int sample = (y * size + x) * n;
+				for (int sy = 0; sy < n; sy++)
 				{
-					double sumA = 0, sumR = 0, sumG = 0, sumB = 0;
-					int sample = (y * size + x) * n;
-					for (int sy = 0; sy < n; sy++)
-					{
-						int cnt = cover[sample + sy];
-						if (cnt == 0)
-						{
-							continue;
-						}
-						boolean filled = y + (sy + 0.5) / n >= top;
-						Color c = filled ? col : empty;
-						double a = (filled ? fa : ea) * cnt;
-						sumA += a;
-						sumR += a * c.getRed();
-						sumG += a * c.getGreen();
-						sumB += a * c.getBlue();
-					}
-					if (sumA > 0)
-					{
-						int a = (int) Math.round(255.0 * sumA / (n * n));
-						int r = (int) Math.round(sumR / sumA);
-						int g = (int) Math.round(sumG / sumA);
-						int bl = (int) Math.round(sumB / sumA);
-						px[y * size + x] = (a << 24) | (r << 16) | (g << 8) | bl;
-					}
+					int cnt = cover[sample + sy];
+					if (cnt == 0)
+						continue;
+					boolean filled = y + (sy + 0.5) / n >= top;
+					var c = filled ? col : empty;
+					double a = (filled ? fa : ea) * cnt;
+					sumA += a;
+					sumR += a * c.getRed();
+					sumG += a * c.getGreen();
+					sumB += a * c.getBlue();
+				}
+				if (sumA > 0)
+				{
+					int a = (int) round(255.0 * sumA / (n * n));
+					int r = (int) round(sumR / sumA);
+					int g = (int) round(sumG / sumA);
+					int bl = (int) round(sumB / sumA);
+					px[y * size + x] = (a << 24) | (r << 16) | (g << 8) | bl;
 				}
 			}
-			return img;
-		});
+		}
+		return img;
 	}
 
 	private static final Map<Integer, byte[]> COVER = new ConcurrentHashMap<>();
@@ -1532,7 +1543,7 @@ public final class OrbPainter
 			c = s.discColour;
 			break;
 		case REGEN_POTION:
-			c = mix(PRAYER, WHITE, 0.45);
+			c = REGEN_CUE;
 			break;
 		default:
 			c = s.ringColour;
@@ -1857,7 +1868,7 @@ public final class OrbPainter
 	/** What the number sits on: the fill when it reaches the middle of the disc, the dark disc otherwise. */
 	static Color behindNumber(OrbState s)
 	{
-		return !s.solidBorder && (s.armedHalo || s.flashBright || s.level >= 0.5) ? discColour(s) : emptyColour(s);
+		return (!s.solidBorder || s.shape == OrbShape.BAR) && (s.armedHalo || s.flashBright || s.level >= 0.5) ? discColour(s) : emptyColour(s);
 	}
 
 	private static final Map<Font, Map<String, Rectangle>> SHAPED = new ConcurrentHashMap<>();
@@ -1900,10 +1911,15 @@ public final class OrbPainter
 	/** True when the second text line (time left, ticks) fits the disc at this scale: the numbers behind the tooltips. */
 	public static boolean showsSecondLine(OrbState s, double scale)
 	{
+		return twoLinesFit(s, scale, discRadius(s, scale));
+	}
+
+	/** Both text lines, centred, stay within this radius. */
+	private static boolean twoLinesFit(OrbState s, double scale, int reach)
+	{
 		if (s.secondLine.isEmpty())
 			return false;
 		int o = outline(scale);
-		int inner = discRadius(s, scale);
 		boolean outlined = s.textOutline || flickLineActive(s) || lightDisc(s) || s.icon != null || s.classicArt != null;
 		Font font = gameFont(scale);
 		var b1 = shapedBounds(font, s.text);
@@ -1912,8 +1928,8 @@ public final class OrbPainter
 		int total = b1.height + gap + b2.height;
 		int top = -total / 2;
 		int rad = radius(scale);
-		return fits(b1, -b1.width / 2, top, o, outlined, s.shape, rad, inner)
-			&& fits(b2, -b2.width / 2, top + b1.height + gap, o, outlined, s.shape, rad, inner);
+		return fits(b1, -b1.width / 2, top, o, outlined, s.shape, rad, reach)
+			&& fits(b2, -b2.width / 2, top + b1.height + gap, o, outlined, s.shape, rad, reach);
 	}
 
 	/**
@@ -1945,35 +1961,6 @@ public final class OrbPainter
 		return max(0, rimEnd(scale) + 1 + o + b.height - pad(scale));
 	}
 
-	/**
-	 * The box of the under-ring label as it is drawn for this state (the extra line does not fit the disc and the label
-	 * has room), or null: an overlay's reported size includes it, so nothing is drawn outside its box.
-	 */
-	public static Rectangle labelDrawn(OrbState s, int cx, int cy, double scale,
-									   Predicate<Rectangle> labelRoom)
-	{
-		if (s.secondLine.isEmpty() || showsSecondLine(s, scale))
-			return null;
-		var box = labelBox(s, cx, cy, scale);
-		return box != null && labelRoom.test(box) ? box : null;
-	}
-
-	/** True when the box lies clear of every ring here (each ring's square; its outermost band counts). */
-	public static boolean clearOfRings(Rectangle box, Iterable<Rectangle> rings)
-	{
-		return clearOfRings(box, rings, OrbShape.CIRCLE);
-	}
-
-	public static boolean clearOfRings(Rectangle box, Iterable<Rectangle> rings, OrbShape shape)
-	{
-		for (Rectangle r : rings)
-		{
-			if (shape.intersects(r, box, outerReach(r.width / 2)))
-				return false;
-		}
-		return true;
-	}
-
 	private static void paintText(Graphics2D g, OrbState s, int cx, int cy, double scale, int inner, int o,
 								  Predicate<Rectangle> labelRoom)
 	{
@@ -1987,19 +1974,26 @@ public final class OrbPainter
 		g.setFont(font);
 		var b1 = shapedBounds(font, s.text);
 		int gap = o + 1; // shadow row + one clear row
+		int shift = textShift(s, inner);
 		Rectangle b2 = null;
-		boolean two = !s.secondLine.isEmpty();
-		if (two)
+		boolean two = false;
+		Rectangle label = null;
+		if (!s.secondLine.isEmpty())
 		{
 			try
 			{
 				force("paint.second");
 				b2 = shapedBounds(font, s.secondLine);
-				int total = b1.height + gap + b2.height;
-				int top = -total / 2;
-				int rad = radius(scale);
-				two = fits(b1, -b1.width / 2, top, o, outlined, s.shape, rad, inner)
-					&& fits(b2, -b2.width / 2, top + b1.height + gap, o, outlined, s.shape, rad, inner);
+				// both lines in the disc; when they do not fit there, or an icon at the top leaves room for one, the second
+				// goes under the ring; with something in the way there, both go in the orb, over its icon or a little of its ring
+				boolean inside = showsSecondLine(s, scale);
+				if (!inside || shift != 0)
+				{
+					label = labelBox(s, cx, cy, scale);
+					if (!labelRoom.test(label))
+						label = null;
+				}
+				two = label == null && (inside || twoLinesFit(s, scale, radius(scale)));
 			}
 			catch (RuntimeException | LinkageError e)
 			{
@@ -2013,25 +2007,19 @@ public final class OrbPainter
 		{
 			int total = b1.height + gap + b2.height;
 			int top = cy - total / 2;
-			drawText(g, s.text, cx, top - b1.y, o, m, c1, outlined, contrast(s));
-			drawText(g, s.secondLine, cx, top + b1.height + gap - b2.y, o, m, c2, outlined, contrast(s));
+			drawText(g, s.text, cx, top - b1.y, m, c1, outlined, contrast(s));
+			drawText(g, s.secondLine, cx, top + b1.height + gap - b2.y, m, c2, outlined, contrast(s));
 		}
 		else
 		{
-			int top = cy - b1.height / 2;
-			drawText(g, s.text, cx, top - b1.y, o, m, c1, outlined, contrast(s));
-			if (!s.secondLine.isEmpty())
+			int top = cy + shift - b1.height / 2;
+			drawText(g, s.text, cx, top - b1.y, m, c1, outlined, contrast(s));
+			if (label != null)
 			{
-				// too big for the disc at this size: a small label just under the ring instead (never over another ring)
 				try
 				{
 					force("paint.label");
-					var box = labelBox(s, cx, cy, scale);
-					if (box != null && labelRoom.test(box))
-					{
-						var lb = shapedBounds(font, s.secondLine);
-						drawText(g, s.secondLine, cx, box.y + o - lb.y, o, m, c2, outlined, true);
-					}
+					drawText(g, s.secondLine, cx, label.y + o - b2.y, m, c2, outlined, true);
 				}
 				catch (RuntimeException | LinkageError e)
 				{
@@ -2050,19 +2038,19 @@ public final class OrbPainter
 	}
 
 	/** How far the number moves down when the icon is at the top. */
-	static int iconTopShift(int inner)
+	private static int textShift(OrbState s, int inner)
 	{
-		return (int) round(inner * 0.3);
+		return s.classicArt == null && s.icon != null && s.iconTop ? (int) round(inner * 0.3) : 0;
 	}
 
-		static void drawText(Graphics2D g, String text, int cx, int baseline, int o, int m, Color colour, boolean outlined, boolean contrast)
+	static void drawText(Graphics2D g, String text, int cx, int baseline, int m, Color colour, boolean outlined, boolean contrast)
 	{
+		// the outline and the shadow hug the digits: offset by the font multiple m (1 px strokes = 1 px away)
 		var fm = g.getFontMetrics();
 		int x = cx - round(fm.stringWidth(text) / 2f);
 		g.setColor(contrast && darkText(colour) ? WHITE : SHADOW);
 		if (outlined)
 		{
-			// the outline hugs the digits: offset by the font multiple (1 px font = 1 px outline), not by o
 			g.drawString(text, x + m, baseline);
 			g.drawString(text, x - m, baseline);
 			g.drawString(text, x, baseline + m);
@@ -2070,7 +2058,7 @@ public final class OrbPainter
 		}
 		else
 		{
-			g.drawString(text, x + o, baseline + o);
+			g.drawString(text, x + m, baseline + m);
 		}
 		g.setColor(colour);
 		g.drawString(text, x, baseline);

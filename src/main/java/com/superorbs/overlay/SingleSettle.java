@@ -9,17 +9,6 @@ import java.util.function.*;
 import static com.superorbs.model.Orb.*;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
-import com.superorbs.layout.CanvasPlacement;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.function.Function;
 
 /**
  * Keeps the single rings apart, frame by frame ({@link SingleSpots}). A ring that would lie on another one is moved
@@ -99,30 +88,6 @@ public final class SingleSettle
 		return new ArrayList<>(order);
 	}
 
-	/**
-	 * @param singles the single ring overlays
-	 * @param buttons the game's click button sizes per orb
-	 * @param below   per orb, pixels its overlay box reaches below the pad box (the reserved label strip)
-	 * @return true when the planned canvas centre of an orb changed
-	 */
-	public boolean settle(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
-						  ToIntFunction<Orb> below, int scalePercent, int cw, int ch, OrbShape shape,
-						  double gap, List<Rectangle> compass, List<Rectangle> controls,
-						  SingleOrbDrag.Motion drag)
-	{
-		return settle(singles, buttons, below, o -> scalePercent, cw, ch, shape, gap, compass, controls, drag);
-	}
-
-	/** @param scalePercent per orb, the scale it is drawn at (each orb's own size, owner request 2026-12-08) */
-	public boolean settle(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
-						  ToIntFunction<Orb> below, ToIntFunction<Orb> scalePercent, int cw, int ch,
-						  OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
-						  SingleOrbDrag.Motion drag)
-	{
-		return settleFootprints(singles, buttons, below,
-			o -> Footprint.orb(OrbPainter.scaleOf(scalePercent.applyAsInt(o))), cw, ch, shape, gap, compass, controls, drag);
-	}
-
 	/** @param footprint per orb, what it takes up: a round orb at its own size, or a bar (the Bars look) */
 	private List<Rectangle> barsAvoid = emptyList();
 	/** What bars (not orbs) also keep clear of in the next settles: the visible minimap. */
@@ -136,6 +101,19 @@ public final class SingleSettle
 	public void autoAvoid(List<Rectangle> parts)
 	{
 		autoAvoid = parts == null ? Collections.<Rectangle>emptyList() : parts;
+	}
+
+	/** An orb of this layout is missing: look for a free spot on the whole canvas, and correct a move that did not land. */
+	private boolean rescue;
+	private final Map<Orb, Integer> corrected = new EnumMap<>(Orb.class);
+	public void rescue(boolean on)
+	{
+		if (rescue == on)
+			return;
+		rescue = on;
+		corrected.clear();
+		stuck.clear();
+		stuckAt.clear();
 	}
 
 	/** Edges a dragged bar also snaps to: the open side panel (owner, live 2026-12-12). */
@@ -338,44 +316,6 @@ public final class SingleSettle
 		return ((-overlaps * 64L + touches) * 64L + lined) * step;
 	}
 
-	/**
-	 * Owner, live 2026-12-12: a dragged bar within {@code within} pixels of another face (or a side panel edge) snaps
-	 * flush beside it, and the matching edge lines up (tops, bottoms, sides). Each axis snaps on its own, nearest first.
-	 */
-	static Point snap(Point centre, Footprint f, List<Rectangle> targets, int within, int cw, int ch)
-	{
-		Rectangle d = f.face(centre);
-		int bestX = within + 1;
-		int bestY = within + 1;
-		for (Rectangle t : targets)
-		{
-			int gapY = Math.max(0, Math.max(t.y - (d.y + d.height), d.y - (t.y + t.height)));
-			int gapX = Math.max(0, Math.max(t.x - (d.x + d.width), d.x - (t.x + t.width)));
-			if (gapY <= within)
-			{
-				for (int dx : new int[] {t.x + t.width - d.x, t.x - (d.x + d.width), t.x - d.x, t.x + t.width - (d.x + d.width)})
-				{
-					if (Math.abs(dx) < Math.abs(bestX))
-					{
-						bestX = dx;
-					}
-				}
-			}
-			if (gapX <= within)
-			{
-				for (int dy : new int[] {t.y + t.height - d.y, t.y - (d.y + d.height), t.y - d.y, t.y + t.height - (d.y + d.height)})
-				{
-					if (Math.abs(dy) < Math.abs(bestY))
-					{
-						bestY = dy;
-					}
-				}
-			}
-		}
-		Point out = new Point(centre.x + (Math.abs(bestX) <= within ? bestX : 0), centre.y + (Math.abs(bestY) <= within ? bestY : 0));
-		return SingleSpots.clamp(out, f, 0, cw, ch);
-	}
-
 	public boolean settleFootprints(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
 									ToIntFunction<Orb> below, Function<Orb, Footprint> footprint, int cw, int ch,
 									OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
@@ -478,6 +418,16 @@ public final class SingleSettle
 			var e = expect.get(o);
 			if (e != null && m != null && m.equals(pref) && !e.equals(r[1]))
 			{
+				if (rescue && corrected.merge(o, 1, Integer::sum) <= 30)
+				{
+					// its own spot lay past the canvas edge, so RuneLite's clamp was counted into the move: take it out (a clamped spot shows only part of it)
+					var next = new Point(pref.x + e.x - r[1].x, pref.y + e.y - r[1].y);
+					mine.put(o, next);
+					s.setPreferredLocation(next);
+					moves.put(o, new Point(e.x + f.faceWidth / 2, e.y + f.faceHeight / 2));
+					ready = false;
+					continue;
+				}
 				// our move did not land where it should: give the ring its own spot back and leave it there
 				stuck.put(o, new Point(w));
 				stuckAt.remove(o);
@@ -504,7 +454,7 @@ public final class SingleSettle
 			strips.put(o, below.applyAsInt(o));
 		}
 		List<Object> key = Arrays.asList(new ArrayList<>(order), new EnumMap<>(stuck), wantCentre, sizes, strips,
-										 feet, cw, ch, shape, gap, compass, controls, barsAvoid, EnumSet.copyOf(anchored.isEmpty() ? EnumSet.noneOf(Orb.class) : anchored), autoAvoid, legacyBars, lastDropped, snapTo, snapX, snapY);
+										 feet, cw, ch, shape, gap, compass, controls, barsAvoid, EnumSet.copyOf(anchored.isEmpty() ? EnumSet.noneOf(Orb.class) : anchored), autoAvoid, rescue, legacyBars, lastDropped, snapTo, snapX, snapY);
 		Map<Orb, Point> settled;
 		if (key.equals(lastKey))
 		{
@@ -534,7 +484,7 @@ public final class SingleSettle
 			if (lastDropped != null && order.contains(lastDropped) && !first.contains(lastDropped))
 				first.add(lastDropped);
 			settled = SingleSpots.settleFootprints(first, wantCentre, sizes, feet, strips, cw, ch, shape, gap, compass,
-												   controls, barsAvoid, anchored, autoAvoid, legacyBars, lastDropped,
+												   controls, barsAvoid, anchored, autoAvoid, rescue, legacyBars, lastDropped,
 												   rings -> snapDragged(dragged, pointer, feet.get(dragged), rings, cw, ch));
 			lastKey = key;
 			lastResult = settled;

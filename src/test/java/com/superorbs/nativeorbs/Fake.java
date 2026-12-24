@@ -16,7 +16,10 @@ public final class Fake
 	/** Long runs (the soak test) set this: a stub-only mock does not record invocations, so memory stays flat. */
 	public static boolean stubOnly;
 
-	public final Widget w = stubOnly ? mock(Widget.class, org.mockito.Mockito.withSettings().stubOnly()) : mock(Widget.class);
+	/** A cost test sets this: its own plain widget instead of a mock, so the harness costs next to nothing. */
+	public static java.util.function.Function<Fake, Widget> factory;
+
+	public final Widget w = factory != null ? factory.apply(this) : stubOnly ? mock(Widget.class, org.mockito.Mockito.withSettings().stubOnly()) : mock(Widget.class);
 	public final Fake parent;
 	public int homeRelX;
 	public int homeRelY;
@@ -45,6 +48,8 @@ public final class Fake
 		this.relY = homeRelY;
 		this.width = width;
 		this.height = height;
+		if (factory != null)
+			return;
 		when(w.getRelativeX()).thenAnswer(i -> relX);
 		when(w.getRelativeY()).thenAnswer(i -> relY);
 		when(w.getWidth()).thenAnswer(i -> this.width);

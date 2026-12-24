@@ -103,7 +103,7 @@ public class FinalReview2Test
 							c -= r;
 						}
 						d.tick(e, bonus, points);
-						OptionalInt shown = d.ticksToNextPoint();
+						OptionalInt shown = d.ticksToNextPoint(e);
 						if (shown.isPresent())
 						{
 							int actual = (r - c) / e + 1;

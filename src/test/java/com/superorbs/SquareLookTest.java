@@ -15,6 +15,7 @@ import com.superorbs.layout.Arrangement;
 import com.superorbs.model.Orb;
 import com.superorbs.model.OrbLook;
 import com.superorbs.overlay.OrbTooltips;
+import com.superorbs.overlay.Footprint;
 import com.superorbs.overlay.SingleSpots;
 import com.superorbs.render.OrbPainter;
 import com.superorbs.render.OrbShape;
@@ -97,10 +98,8 @@ public class SquareLookTest
 		Point first = new Point(100, 100);
 		Point second = new Point(139, 139);
 		Map<Orb, Point> requested = Map.of(Orb.HP, first, Orb.PRAYER, second);
-		assertEquals(requested, SingleSpots.settle(List.of(Orb.HP, Orb.PRAYER), requested, Map.of(),
-			radius, 32, Map.of(), 400, 400, OrbShape.ROUNDED_SQUARE, 0, List.of(), List.of()));
-		assertFalse(requested.equals(SingleSpots.settle(List.of(Orb.HP, Orb.PRAYER), requested, Map.of(),
-			radius, 32, Map.of(), 400, 400, OrbShape.SQUARE, 0, List.of(), List.of())));
+		assertEquals(requested, settle(requested, Footprint.orb(radius, 32), OrbShape.ROUNDED_SQUARE, 0));
+		assertFalse(requested.equals(settle(requested, Footprint.orb(radius, 32), OrbShape.SQUARE, 0)));
 	}
 
 	@Test
@@ -111,13 +110,18 @@ public class SquareLookTest
 		Map<Orb, Point> requested = Map.of(Orb.HP, new Point(100, 100), Orb.PRAYER, new Point(159, 159));
 		for (OrbShape shape : new OrbShape[] {OrbShape.SQUARE, OrbShape.ROUNDED_SQUARE})
 		{
-			Map<Orb, Point> settled = SingleSpots.settle(List.of(Orb.HP, Orb.PRAYER), requested, Map.of(),
-				r, reach + 1, Map.of(), 400, 400, shape, 1, List.of(), List.of());
+			Map<Orb, Point> settled = settle(requested, Footprint.orb(r, reach + 1), shape, 1);
 			assertEquals(requested.get(Orb.HP), settled.get(Orb.HP));
 			Point other = settled.get(Orb.PRAYER);
 			assertFalse(requested.get(Orb.PRAYER).equals(other));
 			assertFalse(shape.overlaps(other.x - 100, other.y - 100, r, r, r, 1));
 			assertTrue("warning bands reserve no extra spacing", shape.overlaps(other.x - 100, other.y - 100, r, reach, reach, 1));
 		}
+	}
+
+	private static Map<Orb, Point> settle(Map<Orb, Point> requested, Footprint foot, OrbShape shape, double gap)
+	{
+		return SingleSpots.settleFootprints(List.of(Orb.HP, Orb.PRAYER), requested, Map.of(), Map.of(Orb.HP, foot, Orb.PRAYER, foot),
+			Map.of(), 400, 400, shape, gap, List.of(), List.of(), List.of(), java.util.Set.of(), List.of());
 	}
 }

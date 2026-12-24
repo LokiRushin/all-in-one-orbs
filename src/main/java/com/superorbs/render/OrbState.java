@@ -82,7 +82,7 @@ public final class OrbState
 		orb = b.orb;
 		fraction = b.fraction;
 		level = b.level;
-		pulse = b.pulse;
+		pulse = Math.round(b.pulse * 30) / 30.0; // steps too small to see, so the discs are reused
 		ringColour = b.ringColour;
 		discColour = b.discColour;
 		customRing = b.customRing;
@@ -502,26 +502,6 @@ public final class OrbState
 			trainerZoneStart = zoneStart;
 			trainerZoneEnd = zoneEnd;
 			trainerClicks = clicks == null ? NO_CLICKS : clicks;
-			return this;
-		}
-
-		/** Convenience for the common HP-condition case: the disc takes the condition colour. */
-		public Builder condition(HpCondition c)
-		{
-			switch (c)
-			{
-				case POISON:
-					discColour = Palette.POISON;
-					break;
-				case VENOM:
-					discColour = Palette.VENOM;
-					break;
-				case DISEASE:
-					discColour = Palette.DISEASE;
-					break;
-				default:
-					break;
-			}
 			return this;
 		}
 

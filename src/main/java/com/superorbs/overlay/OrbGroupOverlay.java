@@ -176,6 +176,8 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 
 	private Supplier<Map<Orb, Rectangle>> placement;
 	private Point requested;
+	/** That spot is RuneLite's own corner, from before the overlay had a location. */
+	private boolean unplaced;
 	private Layout cachedLayout;
 
 	/**
@@ -218,7 +220,7 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		frameLayout = layout();
 		layoutFrame = frames.getAsLong();
 		var saved = canvasPlacement == null ? null : canvasPlacement.at(canvasWidth, canvasHeight);
-		var position = saved == null ? requested : saved;
+		var position = saved != null ? saved : unplaced && getPreferredLocation() != null ? null : requested;
 		displayLocation = null;
 		if (position == null)
 			return emptyMap();
@@ -231,12 +233,13 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 
 	/**
 	 * Fable review N1: the rings as they would be drawn with the overlay's top-left at this point, after the same canvas
-	 * clamp as {@link #nextBounds(int, int)} and RuneLite. Nothing is moved.
+	 * clamp as {@link #nextBounds(int, int)} and RuneLite. Nothing is moved. The settings are read once here, not per point
+	 * (a search asks for up to 80,000).
 	 */
-	public Map<Orb, Rectangle> boundsAt(Point topLeft, int canvasWidth, int canvasHeight)
+	public Function<Point, Map<Orb, Rectangle>> boundsAt(int canvasWidth, int canvasHeight)
 	{
 		var l = layout();
-		return l.at(CanvasPlacement.clamp(topLeft.x, canvasWidth, l.size.width),
+		return topLeft -> l.at(CanvasPlacement.clamp(topLeft.x, canvasWidth, l.size.width),
 			CanvasPlacement.clamp(topLeft.y, canvasHeight, l.size.height));
 	}
 
@@ -479,6 +482,7 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		var bounds = getBounds();
 		int x = bounds.x;
 		int y = bounds.y;
+		unplaced = getPreferredLocation() == null;
 		if (requested == null || requested.x != x || requested.y != y || plannedLayout != layout)
 		{
 			requested = new Point(x, y);

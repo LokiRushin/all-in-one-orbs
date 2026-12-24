@@ -62,7 +62,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		frameScale = scaleNow(frameBars);
 		frameHasLabel = !frameBars && StateBuilder.maySecondLine(config, orb);
 		frameFoot = footprint(frameBars, frameScale);
-		setResizable(frameBars && isMovable() && !fixed);
+		setResizable(frameBars && isMovable());
 		setMinimumSize(8); // RuneLite's 32 px would stop a thin bar from being resized
 		var last = planned.get(orb);
 		if (last == null)
@@ -183,7 +183,6 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	private Footprint frameFoot = Footprint.orb(1.0);
 	private CanvasPlacement canvasPlacement;
 	private Point displayLocation;
-	private boolean fixed;
 	private boolean dragPreview;
 
 	@Override
@@ -272,17 +271,10 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		return this;
 	}
 
-	public SingleOrbOverlay fixed(boolean movable)
-	{
-		fixed = true;
-		setMovable(movable);
-		return this;
-	}
-
 	@Override
 	public String getName()
 	{
-		return (fixed ? "SuperOrbsFixed" : "SuperOrbs") + orb;
+		return "SuperOrbs" + orb;
 	}
 
 	@Override
@@ -359,7 +351,10 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		var bounds = getBounds();
 		var pref = getPreferredLocation();
 		var was = rendered;
-		if (pref == null)
+		// owner of the spot is RuneLite: after a change of size it clamped this frame with the size before it
+		var size = new Dimension(foot.faceWidth, foot.faceHeight + (label ? foot.marginBelow() + OrbPainter.labelStrip(scale) : 0));
+		boolean resized = !bounds.isEmpty() && getPreferredSize() == null && !bounds.getSize().equals(size);
+		if (pref == null || resized)
 		{
 			rendered = null;
 		}
@@ -391,13 +386,20 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		{
 			present(g, target, frame, requestedX, requestedY, false);
 		}
+		if (resized && target != null)
+		{
+			// its spot is only known again after the next draw: until then it stays where it is, clear of the others
+			requestedX = target.x;
+			requestedY = target.y;
+			planned = singletonMap(orb, target);
+		}
 		if (useLayout && displayLocation != null)
 		{
 			bounds.setLocation(target == null ? displayLocation : target.getLocation());
 		}
 		// owner live 2026-12-12: RuneLite's box is the face (its clamp and alignment then work on the face); the rim
 		// and halo are painted outside it (RuneLite clips a layer to the canvas only), a ring's second line is inside
-		return new Dimension(foot.faceWidth, foot.faceHeight + (label ? foot.marginBelow() + OrbPainter.labelStrip(scale) : 0));
+		return size;
 	}
 
 	/** How far the face lies inside the painted box: spots saved before the box became the face (see CanvasPlacement). */

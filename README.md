@@ -41,8 +41,8 @@ the **Flick dot**, **Dose ghost line**, **Spec cost mark**, **Regen-potion remin
 **Quick prayer preview**. **Everything** also adds the *Time left* prayer line, **Low prayer notification**
 and **Quick-prayers-off reminder**. The trainer, metronome, prayer bar, screen tint and reminder text are optional.
 
-Hold Alt and drag to move the orbs together in resizable mode. Switch off **Move orbs as a group** to drag
-individual orbs in fixed or resizable mode. Dropping on another orb moves the dragged orb to the nearest clear spot. Set **Gap** to 0 to let single orbs touch. Alt-right-click a single orb to reset its position.
+Hold Alt and drag to move the orbs together. Switch off **Move orbs as a group** to drag individual orbs.
+Fixed mode keeps the game's own orbs and minimap. Dropping on another orb moves the dragged orb to the nearest clear spot. Set **Gap** to 0 to let single orbs touch. Alt-right-click a single orb to reset its position.
 
 ## Settings
 
@@ -116,8 +116,7 @@ while one is on. The compass keeps the Square look; the world map and XP buttons
 Each bar's size comes from its length and width settings, such as **Prayer bar length** and **Prayer bar width**
 (times **UI scale**). With **Move orbs as a group** off, each bar is its own overlay: hold Alt and drag a bar's edge to resize it, and the new size is saved
 to those settings. In the group, the upright bars stand side by side with the compass and world map, and the flat
-bars are stacked below; **Order** applies within each part. Fixed mode with **Move orbs as a group** on draws the
-Square look instead, because bars on the game's orb spots would overlap the minimap.
+bars are stacked below; **Order** applies within each part.
 
 Clicks work as on the orbs, on the whole bar: the game's own orb button is sized to the bar, so a click anywhere on
 a bar toggles quick prayers, run or the special attack, or offers Cure for hitpoints, from the first click. The
@@ -158,7 +157,7 @@ icons show once, never twice. Nothing shows on the Ruinous Powers book.
 ### Minimap
 
 Set **Minimap toggle key**, use **Hide minimap** or **Show minimap** in a ring's or control's right-click menu, or
-enable the **Minimap eye button** to hide or show the map. Hiding or showing the map never moves the orbs.
+enable the **Minimap eye button** (resizable mode only) to hide or show the map. Hiding or showing the map never moves the orbs.
 
 In resizable mode, hold Alt and drag the minimap (or any of its buttons) to put it anywhere; it moves as one block
 with its compass, world map globe and buttons. A drop within a few pixels of a window edge goes flush with that edge,
@@ -199,8 +198,9 @@ diagonals. A left click on a wedge runs the game's own "Look North",
 "Look East", "Look South" or "Look West" for that wedge (the right-click menu keeps all four, nothing is added). The
 wedges turn with the face, or with **Wedges follow the compass** off stay put with north at the top and a red rim mark
 for true north. With **All four letters**, N, E, S and W are drawn on the compass (the game's lone N is taken out of our
-copy of its art; the square looks' light letters stay until you change the letter colours). A resource pack's compass already has
-its own letters, so it is drawn untouched and only the wedges, shade and north mark are added. The click works where the
+copy of its art; the square looks' light letters stay until you change the letter colours). RuneLite does not let other plugins read a
+resource pack's compass, so set **Compass face** to "Game's own" to see it: the game's compass itself then moves into
+the orb, always at the game's size, and only our rim, the wedges, shade and north mark are added. The click works where the
 game's compass button sits under the ring, most of the face; the outermost edge does nothing. If the Compass
 Quadrants plugin is on too, this plugin's wedge decides the click and a chat note suggests switching Compass
 Quadrants off, since it would also draw over the ring.

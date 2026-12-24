@@ -571,7 +571,7 @@ public final class OrbTooltips extends Overlay
 		}
 		if (v.hp < v.hpMax)
 		{
-			line(b, timed("Next hitpoint in ", v.hpRegenTicks, v.hpRegenExact));
+			line(b, timed("Next hitpoint in ", v.hpRegenTicks, v.hpRegenExact) + (v.capeHeals && v.hpRegenExact ? EST : ""));
 		}
 		else if (v.hp > v.hpMax)
 			line(b, timed("Boost drops by 1 in ", v.hpRegenTicks, v.hpRegenExact));
@@ -617,8 +617,9 @@ public final class OrbTooltips extends Overlay
 		if (costOf.isPresent() && costOf.getAsInt() > 0)
 		{
 			int cost = costOf.getAsInt();
-			int ready = e / cost;
-			int most = 100 / cost;
+			// the dragon hasta (the only 5 %) uses the whole bar at once
+			int most = cost == 5 ? 1 : 100 / cost;
+			int ready = min(most, e / cost);
 			line(b, "Energy for " + ready + (ready == 1 ? " special attack" : " special attacks"));
 			if (e < 100 && ready < most)
 			{
@@ -662,7 +663,7 @@ public final class OrbTooltips extends Overlay
 
 	private static final int ENDURANCE_PASSIVE = 500;
 
-	/** Run: time to empty while running and to full while resting (core Run Energy's formulas), and the weight. */
+	/** Run: time to empty while running and to full while resting (core Run Energy's drain; OSRS Wiki's recovery), and the weight. */
 	static String runText(int energy, RunInputs in)
 	{
 		var b = new StringBuilder();
@@ -692,8 +693,9 @@ public final class OrbTooltips extends Overlay
 		}
 		if (energy < 10000)
 		{
-			double rate = (25 + in.agility / 6.0) * (1.0 + in.gracefulBoost / 100.0);
-			line(b, "Rest to full: " + seconds((int) ceil((10000 - energy) / rate)) + EST);
+			// a tick gives whole units only, rounded down (OSRS Wiki, Energy)
+			int gain = max(1, (in.agility / 10 + 15) * (100 + in.gracefulBoost) / 100);
+			line(b, "Rest to full: " + clock((9999 - energy) / gain + 1) + EST);
 		}
 		line(b, "Weight: " + in.weight + " kg");
 		return b.toString();

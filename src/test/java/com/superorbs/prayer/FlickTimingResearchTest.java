@@ -43,8 +43,8 @@ public class FlickTimingResearchTest
 			t += 615;
 		}
 		long tick = t - 615;
-		trainer.onClick(tick + 300);
-		trainer.onClick(tick + 605); // before this world's next tick (615 ms), so still this tick
+		trainer.onClick(tick + 300, 0, true, 1L);
+		trainer.onClick(tick + 605, 0, true, 1L); // before this world's next tick (615 ms), so still this tick
 		assertEquals(2, trainer.clickMarks().length);
 		clock.onTick(t);
 		trainer.onTick(1L);
@@ -57,13 +57,13 @@ public class FlickTimingResearchTest
 		FlickClock clock = new FlickClock();
 		FlickTrainer trainer = new FlickTrainer(clock, () -> 0, () -> 500, () -> 0);
 		clock.onTick(0);
-		trainer.onClick(100);
-		trainer.onClick(200);
+		trainer.onClick(100, 0, true, 1L);
+		trainer.onClick(200, 0, true, 1L);
 		clock.onTick(600);
 		trainer.onTick(0L);
 		assertEquals("on then off: nothing protected", 0, trainer.combo());
-		trainer.onClick(700);
-		trainer.onClick(800);
+		trainer.onClick(700, 0, true, 1L);
+		trainer.onClick(800, 0, true, 1L);
 		clock.onTick(1200);
 		trainer.onTick(1L);
 		assertEquals("off then on: a flick", 1, trainer.combo());

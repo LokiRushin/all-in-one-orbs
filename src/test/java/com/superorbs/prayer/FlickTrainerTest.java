@@ -1,9 +1,9 @@
 package com.superorbs.prayer;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-import java.util.Arrays;
 import org.junit.Test;
 
 public class FlickTrainerTest
@@ -17,21 +17,21 @@ public class FlickTrainerTest
 	public void comboCountsTwoGreenClicks()
 	{
 		clock.onTick(10_000);
-		trainer.onClick(10_100);
-		trainer.onClick(10_250);
+		trainer.onClick(10_100, 0, true, 1L);
+		trainer.onClick(10_250, 0, true, 1L);
 		clock.onTick(10_600);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals(1, trainer.combo());
-		trainer.onClick(10_700);
-		trainer.onClick(10_850);
+		trainer.onClick(10_700, 0, true, 1L);
+		trainer.onClick(10_850, 0, true, 1L);
 		clock.onTick(11_200);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals(2, trainer.combo());
 		// one of the two outside the zone (550 ms > 500): the combo breaks
-		trainer.onClick(11_300);
-		trainer.onClick(11_750);
+		trainer.onClick(11_300, 0, true, 1L);
+		trainer.onClick(11_750, 0, true, 1L);
 		clock.onTick(11_800);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals(0, trainer.combo());
 	}
 
@@ -39,20 +39,20 @@ public class FlickTrainerTest
 	public void oneOrThreeClicksBreakTheCombo()
 	{
 		clock.onTick(0);
-		trainer.onClick(100);
-		trainer.onClick(200);
+		trainer.onClick(100, 0, true, 1L);
+		trainer.onClick(200, 0, true, 1L);
 		clock.onTick(600);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals(1, trainer.combo());
-		trainer.onClick(700);
+		trainer.onClick(700, 0, true, 1L);
 		clock.onTick(1200);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals("one click is not a flick", 0, trainer.combo());
-		trainer.onClick(1300);
-		trainer.onClick(1400);
-		trainer.onClick(1500);
+		trainer.onClick(1300, 0, true, 1L);
+		trainer.onClick(1400, 0, true, 1L);
+		trainer.onClick(1500, 0, true, 1L);
 		clock.onTick(1800);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals("three clicks leave the prayer off", 0, trainer.combo());
 	}
 
@@ -61,14 +61,14 @@ public class FlickTrainerTest
 	{
 		latency[0] = 100;
 		clock.onTick(0);
-		trainer.onClick(550); // 550 + 100 = 650 ms: lands 50 ms into the next tick
-		assertTrue("not in this tick", trainer.clickPhases().isEmpty());
+		trainer.onClick(550, 0, true, 1L); // 550 + 100 = 650 ms: lands 50 ms into the next tick
+		assertTrue("not in this tick", trainer.clickMarks().length == 0);
 		clock.onTick(600);
-		trainer.onTick();
-		assertEquals(Arrays.asList(50 / 600.0), trainer.clickPhases());
-		trainer.onClick(700); // 100 + 100 = 200 ms
+		trainer.onTick(1L);
+		assertArrayEquals(new double[] {50 / 600.0}, trainer.clickMarks(), 0);
+		trainer.onClick(700, 0, true, 1L); // 100 + 100 = 200 ms
 		clock.onTick(1200);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals("the rolled click and this one, both green", 1, trainer.combo());
 	}
 
@@ -76,47 +76,47 @@ public class FlickTrainerTest
 	public void aClickExactly600msAfterTheTickBelongsToTheNextTick()
 	{
 		clock.onTick(0);
-		trainer.onClick(599);
-		assertEquals(Arrays.asList(599 / 600.0), trainer.clickPhases());
-		trainer.onClick(600);
-		assertEquals("600 ms is the next tick, not the end of this one", 1, trainer.clickPhases().size());
+		trainer.onClick(599, 0, true, 1L);
+		assertArrayEquals(new double[] {599 / 600.0}, trainer.clickMarks(), 0);
+		trainer.onClick(600, 0, true, 1L);
+		assertEquals("600 ms is the next tick, not the end of this one", 1, trainer.clickMarks().length);
 		clock.onTick(600);
-		trainer.onTick();
-		assertEquals(Arrays.asList(0.0), trainer.clickPhases());
+		trainer.onTick(1L);
+		assertArrayEquals(new double[] {0.0}, trainer.clickMarks(), 0);
 	}
 
 	@Test
 	public void latencyOffsetApplied()
 	{
 		clock.onTick(0);
-		trainer.onClick(100);
-		assertEquals(Arrays.asList(100 / 600.0), trainer.clickPhases());
+		trainer.onClick(100, 0, true, 1L);
+		assertArrayEquals(new double[] {100 / 600.0}, trainer.clickMarks(), 0);
 		latency[0] = 120;
-		trainer.onClick(100);
-		assertEquals(Arrays.asList(100 / 600.0, 220 / 600.0), trainer.clickPhases());
+		trainer.onClick(100, 0, true, 1L);
+		assertArrayEquals(new double[] {100 / 600.0, 220 / 600.0}, trainer.clickMarks(), 0);
 	}
 
 	@Test
 	public void phasesStartEmptyEachTickAndArrayFollowsTheList()
 	{
 		clock.onTick(0);
-		trainer.onClick(300);
+		trainer.onClick(300, 0, true, 1L);
 		assertEquals(1, trainer.clickMarks().length);
 		double[] same = trainer.clickMarks();
 		assertTrue("no new array per frame", same == trainer.clickMarks());
 		clock.onTick(600);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals(0, trainer.clickMarks().length);
-		assertTrue(trainer.clickPhases().isEmpty());
+		assertTrue(trainer.clickMarks().length == 0);
 	}
 
 	@Test
 	public void noClickBeforeTheFirstTick()
 	{
-		trainer.onClick(100);
-		assertTrue(trainer.clickPhases().isEmpty());
+		trainer.onClick(100, 0, true, 1L);
+		assertTrue(trainer.clickMarks().length == 0);
 		clock.onTick(600);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals(0, trainer.combo());
 	}
 
@@ -126,10 +126,10 @@ public class FlickTrainerTest
 		zone[0] = 400;
 		zone[1] = 100;
 		clock.onTick(0);
-		trainer.onClick(50);
-		trainer.onClick(450);
+		trainer.onClick(50, 0, true, 1L);
+		trainer.onClick(450, 0, true, 1L);
 		clock.onTick(600);
-		trainer.onTick();
+		trainer.onTick(1L);
 		assertEquals(0, trainer.combo());
 		assertTrue(Double.isNaN(trainer.zoneStart()));
 	}
@@ -145,14 +145,14 @@ public class FlickTrainerTest
 	public void resetForgetsEverything()
 	{
 		clock.onTick(0);
-		trainer.onClick(100);
-		trainer.onClick(200);
+		trainer.onClick(100, 0, true, 1L);
+		trainer.onClick(200, 0, true, 1L);
 		clock.onTick(600);
-		trainer.onTick();
-		trainer.onClick(650);
+		trainer.onTick(1L);
+		trainer.onClick(650, 0, true, 1L);
 		trainer.reset();
 		assertEquals(0, trainer.combo());
-		assertTrue(trainer.clickPhases().isEmpty());
+		assertTrue(trainer.clickMarks().length == 0);
 	}
 
 	/**

@@ -23,9 +23,6 @@ import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.stretchedmode.StretchedModePlugin;
 import net.runelite.client.plugins.stretchedmode.TranslateMouseListener;
 import org.junit.Test;
-import static org.mockito.Mockito.mock;
-import java.lang.reflect.Constructor;
-import net.runelite.client.config.RuneLiteConfig;
 
 public class TopDragGameToScreenTest
 {
@@ -43,23 +40,19 @@ public class TopDragGameToScreenTest
 			}
 			for (int displayScale : new int[] {1, 2})
 			{
-				for (boolean fixed : new boolean[] {false, true})
+				for (boolean stretched : new boolean[] {false, true})
 				{
-					for (boolean stretched : new boolean[] {false, true})
-					{
-						checkDrag(look, displayScale, fixed, stretched);
-					}
+					checkDrag(look, displayScale, stretched);
 				}
 			}
 		}
 	}
 
-	private static void checkDrag(OrbLook look, int displayScale, boolean fixed, boolean stretched)
+	private static void checkDrag(OrbLook look, int displayScale, boolean stretched)
 		throws ReflectiveOperationException
 	{
 		Dimension display = new Dimension(1920 * displayScale, 1080 * displayScale);
-		Dimension logical = fixed ? new Dimension(765, 503)
-			: stretched ? new Dimension(display.width / 2, display.height / 2) : new Dimension(display);
+		Dimension logical = stretched ? new Dimension(display.width / 2, display.height / 2) : new Dimension(display);
 		int scale = displayScale * 100;
 		int pad = OrbPainter.pad(displayScale);
 		int radius = OrbPainter.radius(displayScale);
@@ -70,10 +63,6 @@ public class TopDragGameToScreenTest
 			g.keep = false;
 			g.productionOrder = true;
 			g.positionOverlays = true;
-			if (fixed)
-			{
-				g.fixedMode();
-			}
 			g.resizeCanvas(logical.width, logical.height);
 			g.frameImageWidth = logical.width;
 			g.frameImageHeight = 256;
@@ -115,7 +104,7 @@ public class TopDragGameToScreenTest
 			Dimension input = stretched ? display : logical;
 			for (Point edge : new Point[] {middle, new Point(0, 0), new Point(logical.width - 1, 0)})
 			{
-				String context = look + " x" + displayScale + " fixed=" + fixed + " stretched=" + stretched + " edge=" + edge;
+				String context = look + " x" + displayScale + " stretched=" + stretched + " edge=" + edge;
 				Point expected = new Point(Math.max(pad, Math.min(edge.x, logical.width - pad)), pad);
 				Point start = centre(frame, context);
 				assertTrue(context + " press", mouse.processMousePressed(event(MouseEvent.MOUSE_PRESSED, start, logical, input)).isConsumed());

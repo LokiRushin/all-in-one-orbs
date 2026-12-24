@@ -204,7 +204,7 @@ public class CustomColoursGameToScreenTest
 			{
 				assertArrayEquals(pixels(normal, orb), pixels(reset, orb));
 			}
-			Map<String, String> report = BugReport.settings(game.config);
+			Map<String, String> report = BugReport.settings(game.config, BugReportTest.manager(game.config));
 			for (OrbColours colours : OrbColours.values())
 			{
 				assertTrue(report.containsKey(colours.ringToggleKey));

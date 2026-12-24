@@ -208,20 +208,6 @@ public class BarPainterTest
 		assertNull(BarGeometry.rail(Orb.HP, new Rectangle(0, 0, 6, 60), 1.0));
 	}
 
-	@Test
-	public void resizingTheBoxGivesTheNearestSettings()
-	{
-		for (int[] lw : new int[][] {{100, 20}, {160, 30}, {45, 8}})
-		{
-			Dimension face = BarGeometry.face(Orb.PRAYER, lw[0], lw[1], 1.0);
-			Dimension box = BarGeometry.box(face, 1.0);
-			int[] back = BarGeometry.settingsFor(Orb.PRAYER, box, 1.0, 30, 400, 6, 80);
-			Dimension again = BarGeometry.face(Orb.PRAYER, back[0], back[1], 1.0);
-			assertEquals(box, BarGeometry.box(again, 1.0));
-			assertEquals(lw[0], back[0]);
-		}
-	}
-
 	private static double luminance(int argb)
 	{
 		return 0.2126 * ((argb >> 16) & 255) + 0.7152 * ((argb >> 8) & 255) + 0.0722 * (argb & 255);

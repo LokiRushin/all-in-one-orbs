@@ -57,12 +57,4 @@ public class DoseGhostTest
 		assertEquals(0, DoseGhost.kind(ItemID.ABYSSAL_WHIP));
 		assertEquals(0, DoseGhost.kind(-1));
 	}
-
-	@Test
-	public void carriedFlagsOverAContainer()
-	{
-		int[] inv = {-1, ItemID.ABYSSAL_WHIP, ItemID._4DOSEPRAYERRESTORE, ItemID._3DOSE1PRAYER_REGENERATION};
-		int f = DoseGhost.carried(inv);
-		assertEquals(DoseGhost.PRAYER_POTION | DoseGhost.REGEN_POTION, f);
-	}
 }

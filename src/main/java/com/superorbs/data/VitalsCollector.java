@@ -13,30 +13,6 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarPlayerID;
 import static net.runelite.api.Prayer.*;
 import static net.runelite.api.gameval.VarbitID.*;
-import com.superorbs.prayer.DoseGhost;
-import com.superorbs.prayer.ReminderRegions;
-import com.superorbs.timer.Countdown;
-import com.superorbs.timer.PoisonTimer;
-import com.superorbs.timer.PrayerDrain;
-import com.superorbs.timer.PrayerDrainTable;
-import com.superorbs.timer.RegenTimer;
-import java.util.Collections;
-import java.util.EnumSet;
-import java.util.OptionalInt;
-import java.util.Set;
-import net.runelite.api.Client;
-import net.runelite.api.EquipmentInventorySlot;
-import net.runelite.api.GameState;
-import net.runelite.api.HitsplatID;
-import net.runelite.api.Item;
-import net.runelite.api.ItemContainer;
-import net.runelite.api.Prayer;
-import net.runelite.api.Skill;
-import net.runelite.api.events.ActorDeath;
-import net.runelite.api.events.HitsplatApplied;
-import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.VarbitChanged;
-import net.runelite.api.gameval.VarbitID;
 
 /**
  * Reads the game for the orbs and runs the timers. Everything here runs on the client thread (game events and
@@ -82,6 +58,7 @@ public final class VitalsCollector
 	private boolean soulreaper;
 	private boolean rondache;
 	private boolean lightbearer;
+	private boolean healingCape;
 	private int prayerBonus;
 	private boolean prayerBonusKnown = true;
 	/** What the prayer-bonus lookup answers for an item RuneLite has no stats for (counted as 0). */
@@ -133,22 +110,6 @@ public final class VitalsCollector
 	public Vitals snapshot()
 	{
 		return snapshot;
-	}
-
-	/**
-	 * Prayer Drain Timer's flick rule: prayers turned on this tick do not drain unless a prayer that was already on
-	 * last tick is still on; then every active prayer drains.
-	 */
-	static int drainEffect(Set<Prayer> now, Set<Prayer> lastTick)
-	{
-		for (Prayer p : now)
-		{
-			if (lastTick.contains(p))
-			{
-				return PrayerDrainTable.sum(now);
-			}
-		}
-		return 0;
 	}
 
 	/**
@@ -301,6 +262,10 @@ public final class VitalsCollector
 		for (var p : active)
 			if (!switched.contains(p))
 				effect += PrayerDrainTable.drainEffect(p);
+		// prayer regeneration potion: each step of its timer is a point given; restart the 12-tick interval then
+		int potion = client.getVarbitValue(PRAYER_REGENERATION_POTION_TIMER);
+		if (potion < lastRegenPotion)
+			drain.potionPoint();
 		drain.tick(quickPulse && switched.isEmpty() ? 0 : effect, prayerBonus, points);
 		switched.clear();
 		quickPulse = quickOff = false;
@@ -311,8 +276,6 @@ public final class VitalsCollector
 			justDied = false;
 		}
 
-		// prayer regeneration potion: each step of its timer is a point given; restart the 12-tick interval then
-		int potion = client.getVarbitValue(PRAYER_REGENERATION_POTION_TIMER);
 		if (potion > 0)
 		{
 			regenPotion.tick();
@@ -533,6 +496,7 @@ public final class VitalsCollector
 		}
 		boolean bearer = false;
 		boolean wrench = false;
+		healingCape = false;
 		int bonus = 0;
 		boolean known = true;
 		var items = worn == null ? null : worn.getItems();
@@ -543,6 +507,7 @@ public final class VitalsCollector
 				if (it == null || it.getId() <= 0)
 					continue;
 				bearer |= it.getId() == ItemID.LIGHTBEARER;
+				healingCape |= it.getId() == ItemID.SKILLCAPE_HITPOINTS || it.getId() == ItemID.SKILLCAPE_HITPOINTS_TRIMMED || it.getId() == ItemID.SKILLCAPE_MAX_WORN;
 				wrench |= DoseGhost.kind(it.getId()) == DoseGhost.WRENCH;
 				int one = prayerBonusOf.applyAsInt(it.getId());
 				if (one == UNKNOWN_BONUS)
@@ -673,6 +638,7 @@ public final class VitalsCollector
 		int spec = client.getVarpValue(VarPlayerID.SA_ENERGY) / 10;
 		var b = Vitals.builder().frame(frame).hp(hp, hpMax).prayer(points, pointsMax).run(energy / 100, false).runRaw(energy).spec(spec, false);
 		b.warming = validTicks < 2;
+		b.capeHeals(healingCape && !Boolean.TRUE.equals(lastRapidHeal));
 		guard("the equipment read", () -> {
 			if (equipmentDue)
 				sampleEquipment();

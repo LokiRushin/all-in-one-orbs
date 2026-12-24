@@ -633,7 +633,7 @@ public class VitalsCollectorTest
 		tick();
 		tick();
 		assertEquals(2 / 50.0, now().specRegenProgress, 1e-9);
-		assertFalse(now().specRegenExact);
+		assertTrue("the game holds the clock at 0 while full, so it is known from there", now().specRegenExact);
 		varps.put(VarPlayerID.SA_ENERGY, 600);
 		Vitals v = tick();
 		assertTrue(v.specRegenExact);

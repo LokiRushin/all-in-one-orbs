@@ -47,11 +47,10 @@ public class PrayerDrainTest
 	{
 		PrayerDrain d = new PrayerDrain();
 		d.tick(24, 0, 50);
-		assertFalse(d.ticksToNextPoint().isPresent());
+		assertFalse(d.ticksToNextPoint(24).isPresent());
 		d.tick(24, 0, 50);
-		assertFalse(d.calibrated());
-		assertFalse(d.ticksToNextPoint().isPresent());
-		assertFalse(d.secondsLeft(50).isPresent());
+		assertFalse(d.ticksToNextPoint(24).isPresent());
+		assertFalse(d.secondsLeft(50, 24).isPresent());
 	}
 
 	@Test
@@ -86,7 +85,7 @@ public class PrayerDrainTest
 						continue;
 					}
 					counted++;
-					OptionalInt shown = d.ticksToNextPoint();
+					OptionalInt shown = d.ticksToNextPoint(e);
 					assertTrue("calibrated e=" + e + " r=" + r + " start=" + start, shown.isPresent());
 					int truth = sim.trueTicks();
 					assertTrue("late: e=" + e + " r=" + r + " start=" + start + " shown=" + shown.getAsInt() + " true=" + truth,
@@ -117,13 +116,13 @@ public class PrayerDrainTest
 			sim.tick();
 			d.tick(e, 0, sim.points);
 		}
-		assertTrue(d.calibrated());
-		int before = d.ticksToNextPoint().getAsInt();
+		assertTrue(d.ticksToNextPoint(24).isPresent());
+		int before = d.ticksToNextPoint(e).getAsInt();
 		// the bonus rises from 0 to 30 (resistance 60 -> 120); the server counter carries over
 		Sim after = new Sim(e, 120, sim.counter, sim.points);
 		after.tick();
 		d.tick(e, 30, after.points);
-		int shown = d.ticksToNextPoint().getAsInt();
+		int shown = d.ticksToNextPoint(e).getAsInt();
 		assertEquals(after.trueTicks(), shown);
 		assertTrue(shown > before);
 	}
@@ -135,15 +134,15 @@ public class PrayerDrainTest
 		d.tick(24, 0, 50);
 		d.tick(24, 0, 49);
 		double p = d.progress();
-		OptionalInt before = d.ticksToNextPoint();
+		OptionalInt before = d.ticksToNextPoint(24);
 		d.tick(0, 0, 49);
 		d.tick(0, 0, 49);
 		assertEquals(p, d.progress(), 1e-9);
 		assertTrue(before.isPresent());
-		assertFalse(d.ticksToNextPoint().isPresent());
+		assertFalse(d.ticksToNextPoint(0).isPresent());
 		PrayerDrain fresh = new PrayerDrain();
 		fresh.tick(0, 0, 49);
-		assertFalse(fresh.ticksToNextPoint().isPresent());
+		assertFalse(fresh.ticksToNextPoint(24).isPresent());
 	}
 
 	@Test
@@ -152,9 +151,9 @@ public class PrayerDrainTest
 		PrayerDrain d = new PrayerDrain();
 		d.tick(24, 0, 50);
 		d.deathRestored();
-		assertTrue(d.calibrated());
+		assertTrue(d.ticksToNextPoint(24).isPresent());
 		// counter 0, e=24, r=60: drains when counter > 60 -> 3 ticks
-		assertEquals(OptionalInt.of(3), d.ticksToNextPoint());
+		assertEquals(OptionalInt.of(3), d.ticksToNextPoint(24));
 	}
 
 	@Test
@@ -164,8 +163,8 @@ public class PrayerDrainTest
 		d.tick(24, 0, 1);
 		d.tick(24, 0, 1);
 		d.tick(24, 0, 0);
-		assertTrue(d.calibrated());
-		assertEquals(OptionalInt.of(3), d.ticksToNextPoint());
+		assertTrue(d.ticksToNextPoint(24).isPresent());
+		assertEquals(OptionalInt.of(3), d.ticksToNextPoint(24));
 	}
 
 	@Test
@@ -177,11 +176,11 @@ public class PrayerDrainTest
 		// The tenth loss is on tick 26, when the counter first exceeds 600.
 		assertEquals(OptionalInt.of(16), d.secondsLeft(10, 24));
 		d.tick(24, 0, 10);
-		assertEquals(OptionalInt.of(15), d.secondsLeft(10));
+		assertEquals(OptionalInt.of(15), d.secondsLeft(10, 24));
 		PrayerDrain none = new PrayerDrain();
 		none.deathRestored();
 		none.tick(0, 0, 10);
-		assertFalse(none.secondsLeft(10).isPresent());
+		assertFalse(none.secondsLeft(10, 0).isPresent());
 	}
 
 	@Test
@@ -190,7 +189,7 @@ public class PrayerDrainTest
 		PrayerDrain d = new PrayerDrain();
 		d.deathRestored();
 		d.tick(0, 0, 10); // off at the tick, switched on afterwards
-		assertFalse("last tick's effect was 0", d.ticksToNextPoint().isPresent());
+		assertFalse("nothing on yet", d.ticksToNextPoint(0).isPresent());
 		// counter 0, r 60: at 12 per tick 6 ticks, at 24 per tick 3
 		assertEquals(OptionalInt.of(6), d.ticksToNextPoint(12));
 		assertEquals(OptionalInt.of(3), d.ticksToNextPoint(24));
@@ -207,6 +206,6 @@ public class PrayerDrainTest
 		PrayerDrain d = new PrayerDrain();
 		d.deathRestored();
 		d.reset();
-		assertFalse(d.calibrated());
+		assertFalse(d.ticksToNextPoint(24).isPresent());
 	}
 }

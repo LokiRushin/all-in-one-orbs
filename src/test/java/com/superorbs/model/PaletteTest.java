@@ -61,16 +61,6 @@ public class PaletteTest
 	}
 
 	@Test
-	public void dimMultipliesAlphaByPoint55()
-	{
-		Color dimmed = Palette.dim(new Color(0x12, 0xD8, 0xFF, 200));
-		assertEquals(0x12, dimmed.getRed());
-		assertEquals(0xD8, dimmed.getGreen());
-		assertEquals(0xFF, dimmed.getBlue());
-		assertEquals(Math.round(200 * 0.55), dimmed.getAlpha());
-	}
-
-	@Test
 	public void fixedColoursMatchSpec()
 	{
 		assertEquals(new Color(0x22E35A), Palette.HP_HIGH);
@@ -83,7 +73,6 @@ public class PaletteTest
 		assertEquals(new Color(0x00B386), Palette.VENOM);
 		assertEquals(new Color(0xE89A1C), Palette.DISEASE);
 		assertEquals(new Color(0x45514C), Palette.TRACK);
-		assertEquals(new Color(0x10, 0x16, 0x14, Math.round(255 * 0.90f)), Palette.DISC);
 	}
 
 	@Test

@@ -45,7 +45,7 @@ public class FillLevelTest
 
 	private static boolean isEmpty(int p)
 	{
-		Color e = OrbPainter.emptyColour();
+		Color e = OrbPainter.emptyColour(OrbState.builder().build());
 		return (p >>> 24) == e.getAlpha() && (p & 0xFFFFFF) == (e.getRGB() & 0xFFFFFF);
 	}
 
@@ -180,7 +180,7 @@ public class FillLevelTest
 		Color light = new Color(0xFFFFFF);
 		OrbState full = orb(1).discColour(light).ringColour(light).text("50").build();
 		OrbState drained = orb(0.2).discColour(light).ringColour(light).text("50").build();
-		assertEquals(OrbPainter.emptyColour(), OrbPainter.behindNumber(drained));
+		assertEquals(OrbPainter.emptyColour(OrbState.builder().build()), OrbPainter.behindNumber(drained));
 		assertEquals(OrbPainter.discColour(full), OrbPainter.behindNumber(full));
 	}
 

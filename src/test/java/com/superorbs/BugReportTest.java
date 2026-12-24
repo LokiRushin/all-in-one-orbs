@@ -3,15 +3,50 @@ package com.superorbs;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
+import net.runelite.client.config.ConfigItem;
+import net.runelite.client.config.ConfigManager;
 import org.junit.Test;
 
 public class BugReportTest
 {
 	private static final SuperOrbsConfig DEFAULTS = new SuperOrbsConfig() {};
+
+	/** RuneLite's own item list for this config, and each setting's value in the text form RuneLite saves. */
+	static ConfigManager manager(SuperOrbsConfig config)
+	{
+		ConfigManager m = mock(ConfigManager.class);
+		when(m.getConfigDescriptor(any())).thenCallRealMethod();
+		Map<String, String> saved = new java.util.HashMap<>();
+		for (java.lang.reflect.Method method : SuperOrbsConfig.class.getMethods())
+		{
+			ConfigItem item = method.getAnnotation(ConfigItem.class);
+			if (item == null || item.keyName().equals("reminderRegions"))
+			{
+				continue;
+			}
+			try
+			{
+				Object v = method.invoke(config);
+				saved.put(item.keyName(), v instanceof Enum ? ((Enum<?>) v).name()
+					: v instanceof java.awt.Color ? String.valueOf(((java.awt.Color) v).getRGB()) : String.valueOf(v));
+			}
+			catch (ReflectiveOperationException e)
+			{
+				throw new AssertionError(e);
+			}
+		}
+		when(m.getConfiguration(eq(SuperOrbsConfig.GROUP), anyString())).thenAnswer(i -> saved.get(i.<String>getArgument(1)));
+		return m;
+	}
 
 	@Test
 	public void reportCollectorHasNoRuntimeReflectionAndDoesNotReadLocations() throws Exception
@@ -35,7 +70,7 @@ public class BugReportTest
 				return "SPEC, personal text, PRAYER";
 			}
 		};
-		Map<String, String> settings = BugReport.settings(config);
+		Map<String, String> settings = BugReport.settings(config, manager(config));
 		assertEquals("[redacted]", settings.get("reminderRegions"));
 		assertEquals("SPEC,PRAYER,HP,RUN,COMPASS,WORLD_MAP,XP_ORB", settings.get("order"));
 	}
@@ -43,7 +78,7 @@ public class BugReportTest
 	@Test
 	public void settingsCoverTheConfigAndRedactLocations()
 	{
-		Map<String, String> s = BugReport.settings(DEFAULTS);
+		Map<String, String> s = BugReport.settings(DEFAULTS, manager(DEFAULTS));
 		assertTrue(s.containsKey("look"));
 		assertTrue(s.containsKey("ringThickness"));
 		if (s.containsKey("reminderRegions"))
@@ -55,7 +90,7 @@ public class BugReportTest
 	@Test
 	public void reportHasHeaderDetailsSettingsAndHistory()
 	{
-		String r = BugReport.build(Arrays.asList("Plugin version=1.0.0"), BugReport.settings(DEFAULTS),
+		String r = BugReport.build(Arrays.asList("Plugin version=1.0.0"), BugReport.settings(DEFAULTS, manager(DEFAULTS)),
 			Collections.singletonList("PRAYER: click box could not be placed, game orb used"));
 		assertTrue(r.startsWith("All-in-One Orbs bug report\n"));
 		assertTrue(r.contains("look=RINGS"));

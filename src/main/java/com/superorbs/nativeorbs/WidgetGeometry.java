@@ -33,6 +33,7 @@ package com.superorbs.nativeorbs;
 
 import java.awt.*;
 import java.util.*;
+import java.util.List;
 import net.runelite.api.widgets.Widget;
 
 /**
@@ -41,20 +42,36 @@ import net.runelite.api.widgets.Widget;
  */
 final class WidgetGeometry
 {
-	/** client thread only, like every caller; reused to avoid garbage (Interface Layout does the same) */
-	private static final Set<Widget> VISITED = Collections.newSetFromMap(new IdentityHashMap<>());
+	/** Far deeper than any interface; only stops a broken parent chain that runs in a circle. */
+	private static final int MAX_DEPTH = 64;
 
 	private WidgetGeometry()
 	{
+	}
+
+	/** The widget's static, dynamic and nested children. */
+	static List<Widget> children(Widget w)
+	{
+		List<Widget> out = new ArrayList<>();
+		for (Widget[] kids : new Widget[][] {w.getStaticChildren(), w.getDynamicChildren(), w.getNestedChildren()})
+		{
+			if (kids == null)
+				continue;
+			for (Widget k : kids)
+			{
+				if (k != null)
+					out.add(k);
+			}
+		}
+		return out;
 	}
 
 	static Point location(Widget widget)
 	{
 		int x = 0;
 		int y = 0;
-		var visited = VISITED;
-		visited.clear();
-		for (var current = widget; current != null && visited.add(current);)
+		int depth = 0;
+		for (var current = widget; current != null && depth++ < MAX_DEPTH;)
 		{
 			x += current.getRelativeX();
 			y += current.getRelativeY();
@@ -66,8 +83,36 @@ final class WidgetGeometry
 			}
 			current = parent;
 		}
-		visited.clear();
 		return new Point(x, y);
+	}
+
+	/** RuneLite's canvas size for overlays (before stretching); the game's canvas size when unknown. */
+	static Dimension canvas(net.runelite.api.Client client)
+	{
+		var d = client.getRealDimensions();
+		return d != null ? d : new Dimension(client.getCanvasWidth(), client.getCanvasHeight());
+	}
+
+	/** The widget's own position settings: x, y and their modes. */
+	static int[] position(Widget w)
+	{
+		return new int[] {w.getOriginalX(), w.getOriginalY(), w.getXPositionMode(), w.getYPositionMode()};
+	}
+
+	static void setPosition(Widget w, int... p)
+	{
+		WidgetWrites.write(w).setOriginalX(p[0]);
+		WidgetWrites.write(w).setOriginalY(p[1]);
+		WidgetWrites.write(w).setXPositionMode(p[2]);
+		WidgetWrites.write(w).setYPositionMode(p[3]);
+	}
+
+	/** The client ignores a negative forced coordinate, so the widget's own position (from the top left) says it too. */
+	static void force(Widget w, int x, int y)
+	{
+		if (x < 0 || y < 0)
+			setPosition(w, x, y, 0, 0);
+		WidgetWrites.write(w).setForcedPosition(x, y);
 	}
 
 	static Rectangle bounds(Widget widget)

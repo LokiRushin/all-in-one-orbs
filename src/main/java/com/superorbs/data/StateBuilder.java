@@ -139,11 +139,9 @@ public final class StateBuilder implements OrbStateSource
 	@Override
 	public Optional<OrbState> state(Orb o, long nowMs)
 	{
-		var v = vitals.get();
-		if (v == null || !v.loggedIn || !enabled(o) || (frames != null && v.frame != frames.getAsLong()))
-		{
+		var v = current();
+		if (v == null || !enabled(o))
 			return Optional.empty();
-		}
 		OrbState.Builder b;
 		switch (o)
 		{
@@ -172,7 +170,7 @@ public final class StateBuilder implements OrbStateSource
 			}
 			catch (RuntimeException | LinkageError e)
 			{
-				reportAlone(org.slf4j.LoggerFactory.getLogger(StateBuilder.class), "the classic orb sprites", e);
+				reportAlone(LOG, "the classic orb sprites", e);
 			}
 		}
 		var iconPlace = ic == null ? null : config.iconPlace();
@@ -186,7 +184,7 @@ public final class StateBuilder implements OrbStateSource
 			catch (RuntimeException | LinkageError e)
 			{
 				// failure = no icon (R2): the orb itself is unaffected
-				reportAlone(org.slf4j.LoggerFactory.getLogger(StateBuilder.class), "the orb icon", e);
+				reportAlone(LOG, "the orb icon", e);
 			}
 		}
 		if (restores != null)
@@ -278,10 +276,9 @@ public final class StateBuilder implements OrbStateSource
 	 */
 	public boolean hiddenOnPurpose(Orb o)
 	{
-		var v = vitals.get();
+		var v = current();
 		// only on a fresh reading of a known weapon: a stale or unknown reading never hides the game's box (R2)
-		return o == Orb.SPEC && config.hideSpecWithoutSpecial() && config.orbEnabled_SPEC() && v != null && v.loggedIn
-			&& v.weaponKnown && (frames == null || v.frame == frames.getAsLong()) && spec(v) == null;
+		return o == Orb.SPEC && config.hideSpecWithoutSpecial() && config.orbEnabled_SPEC() && v != null && v.weaponKnown && spec(v) == null;
 	}
 
 	private boolean enabled(Orb o)
@@ -407,9 +404,8 @@ public final class StateBuilder implements OrbStateSource
 		if (mode == PrayerTextMode.TIME_ONLY)
 		{
 			// second review m7: "118:48" overran small discs; from 10 minutes on the time reads "118m"
-			var text = !on || !v.prayerSeconds.isPresent() ? points : v.prayerSeconds.getAsInt() >= 600 ? v.prayerSeconds.getAsInt() / 60 + "m"
-																										: CentreText.minutesSeconds(v.prayerSeconds.getAsInt());
-			return number(b, show, text, f);
+			int s = on ? v.prayerSeconds.orElse(-1) : -1;
+			return number(b, show, s < 0 ? points : s >= 600 ? s / 60 + "m" : CentreText.minutesSeconds(s), f);
 		}
 		var extra = CentreText.prayerExtra(mode, on, v.prayerSeconds, v.prayerTicks);
 		if (show && combo > 0)
@@ -439,7 +435,7 @@ public final class StateBuilder implements OrbStateSource
 			if (!lowRim)
 			{
 				// the low-prayer pulse (already set) outranks both reminders
-				var r = PrayerAlerts.rim(false, quickPrayerReminderDue(v), regenPotionReminderDue(v, config.regenPotionReminder()));
+				var r = PrayerAlerts.rim(quickPrayerReminderDue(v), config.regenPotionReminder() && regenPotionReminderDue(v));
 				if (r != Breathing.NONE)
 					b.breathing(r);
 			}
@@ -514,13 +510,14 @@ public final class StateBuilder implements OrbStateSource
 	private boolean quickPrayerReminderDue(Vitals v)
 	{
 		// the delay and the regions are read only while the reminder is on
-		return config.quickPrayerReminder() && PrayerAlerts.quickPrayerReminderDue(true, v.quickPrayersOn,
+		return config.quickPrayerReminder() && PrayerAlerts.quickPrayerReminderDue(v.quickPrayersOn,
 			v.anyPrayerOn, v.prayer, v.quickPrayerOffTicks, config.reminderDelayTicks(), regions.contains(config.reminderRegions(), v.region));
 	}
 
-	private static boolean regenPotionReminderDue(Vitals v, boolean enabled)
+	/** A prayer regeneration potion is carried and none is active. */
+	private static boolean regenPotionReminderDue(Vitals v)
 	{
-		return PrayerAlerts.regenPotionReminderDue(enabled, v.regenPotionCarried, v.regenPotionActive);
+		return v.regenPotionCarried && !v.regenPotionActive;
 	}
 
 	/** A fresh logged-in reading of this frame, or null. */
@@ -578,7 +575,7 @@ public final class StateBuilder implements OrbStateSource
 		{
 			force("cues");
 			var v = current();
-			return v != null && config.regenPotionBanner() && regenPotionReminderDue(v, true);
+			return v != null && config.regenPotionBanner() && regenPotionReminderDue(v);
 		}
 		catch (RuntimeException | LinkageError e)
 		{
@@ -646,8 +643,6 @@ public final class StateBuilder implements OrbStateSource
 		boolean stacks = config.specSoulStacks() && v.soulreaperWielded;
 		boolean rondache = config.specRondache() && v.rondacheWorn;
 		int charges = max(0, min(RONDACHE_MAX, v.rondacheCharges));
-		double chargeFraction = (double) charges / RONDACHE_MAX;
-		double usableAt = (double) RONDACHE_USABLE / RONDACHE_MAX;
 
 		// neither the axe nor the rondache ever counts as "no special"
 		boolean hasSpecial = v.weaponHasSpecial || v.soulreaperWielded || v.rondacheWorn;
@@ -673,7 +668,7 @@ public final class StateBuilder implements OrbStateSource
 		else if (rondache)
 		{
 			// the rondache's charges are the ring (instead of regen), with the usable mark at 10, bright from there
-			b.fraction(chargeFraction).level(f).costNotch(OptionalDouble.of(usableAt))
+			b.fraction((double) charges / RONDACHE_MAX).costNotch(OptionalDouble.of((double) RONDACHE_USABLE / RONDACHE_MAX))
 				.ringColour(charges < RONDACHE_USABLE ? SPEC_DIM : Palette.SPEC);
 			if (show)
 				b.secondLine(Integer.toString(charges));
@@ -681,14 +676,7 @@ public final class StateBuilder implements OrbStateSource
 		else
 		{
 			// the ring is the regen timer: progress to the next +10 %, a full ring at full energy (no ticking)
-			if (config.specRegenLine())
-			{
-				b.fraction(v.specEnergy >= 100 ? 1.0 : v.specRegenProgress);
-			}
-			else
-			{
-				b.fraction(f);
-			}
+			b.fraction(!config.specRegenLine() ? f : v.specEnergy >= 100 ? 1.0 : v.specRegenProgress);
 		}
 		// the cost mark sits on the fill (the value), never on the timer ring
 		if (costKnown && config.specNotch())

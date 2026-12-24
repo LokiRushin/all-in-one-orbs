@@ -63,11 +63,11 @@ public class OverlayRegistrationTest
 	{
 		OverlayManager om = mock(OverlayManager.class);
 		SuperOrbsPlugin p = plugin(cfg(true), om);
-		p.startUp();
+		Injected.rest(p).startUp();
 		verify(om, times(1)).add(any(OrbGroupOverlay.class));
-		verify(om, times(1)).add(any(Overlay.class));
+		verify(om, times(1)).add(org.mockito.ArgumentMatchers.argThat(o -> o instanceof com.superorbs.overlay.OrbBounds));
 		p.shutDown();
-		verify(om, times(1)).remove(any(Overlay.class));
+		verify(om, times(1)).remove(org.mockito.ArgumentMatchers.argThat(o -> o instanceof com.superorbs.overlay.OrbBounds));
 	}
 
 	@Test
@@ -75,7 +75,7 @@ public class OverlayRegistrationTest
 	{
 		OverlayManager om = mock(OverlayManager.class);
 		SuperOrbsPlugin p = plugin(cfg(false), om);
-		p.startUp();
+		Injected.rest(p).startUp();
 		verify(om, times(3)).add(any(SingleOrbOverlay.class));
 	}
 
@@ -84,7 +84,7 @@ public class OverlayRegistrationTest
 	{
 		OverlayManager om = mock(OverlayManager.class);
 		SuperOrbsPlugin p = plugin(cfg(true), om);
-		p.startUp();
+		Injected.rest(p).startUp();
 		reset(om);
 		p.onConfigChanged(change("orbEnabled_RUN"));
 		verify(om, never()).add(any(Overlay.class));
@@ -103,7 +103,7 @@ public class OverlayRegistrationTest
 		assertEquals("Clean", OverheadStyle.CLEAN.toString());
 		SuperOrbsPlugin plugin = plugin(config, mock(OverlayManager.class));
 		plugin.client = mock(net.runelite.api.Client.class);
-		plugin.startUp();
+		Injected.rest(plugin).startUp();
 		assertEquals("Overheads=Game", plugin.overheadStatus());
 		for (int i = 0; i < 10; i++)
 		{

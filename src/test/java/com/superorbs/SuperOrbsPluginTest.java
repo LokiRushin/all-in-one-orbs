@@ -46,7 +46,7 @@ public class SuperOrbsPluginTest
 		SuperOrbsPlugin p = new SuperOrbsPlugin();
 		p.configManager = cm;
 		p.config = cfg;
-		return p;
+		return Injected.rest(p);
 	}
 
 	@Test

@@ -242,7 +242,7 @@ class LiveGame
 
 	void startUp() throws Exception
 	{
-		p.startUp();
+		Injected.rest(p).startUp();
 		on = true;
 		Field f = SuperOrbsPlugin.class.getDeclaredField("stateSource");
 		f.setAccessible(true);

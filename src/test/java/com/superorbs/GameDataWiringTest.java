@@ -89,7 +89,7 @@ public class GameDataWiringTest
 		set(p, "configManager", mock(ConfigManager.class));
 		set(p, "client", client);
 		set(p, "clientThread", ct);
-		p.startUp();
+		Injected.rest(p).startUp();
 	}
 
 	@Test

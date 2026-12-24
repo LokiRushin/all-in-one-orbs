@@ -445,7 +445,7 @@ public class MinimapMoveGameToScreenTest
 			return null;
 		}).when(ct).invokeLater(any(Runnable.class));
 		set(p, "clientThread", ct);
-		p.startUp();
+		Injected.rest(p).startUp();
 		// the rings sit away from the minimap (Lubyx: the orb row above the inventory), so the orb code grows the
 		// minimap container (an ancestor of the game's orb boxes) to the whole canvas
 		OrbGroupOverlay rings = rings();

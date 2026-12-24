@@ -128,7 +128,7 @@ public class DetachedMinimapWiringTest
 		set(p, "configManager", cm);
 		set(p, "client", client);
 		set(p, "clientThread", clientThread);
-		p.startUp();
+		Injected.rest(p).startUp();
 	}
 
 	private MinimapBlockOverlay handle()
@@ -313,7 +313,7 @@ public class DetachedMinimapWiringTest
 		set(q, "overlayManager", om2);
 		set(q, "configManager", cm);
 		set(q, "client", client);
-		q.startUp();
+		Injected.rest(q).startUp();
 		verify(om2, times(1)).add(any(MinimapBlockOverlay.class));
 		q.updateNativeWidgets();
 		assertHome();

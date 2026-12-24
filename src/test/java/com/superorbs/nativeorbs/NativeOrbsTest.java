@@ -394,17 +394,12 @@ public class NativeOrbsTest
 		n.captureHomes();
 		n.captureHomes();
 		java.awt.Point hp = n.homeCentre(ov.anchorOrb());
-		assertTrue(ov.placeFirstOrbAt(hp));
-		java.awt.Point loc = ov.getPreferredLocation();
+		java.awt.Point loc = ov.defaultLocation(hp);
 		assertNotNull(loc);
 		java.awt.Point off = ov.firstCentreOffset();
 		assertEquals(hp.x, loc.x + off.x);
 		assertEquals(hp.y, loc.y + off.y);
 		assertFalse("not the top-left corner", loc.x < 100 && loc.y < 100);
-		// a saved or dragged position always wins
-		ov.setPreferredLocation(new java.awt.Point(5, 5));
-		assertFalse(ov.placeFirstOrbAt(hp));
-		assertEquals(new java.awt.Point(5, 5), ov.getPreferredLocation());
 	}
 
 	@Test

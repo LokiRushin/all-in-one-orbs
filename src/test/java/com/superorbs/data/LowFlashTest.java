@@ -41,10 +41,10 @@ public class LowFlashTest
 	{
 		Rig r = new Rig(Cfg.with("lowPrayerPulse", true, "lowPrayerFlash", false));
 		var v = Vitals.builder().prayer(5, 99);
-		v.warming = true;
+		v.v.warming = true;
 		r.v = v.build();
 		assertTrue(r.sb.state(Orb.PRAYER, 0).get().sameVisuals(r.sb.state(Orb.PRAYER, 1000).get()));
-		v.warming = false;
+		v.v.warming = false;
 		r.v = v.build();
 		var start = r.sb.state(Orb.PRAYER, 1100).get();
 		assertFalse(start.sameVisuals(r.sb.state(Orb.PRAYER, 1200).get()));

@@ -501,7 +501,7 @@ public final class GameToScreen
 		set("itemStats", (com.google.inject.Provider<net.runelite.client.plugins.itemstats.ItemStatChanges>) () -> ITEM_STATS);
 		plugin.useClock(() -> now);
 		beforeStartup.accept(this);
-		plugin.startUp();
+		Injected.rest(plugin).startUp();
 		afterStartup.accept(this);
 		// every state our code builds goes through here: recorded, and the failure hooks live here
 		OrbStateSource inner = (OrbStateSource) get("stateSource");

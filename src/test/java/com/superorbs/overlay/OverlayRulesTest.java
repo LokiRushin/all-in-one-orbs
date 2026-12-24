@@ -22,7 +22,7 @@ public class OverlayRulesTest
 		{
 			int perTick = (int) ((c[0] / 10 + 15) * (100 + c[1]) / 100.0);
 			int real = (int) Math.ceil(10000.0 / perTick * 0.6);
-			String t = OrbTooltips.runText(0, new OrbTooltips.RunInputs(0, c[0], false, false, null, c[1]));
+			String t = OrbTooltips.runText(0, 0, c[0], false, false, null, c[1]);
 			String shown = t.replaceAll("(?s).*Rest to full: (\\S+) .*", "$1");
 			String[] ms = shown.split(":");
 			int s = Integer.parseInt(ms[0]) * 60 + Integer.parseInt(ms[1]);

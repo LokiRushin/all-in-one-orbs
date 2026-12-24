@@ -111,17 +111,16 @@ public class OrbTooltipsTest
 	{
 		// 50 % energy, 20 kg, agility 70: loss (int)((60 + 67*20/64) * (1 - 70/300)) = (int)(80 * 0.7667) = 61 per tick
 		// 5000 / 61 = 82 ticks = 49.2 s; recovery 70/10 + 15 = 22 per tick: 228 ticks = 136.8 s
-		OrbTooltips.RunInputs in = new OrbTooltips.RunInputs(20, 70, false, false, null, 0);
 		assertEquals("Run to empty: 0:49 (estimate)</br>Rest to full: 2:17 (estimate)</br>Weight: 20 kg",
-			OrbTooltips.runText(5000, in));
+			OrbTooltips.runText(5000, 20, 70, false, false, null, 0));
 		// stamina: a third of the loss (int)(61 * 0.3) = 18: 278 ticks = 166.8 s
-		assertTrue(OrbTooltips.runText(5000, new OrbTooltips.RunInputs(20, 70, true, false, null, 0)).startsWith("Run to empty: 2:46 "));
+		assertTrue(OrbTooltips.runText(5000, 20, 70, true, false, null, 0).startsWith("Run to empty: 2:46 "));
 		// ring of endurance without a stamina: its charges are not known here, so no number
-		assertTrue(OrbTooltips.runText(5000, new OrbTooltips.RunInputs(20, 70, false, true, null, 0)).startsWith("Run to empty: ? (estimate)"));
+		assertTrue(OrbTooltips.runText(5000, 20, 70, false, true, null, 0).startsWith("Run to empty: ? (estimate)"));
 		// full: no "Full in"
-		assertEquals("Run to empty: 1:38 (estimate)</br>Weight: 20 kg", OrbTooltips.runText(10000, in));
+		assertEquals("Run to empty: 1:38 (estimate)</br>Weight: 20 kg", OrbTooltips.runText(10000, 20, 70, false, false, null, 0));
 		// full graceful (+30 %): 22 * 1.3 rounded down = 28 per tick: 179 ticks = 107.4 s
-		assertTrue(OrbTooltips.runText(5000, new OrbTooltips.RunInputs(20, 70, false, false, null, 30)).contains("Rest to full: 1:48 "));
+		assertTrue(OrbTooltips.runText(5000, 20, 70, false, false, null, 30).contains("Rest to full: 1:48 "));
 	}
 
 	@Test
@@ -157,20 +156,19 @@ public class OrbTooltipsTest
 	public void ringOfEnduranceUsesCoreRunEnergysCharges()
 	{
 		// 61 a tick, x0.85 with 500+ charges = (int) 51.85 = 51: ceil(5000 / 51) = 99 ticks = 59.4 s
-		assertTrue(OrbTooltips.runText(5000, new OrbTooltips.RunInputs(20, 70, false, true, 500, 0)).startsWith("Run to empty: 0:59 "));
+		assertTrue(OrbTooltips.runText(5000, 20, 70, false, true, 500, 0).startsWith("Run to empty: 0:59 "));
 		// fewer than 500 charges: no passive, as without the ring
-		assertTrue(OrbTooltips.runText(5000, new OrbTooltips.RunInputs(20, 70, false, true, 499, 0)).startsWith("Run to empty: 0:49 "));
+		assertTrue(OrbTooltips.runText(5000, 20, 70, false, true, 499, 0).startsWith("Run to empty: 0:49 "));
 		// a stamina wins over the ring (they do not stack)
-		assertTrue(OrbTooltips.runText(5000, new OrbTooltips.RunInputs(20, 70, true, true, null, 0)).startsWith("Run to empty: 2:46 "));
+		assertTrue(OrbTooltips.runText(5000, 20, 70, true, true, null, 0).startsWith("Run to empty: 2:46 "));
 	}
 
 	@Test
 	public void runClockIsRuneLitesOnTheLastTickAndEmptyEnergyIsExplicit()
 	{
-		OrbTooltips.RunInputs inputs = new OrbTooltips.RunInputs(0, 99, false, false, null, 0);
-		assertTrue(OrbTooltips.runText(1, inputs).startsWith("Run to empty: 0:00 (estimate)"));
-		assertTrue(OrbTooltips.runText(9999, inputs).contains("Rest to full: 0:01 (estimate)"));
-		assertTrue(OrbTooltips.runText(0, inputs).startsWith("Run energy empty"));
+		assertTrue(OrbTooltips.runText(1, 0, 99, false, false, null, 0).startsWith("Run to empty: 0:00 (estimate)"));
+		assertTrue(OrbTooltips.runText(9999, 0, 99, false, false, null, 0).contains("Rest to full: 0:01 (estimate)"));
+		assertTrue(OrbTooltips.runText(0, 0, 99, false, false, null, 0).startsWith("Run energy empty"));
 	}
 
 	@Test

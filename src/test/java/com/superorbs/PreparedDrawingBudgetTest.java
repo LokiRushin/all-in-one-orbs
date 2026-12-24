@@ -133,7 +133,7 @@ public class PreparedDrawingBudgetTest
 					{
 						com.superorbs.render.OrbPainter.clearDiscCache();
 					}
-					group.nextBounds();
+					group.nextBounds(10_000, 10_000);
 					for (Orb orb : ORBS)
 					{
 						group.prepare(orb, bounds);

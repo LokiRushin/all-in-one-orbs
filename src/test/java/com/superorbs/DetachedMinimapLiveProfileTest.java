@@ -119,7 +119,7 @@ public class DetachedMinimapLiveProfileTest
 		set(p, "configManager", cm);
 		set(p, "client", client);
 		set(p, "clientThread", mock(ClientThread.class));
-		p.startUp();
+		Injected.rest(p).startUp();
 		// the rings are drawn on the left of the screen: the orb code moves the game's HP orb there and grows the
 		// minimap container (its ancestor) to the canvas
 		OrbGroupOverlay rings = rings();

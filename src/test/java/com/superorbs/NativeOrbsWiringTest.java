@@ -89,7 +89,7 @@ public class NativeOrbsWiringTest
 		set(p, "configManager", mock(ConfigManager.class));
 		set(p, "client", client);
 		set(p, "clientThread", clientThread);
-		p.startUp();
+		Injected.rest(p).startUp();
 		onlyHpHasAState(p);
 	}
 
@@ -467,7 +467,7 @@ public class NativeOrbsWiringTest
 		assertEquals(1, depth());
 		p.shutDown();
 		queued.forEach(Runnable::run);
-		p.startUp();
+		Injected.rest(p).startUp();
 		assertEquals(0, depth());
 		p.onScriptPreFired(new ScriptPreFired(907));
 		assertEquals(1, depth());
@@ -652,7 +652,7 @@ public class NativeOrbsWiringTest
 		assertEquals(hpBox.homeRelX, hpBox.relX);
 		assertEquals(100, container.width);
 		// the overlays drew nothing while it was closed
-		Field lb = OrbGroupOverlay.class.getDeclaredField("lastBounds");
+		Field lb = com.superorbs.overlay.OrbBounds.class.getDeclaredField("lastBounds");
 		lb.setAccessible(true);
 		lb.set(ov, java.util.Collections.emptyMap());
 		setPanel(3);
@@ -877,7 +877,7 @@ public class NativeOrbsWiringTest
 		wireChangeEvents(cm, q);
 		when(cfg.preset()).thenReturn(Preset.MINIMAL);
 		when(cfg.minimapToggleKey()).thenReturn(new net.runelite.client.config.Keybind(java.awt.event.KeyEvent.VK_F9, 0));
-		q.startUp();
+		Injected.rest(q).startUp();
 		org.mockito.ArgumentCaptor<net.runelite.client.input.KeyListener> l =
 			org.mockito.ArgumentCaptor.forClass(net.runelite.client.input.KeyListener.class);
 		verify(km, org.mockito.Mockito.times(2)).registerKeyListener(l.capture());
@@ -924,7 +924,7 @@ public class NativeOrbsWiringTest
 		org.mockito.Mockito.reset(om);
 		menuPlugin = plugin2(menuCm, null);
 		wireChangeEvents(menuCm, menuPlugin);
-		menuPlugin.startUp();
+		Injected.rest(menuPlugin).startUp();
 		onlyHpHasAState(menuPlugin);
 		org.mockito.ArgumentCaptor<Overlay> cap = org.mockito.ArgumentCaptor.forClass(Overlay.class);
 		verify(om, org.mockito.Mockito.times(6)).add(cap.capture());
@@ -971,7 +971,7 @@ public class NativeOrbsWiringTest
 	{
 		menuSetUp();
 		// a switched-off orb has no ring: the overlay's rectangles are empty
-		Field lb = OrbGroupOverlay.class.getDeclaredField("lastBounds");
+		Field lb = com.superorbs.overlay.OrbBounds.class.getDeclaredField("lastBounds");
 		lb.setAccessible(true);
 		lb.set(menuOverlay, java.util.Collections.emptyMap());
 		openMenu();

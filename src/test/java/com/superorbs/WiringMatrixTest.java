@@ -43,6 +43,7 @@ public class WiringMatrixTest
 	{
 		COVERED.put(Feature.LOW_HP_NOTIFY, "GameToScreenTest#lowAlertsRespectRecoveryAndWarmup");
 		COVERED.put(Feature.LOW_RUN_NOTIFY, "GameToScreenTest#lowAlertsRespectRecoveryAndWarmup");
+		COVERED.put(Feature.PRAYER_DOSE_PREVIEW, "GameToScreenTest#bestDosePreview");
 		COVERED.put(Feature.MINIMAP_TOGGLE_MENU, "NativeOrbsWiringTest#menuEntryIsAbsentWithTheTickBoxOff");
 		COVERED.put(Feature.MINIMAP_TOGGLE_BUTTON, "MinimapEyeTest#optionalEyeTogglesOnlyTheMinimapAndConsumesItsOwnClick");
 		COVERED.put(Feature.HIDE_WITH_SIDE_PANEL, "NativeOrbsWiringTest#sidePanelClosedHidesTheRingsAndTheGameOrbBoxesAndOpenPlacesThemAgain");

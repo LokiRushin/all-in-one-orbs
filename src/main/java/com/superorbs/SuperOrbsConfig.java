@@ -213,6 +213,14 @@ public interface SuperOrbsConfig extends Config {
 		return true;
 	}
 
+	@ConfigItem(keyName = "snapWhenDragging", name = "Snap when dragging",
+				description = "Dropped orbs, bars and the minimap line up with nearby edges and orbs (default on). Off: they stay exactly where you let go.", position = 23, section = S_LAYOUT)
+	default boolean
+	snapWhenDragging()
+	{
+		return true;
+	}
+
 	@ConfigItem(keyName = "orbEnabled_HP", name = "Show hitpoints orb",
 				description = "Replaces the game's hitpoints orb (default on). Switch off to use the game's orb.", position = 10, section = S_LAYOUT)
 	default boolean
@@ -610,6 +618,14 @@ public interface SuperOrbsConfig extends Config {
 	hoverGlow()
 	{
 		return true;
+	}
+
+	@ConfigItem(keyName = "overheadIcons", name = "Overhead prayer icons",
+				description = "Game (default) or Clean: the same symbol over every player's head without the round badge. Other players see no change.", position = 33, section = S_LOOK)
+	default OverheadStyle
+	overheadIcons()
+	{
+		return OverheadStyle.GAME;
 	}
 
 	@ConfigItem(keyName = "iconPlace", // was the tick box "showIcons" (moved once, see SuperOrbsPlugin.migrateShowIcons)
@@ -1019,6 +1035,14 @@ public interface SuperOrbsConfig extends Config {
 	lowRunNotify()
 	{
 		return Notification.OFF;
+	}
+
+	@ConfigItem(keyName = "prayerDosePreview", name = "Prayer dose preview",
+				description = "Shows how many points your best carried dose would restore and waste on prayer orb hover (default off).", position = 19, section = S_PRAYER)
+	default boolean
+	prayerDosePreview()
+	{
+		return false;
 	}
 
 	@ConfigItem(keyName = "lowPrayerNotify", name = "Low prayer notification",

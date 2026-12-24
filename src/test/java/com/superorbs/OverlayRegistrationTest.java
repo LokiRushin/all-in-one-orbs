@@ -114,4 +114,64 @@ public class OverlayRegistrationTest
 		verify(plugin.client, never()).getSprites(any(), anyInt(), anyInt());
 		verify(plugin.client, never()).getSpriteOverrides();
 	}
+
+	@Test
+	public void overheadLifecycle()
+	{
+		for (String stop : List.of("game", "profile", "conflict", "shutdown"))
+		{
+			GameToScreen game = new GameToScreen(new SuperOrbsConfig() {});
+			List<Overlay> original = new ArrayList<>(game.overlays());
+			game.writesStick = true;
+			game.written.put("overheadIcons", OverheadStyle.CLEAN);
+			game.plugin.onConfigChanged(change("overheadIcons"));
+			game.plugin.onConfigChanged(change("overheadIcons"));
+			List<Overlay> added = new ArrayList<>(game.overlays());
+			added.removeAll(original);
+			assertEquals(2, added.size());
+			assertEquals(OverlayLayer.ABOVE_SCENE, added.get(0).getLayer());
+			assertEquals(1f, added.get(0).getPriority(), 0f);
+			assertEquals(OverlayLayer.UNDER_WIDGETS, added.get(1).getLayer());
+			assertEquals(.01f, added.get(1).getPriority(), 0f);
+			assertEquals("Overheads=Clean masks 0/15 last frame 0/0", game.plugin.overheadStatus());
+			if (stop.equals("shutdown"))
+			{
+				game.shutDown();
+			}
+			else if (stop.equals("conflict"))
+			{
+				Plugin compact = mock(Plugin.class);
+				when(compact.getName()).thenReturn("Compact Orbs");
+				PluginManager manager = mock(PluginManager.class);
+				when(manager.getPlugins()).thenReturn(List.of(compact));
+				when(manager.isPluginEnabled(compact)).thenReturn(true);
+				game.plugin.pluginManager = manager;
+				for (int i = 0; i < SuperOrbsPlugin.CONFLICT_CHECK_FRAMES; i++)
+				{
+					game.plugin.onBeforeRender(null);
+				}
+			}
+			else
+			{
+				game.written.put("overheadIcons", OverheadStyle.GAME);
+				if (stop.equals("profile"))
+				{
+					game.plugin.onProfileChanged(null);
+				}
+				else
+				{
+					game.plugin.onConfigChanged(change("overheadIcons"));
+				}
+			}
+			assertEquals(stop, "Overheads=Game", game.plugin.overheadStatus());
+			for (Overlay overlay : added)
+			{
+				verify(game.overlayManager).remove(overlay);
+			}
+			if (!stop.equals("shutdown"))
+			{
+				game.shutDown();
+			}
+		}
+	}
 }

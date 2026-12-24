@@ -1869,6 +1869,7 @@ public class SuperOrbsPlugin extends Plugin
 
 	private synchronized void syncMinimapEye()
 	{
+		var eye = singleDrag.eye;
 		boolean want = started && conflicting == null && client != null && config.minimapToggleButton();
 		if (want && minimapEye == null)
 		{
@@ -4139,18 +4140,7 @@ public class SuperOrbsPlugin extends Plugin
 		builtFixed = client != null && client.getGameState() == GameState.LOGGED_IN && !client.isResized();
 		boolean grouped = config.groupOrbs();
 		ringBlocked = EnumSet.noneOf(Orb.class);
-		if (builtFixed)
-		{
-			// Fixed mode always uses singles, pinned when grouping is selected.
-			for (Orb o : Orb.values())
-			{
-				if (orbEnabled(o) && (!o.isMapControl() || mapControls.contains(o)))
-				{
-					overlays.add(new SingleOrbOverlay(o, config, overlaySource, () -> clock.getAsLong()).menuOpen(this::menuOpenNow).fixed(!grouped));
-				}
-			}
-		}
-		else if (grouped)
+		if (grouped && !builtFixed)
 		{
 			overlays.add(new OrbGroupOverlay(config, overlaySource, () -> clock.getAsLong()));
 		}
@@ -4160,7 +4150,9 @@ public class SuperOrbsPlugin extends Plugin
 			{
 				if (orbEnabled(o) && (!o.isMapControl() || mapControls.contains(o)))
 				{
-					overlays.add(new SingleOrbOverlay(o, config, overlaySource, () -> clock.getAsLong()).menuOpen(this::menuOpenNow));
+					SingleOrbOverlay single = new SingleOrbOverlay(o, config, overlaySource, () -> clock.getAsLong()).menuOpen(this::menuOpenNow);
+					// Fixed mode always uses singles, pinned when grouping is selected.
+					overlays.add(builtFixed ? single.fixed(!grouped) : single);
 				}
 			}
 		}

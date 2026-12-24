@@ -93,4 +93,25 @@ public class OverlayRegistrationTest
 		verify(om, times(1)).add(any(Overlay.class));
 		verify(om, times(1)).remove(any(Overlay.class));
 	}
+
+	@Test
+	public void overheadDefault() throws Exception
+	{
+		SuperOrbsConfig config = new SuperOrbsConfig() {};
+		assertEquals(OverheadStyle.GAME, config.overheadIcons());
+		assertEquals("Game", OverheadStyle.GAME.toString());
+		assertEquals("Clean", OverheadStyle.CLEAN.toString());
+		SuperOrbsPlugin plugin = plugin(config, mock(OverlayManager.class));
+		plugin.client = mock(net.runelite.api.Client.class);
+		plugin.startUp();
+		assertEquals("Overheads=Game", plugin.overheadStatus());
+		for (int i = 0; i < 10; i++)
+		{
+			plugin.onBeforeRender(null);
+		}
+		plugin.shutDown();
+		verify(plugin.client, never()).getBufferProvider();
+		verify(plugin.client, never()).getSprites(any(), anyInt(), anyInt());
+		verify(plugin.client, never()).getSpriteOverrides();
+	}
 }

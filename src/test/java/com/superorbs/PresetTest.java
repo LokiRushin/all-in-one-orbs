@@ -195,6 +195,22 @@ public class PresetTest
 	}
 
 	@Test
+	public void detachedMinimapIsALayoutToggleNoPresetOwns()
+	{
+		assertEquals("detachedMinimap", Feature.DETACHED_MINIMAP.key());
+		assertEquals("layout", Feature.DETACHED_MINIMAP.section());
+		for (Preset p : new Preset[]{Preset.MINIMAL, Preset.PVM, Preset.EVERYTHING})
+		{
+			assertFalse(p.name(), Preset.values(p).containsKey("detachedMinimap"));
+		}
+		// owner 2026-12-13 (players could not move the minimap with the default settings): on by default; a minimap
+		// never moved stays the game's own, untouched (DetachedMinimapTest.firstFrameKeepsTheBlockInTheGamesOwnPlace)
+		assertTrue("on by default", new SuperOrbsConfig()
+		{
+		}.detachedMinimap());
+	}
+
+	@Test
 	public void noGridMasterItemExists()
 	{
 		for (Feature f : Feature.values())

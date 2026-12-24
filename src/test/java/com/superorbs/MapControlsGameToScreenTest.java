@@ -753,24 +753,6 @@ public class MapControlsGameToScreenTest
 		return out;
 	}
 
-	/** The harness paints each sprite in one colour (0xFF000000 | id): is that sprite drawn in this orb's ring? */
-	private static boolean hasArt(GameToScreen.Frame frame, Orb orb, int sprite)
-	{
-		Rectangle r = frame.canvas.get(orb);
-		int want = 0xFF000000 | sprite;
-		for (int y = r.y; y < r.y + r.height; y++)
-		{
-			for (int x = r.x; x < r.x + r.width; x++)
-			{
-				if (x >= 0 && y >= 0 && x < frame.img.getWidth() && y < frame.img.getHeight() && frame.img.getRGB(x, y) == want)
-				{
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
 	private static boolean hasColour(GameToScreen.Frame frame, int x, int y, Color c)
 	{
 		for (int dx = -1; dx <= 1; dx++)
@@ -1158,6 +1140,22 @@ public class MapControlsGameToScreenTest
 		return (com.superorbs.overlay.SingleOrbOverlay) game.overlays().stream()
 			.filter(o -> o instanceof com.superorbs.overlay.SingleOrbOverlay
 				&& ((com.superorbs.overlay.SingleOrbOverlay) o).anchorOrb() == orb).findFirst().orElseThrow();
+	}
+
+	private static GameToScreen ownerSized(Object... extra)
+	{
+		Object[] base = {"groupOrbs", false, "gap", 0, "detachedMinimap", true, "hideMinimap", true,
+			"orbEnabled_COMPASS", true, "orbEnabled_WORLD_MAP", false, "orbEnabled_XP_ORB", true};
+		Object[] all = java.util.Arrays.copyOf(base, base.length + extra.length);
+		System.arraycopy(extra, 0, all, base.length, extra.length);
+		GameToScreen game = GameToScreen.positioned(Cfg.preset(Preset.MINIMAL, all));
+		game.productionOrder = true;
+		game.writesStick = true;
+		game.frameImageWidth = 1000;
+		game.frameImageHeight = 600;
+		game.resizeCanvas(1000, 600);
+		when(game.client.getRealDimensions()).thenReturn(new Dimension(1000, 600));
+		return game;
 	}
 
 	@Test

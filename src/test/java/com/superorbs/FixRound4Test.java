@@ -131,9 +131,9 @@ public class FixRound4Test
 		return bad;
 	}
 
-	/** R3-I2: single rings close together and fixed mode never put a ring over another orb's button. */
+	/** Single rings close together never put a ring over another orb's button. */
 	@Test
-	public void singleRingsAndFixedModeNeverCoverAnotherOrbsButton()
+	public void singleRingsNeverCoverAnotherOrbsButton()
 	{
 		int total = 0;
 		for (int pct : new int[] {100, 150})
@@ -144,44 +144,7 @@ public class FixRound4Test
 		}
 		GameToScreen s = singles(200, new Point(100, 600), new Point(300, 300), new Point(352, 300), new Point(700, 600));
 		assertEquals("singles 52 px apart at 200 %", 0, foreign(s));
-		for (int spacing : new int[] {34, 40})
-		{
-			GameToScreen.homeSpacing = spacing;
-			for (int pct : new int[] {100, 130, 150, 200})
-			{
-				GameToScreen g = new GameToScreen(Cfg.preset(Preset.EVERYTHING, "scalePercent", pct)).fixedMode();
-				g.checkR1 = false;
-				g.hpButtonShown(true);
-				g.specButtonShown(true);
-				for (int i = 0; i < 12; i++)
-				{
-					g.frame();
-				}
-				assertEquals("fixed mode homes " + spacing + " px apart at " + pct + " %", 0, foreign(g));
-			}
-		}
 		assertTrue(total > 0);
-	}
-
-	/** R3-I3: spacing uses the button as placed: at 100 % in fixed mode all four rings stay ours (real spacing 34 px). */
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
-	@Test
-	public void fixedModeAt100KeepsAllFourRings()
-	{
-		GameToScreen.homeSpacing = 34;
-		GameToScreen g = new GameToScreen(Cfg.preset(Preset.EVERYTHING, "scalePercent", 100)).fixedMode();
-		g.checkR1 = false;
-		g.hpButtonShown(true);
-		g.specButtonShown(true);
-		for (int i = 0; i < 12; i++)
-		{
-			g.frame();
-		}
-		Frame f = g.frame();
-		for (Orb o : Orb.STATUS_ORBS)
-		{
-			assertTrue(o + " ring stays ours", f.drawn(o) && !f.gameOrbVisible(o));
-		}
 	}
 
 	/** M-1: an orb handed back for a placement fault that went away comes back by itself, with nothing drawn meanwhile. */

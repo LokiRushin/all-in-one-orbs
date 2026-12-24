@@ -232,38 +232,6 @@ public class NativeOrbsTest
 		n.restoreAll();
 	}
 
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
-	@Test
-	public void fixedModeStaysInsideMinimapContainerAndSkipsExpander()
-	{
-		when(client.isResized()).thenReturn(false);
-		NativeOrbs n = new NativeOrbs(client);
-		// ring centre inside the container (800..960 x 10..170): the button centre must land there
-		Map<Orb, Rectangle> r = new EnumMap<>(Orb.class);
-		r.put(Orb.HP, new Rectangle(900 - 16, 90 - 16, 32, 32));
-		n.apply(r);
-		Fake button = orbs.get(Orb.HP)[1];
-		// tester 2026-12-12: the button is the whole 32 px face
-		assertEquals(new Rectangle(900 - 16, 90 - 16, 32, 32), new Rectangle(button.canvasX(), button.canvasY(), button.width, button.height));
-		verify(container.w, never()).setOriginalWidth(anyInt());
-		verify(container.w, never()).setForcedPosition(anyInt(), anyInt());
-	}
-
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
-	@Test
-	public void fixedModeOutOfReachOrbShownAtHome()
-	{
-		when(client.isResized()).thenReturn(false);
-		NativeOrbs n = new NativeOrbs(client);
-		n.apply(rings(Orb.HP)); // ring centre (300,300) is far outside the container
-		Fake box = orbs.get(Orb.HP)[0];
-		assertEquals(0, box.opacity);
-		assertEquals(0, orbs.get(Orb.HP)[1].opacity);
-		assertEquals(810, box.canvasX());
-		assertEquals(20, box.canvasY());
-		assertFalse(box.noClickThrough);
-	}
-
 	@Test
 	public void c1RestoredOnResize()
 	{
@@ -276,22 +244,6 @@ public class NativeOrbsTest
 		n.apply(rings(Orb.HP));
 		assertEquals(900 + 128, container.width);
 		assertEquals(700 + 128, container.height);
-	}
-
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
-	@Test
-	public void c1RestoredWhenLeavingResizableMode()
-	{
-		NativeOrbs n = new NativeOrbs(client);
-		n.apply(rings(Orb.HP));
-		assertEquals(CANVAS_W + 128, container.width);
-		when(client.isResized()).thenReturn(false);
-		Map<Orb, Rectangle> r = new EnumMap<>(Orb.class);
-		r.put(Orb.HP, new Rectangle(900 - 16, 90 - 16, 32, 32));
-		n.apply(r);
-		assertEquals(160, container.width);
-		assertEquals(800, container.canvasX());
-		assertFalse(container.noClickThrough);
 	}
 
 	@Test

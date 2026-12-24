@@ -371,8 +371,7 @@ public class OwnerRound1Test
 		assertEquals("pixels changed outside the label", 0, diff);
 	}
 
-	/** A2: a label that would lie on another ring (rings in a column) is skipped; the picture equals the Points one. */
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
+	/** A2: a label that would lie on another ring (rings in a column) is skipped; the line goes in its own orb instead. */
 	@Test
 	public void a2LabelIsSkippedWhereItWouldLieOnAnotherRing()
 	{
@@ -383,13 +382,18 @@ public class OwnerRound1Test
 		GameToScreen none = prayerLine(com.superorbs.model.PrayerTextMode.POINTS, com.superorbs.layout.Arrangement.COLUMN);
 		Frame nf = none.frame();
 		int diff = 0;
+		int inside = 0;
 		for (int y = 0; y < f.img.getHeight(); y++)
 		{
 			for (int x = 0; x < f.img.getWidth(); x++)
 			{
-				diff += f.img.getRGB(x, y) != nf.img.getRGB(x, y) ? 1 : 0;
+				boolean changed = f.img.getRGB(x, y) != nf.img.getRGB(x, y);
+				boolean own = f.rects.get(Orb.PRAYER).contains(x, y);
+				diff += changed && !own ? 1 : 0;
+				inside += changed && own ? 1 : 0;
 			}
 		}
+		assertTrue("the line is in the prayer orb: " + inside, inside > 40);
 		assertEquals("no label over the run ring below", 0, diff);
 	}
 

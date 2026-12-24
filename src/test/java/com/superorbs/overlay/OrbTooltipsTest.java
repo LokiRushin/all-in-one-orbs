@@ -106,12 +106,11 @@ public class OrbTooltipsTest
 		assertEquals("No prayer on</br>Prayer bonus: +0", OrbTooltips.prayerText(off));
 	}
 
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
 	@Test
 	public void runTimesFollowCoreRunEnergyAndAreEstimates()
 	{
 		// 50 % energy, 20 kg, agility 70: loss (int)((60 + 67*20/64) * (1 - 70/300)) = (int)(80 * 0.7667) = 61 per tick
-		// 5000 / 61 = 82 ticks = 49.2 s; recovery (25 + 70/6) per s = 36.67: 5000 / 36.67 = 136 s
+		// 5000 / 61 = 82 ticks = 49.2 s; recovery 70/10 + 15 = 22 per tick: 228 ticks = 136.8 s
 		OrbTooltips.RunInputs in = new OrbTooltips.RunInputs(20, 70, false, false, null, 0);
 		assertEquals("Run to empty: 0:50 (estimate)</br>Rest to full: 2:17 (estimate)</br>Weight: 20 kg",
 			OrbTooltips.runText(5000, in));
@@ -121,8 +120,8 @@ public class OrbTooltipsTest
 		assertTrue(OrbTooltips.runText(5000, new OrbTooltips.RunInputs(20, 70, false, true, null, 0)).startsWith("Run to empty: ? (estimate)"));
 		// full: no "Full in"
 		assertEquals("Run to empty: 1:39 (estimate)</br>Weight: 20 kg", OrbTooltips.runText(10000, in));
-		// full graceful (+30 %) speeds the recovery
-		assertTrue(OrbTooltips.runText(5000, new OrbTooltips.RunInputs(20, 70, false, false, null, 30)).contains("Rest to full: 1:45 "));
+		// full graceful (+30 %): 22 * 1.3 rounded down = 28 per tick: 179 ticks = 107.4 s
+		assertTrue(OrbTooltips.runText(5000, new OrbTooltips.RunInputs(20, 70, false, false, null, 30)).contains("Rest to full: 1:48 "));
 	}
 
 	@Test

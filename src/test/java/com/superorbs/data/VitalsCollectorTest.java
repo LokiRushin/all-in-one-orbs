@@ -303,6 +303,22 @@ public class VitalsCollectorTest
 	}
 
 	@Test
+	public void hundredBetweenTickFlicksHoldTheRail()
+	{
+		StateBuilder states = new StateBuilder(Cfg.with("drainLine", true), this::now);
+		active.add(Prayer.PROTECT_FROM_MELEE);
+		tick();
+		for (int i = 0; i < 100; i++)
+		{
+			active.clear();
+			tick();
+			assertEquals(0.2, states.state(Orb.PRAYER, i * 600L).get().fraction, 1e-9);
+			active.add(Prayer.PROTECT_FROM_MELEE);
+			assertEquals(0.2, states.state(Orb.PRAYER, i * 600L + 300).get().fraction, 1e-9);
+		}
+	}
+
+	@Test
 	public void oneMissedQuickFlickCountsBothPrayersOnce()
 	{
 		tick();
@@ -906,6 +922,49 @@ public class VitalsCollectorTest
 		e.setVarbitId(id);
 		e.setValue(value);
 		c.onVarbitChanged(e);
+	}
+
+	@Test public void onlyUninterruptedPrayerTicksDrain()
+	{
+		tick();
+		Prayer p = Prayer.PROTECT_FROM_MELEE;
+		active.add(p);
+		change(p.getVarbit(), 1);
+		assertEquals(0, tick().drainProgress, 0);
+		for (int i = 0; i < 8; i++)
+		{
+			change(p.getVarbit(), 0);
+			change(p.getVarbit(), 1);
+			assertEquals(0, tick().drainProgress, 0);
+		}
+		assertEquals(.2, tick().drainProgress, 0);
+		change(p.getVarbit(), 0);
+		change(p.getVarbit(), 1);
+		assertEquals(.2, tick().drainProgress, 0);
+		assertEquals(.4, tick().drainProgress, 0);
+	}
+
+	@Test public void loginWaitsForTwoValidTicks()
+	{
+		c.onGameStateChanged(GameState.LOGIN_SCREEN);
+		c.onGameStateChanged(GameState.LOGGED_IN);
+		var clock = new com.superorbs.prayer.FlickClock();
+		var states = new StateBuilder(Cfg.with("flickLine", true, "flickLineAlways", true, "lowPrayerFlash", true), this::now, clock);
+		for (int i = 0; i < 3; i++)
+		{
+			real.put(Skill.PRAYER, i == 0 ? 0 : 99);
+			boosted.put(Skill.PRAYER, i == 0 ? 0 : 5);
+			clock.onTick(i * 600);
+			tick();
+			for (int j = 0; j < 4; j++)
+			{
+				if (j % 2 == 0) active.add(Prayer.PIETY); else active.clear();
+				var s = states.state(Orb.PRAYER, i * 600 + j * 100).get();
+				assertEquals(i == 2 && j % 2 == 0, s.lit);
+				assertEquals(i < 2, Double.isNaN(s.flickLineProgress));
+				if (i < 2) assertFalse(s.flashBright);
+			}
+		}
 	}
 
 	@Test public void quickPrayerPulseWithNoIndividualEvents()

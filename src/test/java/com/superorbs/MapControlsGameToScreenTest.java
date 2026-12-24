@@ -1377,6 +1377,64 @@ public class MapControlsGameToScreenTest
 	}
 
 	/**
+	 * Owner live 2026-12-12: "I can't align the compass next to the spec bar and above the HP bar, it pushes it away."
+	 * In his layout (his saved spots) the compass dropped with its right edge on the spec bar's left edge and its
+	 * bottom on the HP bar's top stays exactly there, flush; a drop a few pixels off snaps flush; the bars he placed
+	 * never move.
+	 */
+	@Test
+	public void theCompassSitsFlushBesideTheSpecBarAndAboveTheHpBar()
+	{
+		for (int off : new int[]{0, 3})
+		{
+			GameToScreen game = ownerSized("look", OrbLook.BARS, "compassFace", com.superorbs.model.CompassFace.LETTERS);
+			String[][] anchors = {{"HP", "END,CENTRE,-239,61"}, {"SPEC", "END,CENTRE,-208,46"},
+				{"RUN", "END,CENTRE,-108,46"}, {"PRAYER", "END,END,-238,-149"}, {"XP_ORB", "CENTRE,CENTRE,138,-37"},
+				{"COMPASS", "CENTRE,CENTRE,113,36"}};
+			for (String[] a : anchors)
+			{
+				when(game.configManager.getConfiguration("superorbs", "SuperOrbs" + a[0] + "DragAnchor")).thenReturn(a[1]);
+			}
+			try
+			{
+				new Controls(game, false);
+				game.plugin.onProfileChanged(new net.runelite.client.events.ProfileChanged());
+				GameToScreen.Frame f = ready(game);
+				f = ready(game);
+				Rectangle spec = f.canvas.get(Orb.SPEC);
+				Rectangle hp = f.canvas.get(Orb.HP);
+				Rectangle compass = f.canvas.get(Orb.COMPASS);
+				assertTrue(f.canvas.toString(), f.drawn(Orb.SPEC) && f.drawn(Orb.HP) && f.drawn(Orb.COMPASS));
+				// right edge on the spec bar's left edge, bottom on the HP bar's top
+				Rectangle want = new Rectangle(spec.x - compass.width, hp.y - compass.height, compass.width,
+					compass.height);
+				for (Orb o : Orb.values())
+				{
+					Rectangle other = f.canvas.get(o);
+					assertFalse("the spot is free of " + o + " " + other, o != Orb.COMPASS && other != null && f.drawn(o)
+						&& other.intersects(want));
+				}
+				java.util.Map<Orb, Rectangle> before = new java.util.EnumMap<>(f.canvas);
+				SingleOrbDrag drag = game.plugin.singleDrag();
+				drag.hotkey().hotkeyPressed();
+				Point to = new Point(centre(want).x - off, centre(want).y - off);
+				f = drop(game, drag, centre(compass), to);
+				f = ready(game);
+				drag.hotkey().hotkeyReleased();
+				assertEquals("off " + off + ": the compass flush where dropped " + f.canvas, want, f.canvas.get(Orb.COMPASS));
+				for (Orb o : new Orb[]{Orb.SPEC, Orb.HP, Orb.RUN, Orb.PRAYER})
+				{
+					assertEquals("off " + off + ": " + o + " (placed by hand) never moves", before.get(o), f.canvas.get(o));
+				}
+			}
+			finally
+			{
+				game.shutDown();
+			}
+		}
+	}
+
+	/**
 	 * Owner live 2026-12-12: "it's not letting me align it to the inventory". With the side panel open, the prayer bar
 	 * and the compass dropped a few pixels off the panel's left edge snap flush to it (face right edge on the panel's
 	 * left edge), and the bar's bottom lines up with the panel's bottom.

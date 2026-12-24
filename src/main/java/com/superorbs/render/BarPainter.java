@@ -10,19 +10,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import static com.superorbs.Failsafe.*;
 import static java.awt.RenderingHints.*;
 import static java.lang.Math.*;
-import com.superorbs.Failsafe;
-import com.superorbs.model.Orb;
-import com.superorbs.model.Palette;
-import com.superorbs.model.RimStyle;
-import java.awt.AlphaComposite;
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.Rectangle;
-import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
 
 /**
  * Draws one status orb as a bar, the Bars look's style A "Fine rails" (owner pick, 2026-12-12): a continuous fill from
@@ -249,25 +236,21 @@ public final class BarPainter
 	 */
 	private static void paintFlickLine(Graphics2D g, OrbState s, Rectangle body, double scale, int o)
 	{
-		if (!OrbPainter.flickLineActive(s))
-		{
+		if (!flickLineActive(s))
 			return;
-		}
-		double t = Math.min(s.flickLineProgress, 1.0);
-		double p = (1 - Math.cos(Math.PI * t)) / 2;
-		int w = Math.max(1, OrbPainter.outline(scale));
-		Rectangle in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
+		double t = min(s.flickLineProgress, 1.0);
+		double p = (1 - cos(PI * t)) / 2;
+		int w = max(1, outline(scale));
+		var in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
 		if (in.width <= 0 || in.height <= 0)
-		{
 			return;
-		}
-		Color line = new Color(s.flickLineColour.getRGB() | 0xFF000000, true);
+		var line = new Color(s.flickLineColour.getRGB() | 0xFF000000, true);
 		g.setComposite(AlphaComposite.SrcOver);
-		if (BarGeometry.vertical(s.orb))
+		if (vertical(s.orb))
 		{
-			int y = in.y + in.height - (int) Math.round(p * in.height);
-			y = Math.max(in.y, Math.min(in.y + in.height - w, y));
-			g.setColor(OrbPainter.FLICK_EDGE);
+			int y = in.y + in.height - (int) round(p * in.height);
+			y = max(in.y, min(in.y + in.height - w, y));
+			g.setColor(FLICK_EDGE);
 			if (y - 1 >= in.y)
 				g.fillRect(in.x, y - 1, in.width, 1);
 			if (y + w < in.y + in.height)

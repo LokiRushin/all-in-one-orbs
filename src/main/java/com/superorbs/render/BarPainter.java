@@ -369,8 +369,9 @@ public final class BarPainter
 		}
 		else
 		{
-			int len = (int) Math.round(p * in.width);
-			g.fillRect(in.x, in.y, len, w);
+			int len = (int) round(p * in.width);
+			int y = rail == RailSide.TOP ? in.y + in.height - w : in.y;
+			g.fillRect(in.x, y, len, w);
 		}
 	}
 

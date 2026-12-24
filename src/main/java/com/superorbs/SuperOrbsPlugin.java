@@ -668,43 +668,6 @@ public class SuperOrbsPlugin extends Plugin
 						 (int) (p.y / (stretched.height / real.getHeight())));
 	}
 
-	boolean coreMinimapTakes(java.awt.Point p)
-	{
-		OverlayManager om = overlayManager;
-		java.awt.Dimension canvas = guardCanvas;
-		if (!started || om == null || canvas == null)
-		{
-			return false;
-		}
-		for (Rectangle r : visibleMinimap)
-		{
-			if (r.contains(p))
-			{
-				return false;
-			}
-		}
-		Overlay[] best = {null};
-		long[] area = {Long.MAX_VALUE};
-		om.anyMatch(o ->
-		{
-			Rectangle b = o.getBounds();
-			if (o.isMovable() && b != null && !b.isEmpty() && b.contains(p))
-			{
-				long a = (long) b.width * b.height;
-				if (a <= area[0])
-				{
-					area[0] = a;
-					best[0] = o;
-				}
-			}
-			return false;
-		});
-		Overlay o = best[0];
-		// only while grown by us (a quarter of the canvas or more; the minimap block itself is far smaller)
-		return o != null && java.util.Arrays.asList(DetachedMinimap.CORE_OVERLAYS).contains(o.getName())
-			&& area[0] >= (long) canvas.width * canvas.height / 4;
-	}
-
 	private void registerSingleDrag()
 	{
 		singleDrag.notOurs(this::altPressNotOurs);
@@ -1274,6 +1237,7 @@ public class SuperOrbsPlugin extends Plugin
 	@Override
 	protected synchronized void shutDown()
 	{
+		hpReady = runReady = resting = false;
 		started = false;
 		// the game's own orbs first (spec R2): nothing below may stand between the player and them. The events are
 		// already unregistered, so this and the queued copy are the last chance.
@@ -1339,17 +1303,17 @@ public class SuperOrbsPlugin extends Plugin
 		stateSource = NOTHING;
 		quietly(this::removeOverlays);
 		if (client != null)
-		{
-			Failsafe.quietly(() -> overlayManager.remove(ringPresentation));
-			Failsafe.quietly(() -> overlayManager.remove(tipPresentation));
-		}
+			for (var o : new Overlay[] {ringPresentation, tipPresentation})
+				quietly(() -> overlayManager.remove(o));
 		if (drawManager != null)
 			quietly(() -> drawManager.unregisterEveryFrameListener(drawComplete));
 		for (Overlay o : screenCues)
 			quietly(() -> overlayManager.remove(o));
 		screenCues.clear();
-		Failsafe.quietly(this::stopFlickTools);
-		Failsafe.quietly(this::syncMinimapHandle);
+		quietly(this::stopFlickTools);
+		quietly(this::syncMinimapHandle);
+		mapHit = null;
+		capturedMap = null;
 		minimapBlock = null;
 		quietly(OrbPainter::clearCaches);
 	}
@@ -1871,29 +1835,26 @@ public class SuperOrbsPlugin extends Plugin
 	{
 		var eye = singleDrag.eye;
 		boolean want = started && conflicting == null && client != null && config.minimapToggleButton();
-		if (want && minimapEye == null)
+		if (want && eye == null)
 		{
-			minimapEye = new com.superorbs.overlay.MinimapEyeOverlay(client, config, this::drawnNow, () ->
-			{
-				MinimapToggle toggle = minimapToggle;
+			eye = new MinimapEyeOverlay(client, config, this::drawnNow, () -> {
+				var toggle = minimapToggle;
 				if (toggle != null)
 					toggle.onHotkey();
 			}, gameSprites, () -> appliedShape);
-			overlayManager.add(minimapEye);
+			eye.save = overlayManager::saveOverlay;
+			singleDrag.eye = eye;
+			overlayManager.add(eye);
 			if (mouseManager != null)
-			{
-				mouseManager.registerMouseListener(minimapEye.mouse());
-			}
+				mouseManager.registerMouseListener(eye.mouse());
 		}
-		else if (!want && minimapEye != null)
+		else if (!want && eye != null)
 		{
-			minimapEye.invalidateHit();
+			eye.invalidateHit();
 			if (mouseManager != null)
-			{
-				mouseManager.unregisterMouseListener(minimapEye.mouse());
-			}
-			overlayManager.remove(minimapEye);
-			minimapEye = null;
+				mouseManager.unregisterMouseListener(eye.mouse());
+			overlayManager.remove(eye);
+			singleDrag.eye = null;
 		}
 	}
 
@@ -2052,12 +2013,16 @@ public class SuperOrbsPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged e)
 	{
+		if (e.getGameState() != GameState.LOADING && e.getGameState() != GameState.LOGGED_IN)
+			hpReady = runReady = resting = false;
+		cornerCanvas = null;
 		invalidateLayout();
 		var v = vitals;
 		if (e.getGameState() == GameState.LOGGED_IN)
 		{
 			// Startup order can put Stretched Mode first before we receive plugin events.
 			// Restore the raw input order before the first in-game drag.
+			registerSingleDrag();
 			guardCollector(v, e);
 			if (needGrace)
 			{
@@ -2066,8 +2031,7 @@ public class SuperOrbsPlugin extends Plugin
 			}
 			return;
 		}
-		cornerCanvas = null;
-		com.superorbs.overlay.MinimapEyeOverlay eye = minimapEye;
+		var eye = singleDrag.eye;
 		if (eye != null)
 			eye.invalidateHit();
 		layoutDepth = 0;
@@ -2101,7 +2065,7 @@ public class SuperOrbsPlugin extends Plugin
 			// only here, so a scene load (LOADING) keeps the combo, the armed sounds and the once-per-login notes
 			coveredNoted.clear();
 			coreFlickNoteDue = true;
-			coreMinimapNoteDue = true;
+			// the minimap note: once per session (Detached minimap is on by default), again only when RuneLite's spot changes
 			hiddenNoteCheck = true;
 			quietly(flickTrainer::reset);
 			quietly(flickClock::reset);
@@ -4705,8 +4669,11 @@ public class SuperOrbsPlugin extends Plugin
 	@Subscribe
 	public void onConfigChanged(ConfigChanged e)
 	{
-		if (SuperOrbsConfig.GROUP.equals(e.getGroup()) && ("hideMinimap".equals(e.getKey())
-			|| "hideWorldMap".equals(e.getKey()) || "minimapToggleMenu".equals(e.getKey())))
+		if (GROUP.equals(e.getGroup()) && "hoverGlow".equals(e.getKey()))
+		{
+			hoverGlow = !"false".equals(e.getNewValue());
+		}
+		if (GROUP.equals(e.getGroup()) && ("hideMinimap".equals(e.getKey()) || "hideWorldMap".equals(e.getKey()) || "minimapToggleMenu".equals(e.getKey())))
 		{
 			hiddenNoteCheck = true;
 		}
@@ -4734,9 +4701,15 @@ public class SuperOrbsPlugin extends Plugin
 		if (!GROUP.equals(e.getGroup()))
 			return;
 		invalidateLayout();
-		String key = e.getKey();
-		// A delayed redraw can still own the native boxes several frames after a setting change.
-		// Ignore the anchors we save ourselves so the retry window always expires.
+		var key = e.getKey();
+		if ("lowHpPercent".equals(key) || "lowHpNotify".equals(key))
+			hpDirty = true;
+		if ("lowRunAt".equals(key) || "lowRunNotify".equals(key))
+			runDirty = true;
+		// A redraw after a change of any setting can still own the native boxes at script post. Retry each frame for a
+		// while (one frame is under a client tick, the game's script step, at high frame rates: live 2026-12-13, 237 fps),
+		// even if two changes cancel out before hiddenParts is sampled. Not for the spots the plugin stores itself
+		// (SuperOrbs...Anchor): a write of ours must never keep the retry going.
 		if (key != null && !key.startsWith("SuperOrbs") && !CORNER_CHECKED.equals(key))
 			settingChangeThrough = frameNo + RETRY_AFTER_FRAMES;
 		if ("resetColours".equals(key) && Boolean.parseBoolean(e.getNewValue()))
@@ -4751,7 +4724,14 @@ public class SuperOrbsPlugin extends Plugin
 		if ("detachedMinimap".equals(key))
 		{
 			syncMinimapHandle();
+			if ("false".equals(e.getNewValue()) && !profileLoading() && configManager != null && started && configManager.getConfiguration(GROUP, MINIMAP_OPTION_MIGRATED) == null)
+			{
+				// switched off by the player on this build: kept off (migrateMinimapOption leaves a marked profile alone)
+				configManager.setConfiguration(GROUP, MINIMAP_OPTION_MIGRATED, "1");
+			}
 		}
+		if (MAP_KEY.equals(key))
+			readMinimapSpot();
 		if (started && ("reminderTint".equals(key) || "regenPotionBanner".equals(key)))
 			syncScreenCuesSafely();
 		if (started && ("prayerBar".equals(key) || "flickTrainer".equals(key)))

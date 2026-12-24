@@ -9,17 +9,6 @@ import java.util.function.*;
 import static com.superorbs.model.Orb.*;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
-import com.superorbs.layout.CanvasPlacement;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.function.Function;
 
 /**
  * Keeps the single rings apart, frame by frame ({@link SingleSpots}). A ring that would lie on another one is moved
@@ -336,44 +325,6 @@ public final class SingleSettle
 		}
 		long step = 4L * max(withinX, withinY) + 1;
 		return ((-overlaps * 64L + touches) * 64L + lined) * step;
-	}
-
-	/**
-	 * Owner, live 2026-12-12: a dragged bar within {@code within} pixels of another face (or a side panel edge) snaps
-	 * flush beside it, and the matching edge lines up (tops, bottoms, sides). Each axis snaps on its own, nearest first.
-	 */
-	static Point snap(Point centre, Footprint f, List<Rectangle> targets, int within, int cw, int ch)
-	{
-		Rectangle d = f.face(centre);
-		int bestX = within + 1;
-		int bestY = within + 1;
-		for (Rectangle t : targets)
-		{
-			int gapY = Math.max(0, Math.max(t.y - (d.y + d.height), d.y - (t.y + t.height)));
-			int gapX = Math.max(0, Math.max(t.x - (d.x + d.width), d.x - (t.x + t.width)));
-			if (gapY <= within)
-			{
-				for (int dx : new int[] {t.x + t.width - d.x, t.x - (d.x + d.width), t.x - d.x, t.x + t.width - (d.x + d.width)})
-				{
-					if (Math.abs(dx) < Math.abs(bestX))
-					{
-						bestX = dx;
-					}
-				}
-			}
-			if (gapX <= within)
-			{
-				for (int dy : new int[] {t.y + t.height - d.y, t.y - (d.y + d.height), t.y - d.y, t.y + t.height - (d.y + d.height)})
-				{
-					if (Math.abs(dy) < Math.abs(bestY))
-					{
-						bestY = dy;
-					}
-				}
-			}
-		}
-		Point out = new Point(centre.x + (Math.abs(bestX) <= within ? bestX : 0), centre.y + (Math.abs(bestY) <= within ? bestY : 0));
-		return SingleSpots.clamp(out, f, 0, cw, ch);
 	}
 
 	public boolean settleFootprints(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,

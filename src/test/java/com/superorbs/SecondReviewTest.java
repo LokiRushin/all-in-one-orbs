@@ -90,6 +90,39 @@ public class SecondReviewTest
 		assertEquals("nothing outside the face", plain.getRGB(1, 1), veiled.getRGB(1, 1));
 	}
 
+	/**
+	 * Tester 2026-12-12 ("a weird X icon" on the Square and Rounded Square run orb): the covered veil is a plain dark
+	 * shade, for every look and for bars: no light pixel (the old white cross) anywhere on it.
+	 */
+	@Test
+	public void theCoveredVeilDrawsNoCross()
+	{
+		for (OrbShape shape : OrbShape.values())
+		{
+			BufferedImage veiled = new BufferedImage(80, 80, BufferedImage.TYPE_INT_ARGB);
+			java.awt.Graphics2D g = veiled.createGraphics();
+			OrbPainter.paintCoveredVeil(g, 40, 40, 2, shape);
+			g.dispose();
+			assertNoLightPixel(shape.name(), veiled);
+		}
+		BufferedImage bar = new BufferedImage(200, 60, BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D g = bar.createGraphics();
+		java.lang.reflect.Method veil;
+		try
+		{
+			veil = com.superorbs.render.BarPainter.class.getDeclaredMethod("paintCoveredVeil", java.awt.Graphics2D.class,
+				java.awt.Rectangle.class, double.class);
+			veil.setAccessible(true);
+			veil.invoke(null, g, new java.awt.Rectangle(10, 10, 180, 40), 2.0);
+		}
+		catch (ReflectiveOperationException e)
+		{
+			throw new AssertionError(e);
+		}
+		g.dispose();
+		assertNoLightPixel("bar", bar);
+	}
+
 	private static void assertNoLightPixel(String what, BufferedImage img)
 	{
 		for (int y = 0; y < img.getHeight(); y++)

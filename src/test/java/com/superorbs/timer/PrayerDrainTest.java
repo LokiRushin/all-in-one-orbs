@@ -106,6 +106,25 @@ public class PrayerDrainTest
 	}
 
 	@Test
+	public void unexpectedDropsResyncWithOrWithoutActivePrayers()
+	{
+		PrayerDrain d = new PrayerDrain();
+		d.tick(24, 0, 50);
+		d.tick(24, 0, 50);
+		d.tick(24, 0, 49);
+		assertEquals(12 / 60.0, d.progress(), 1e-9);
+		assertEquals(OptionalInt.of(2), d.ticksToNextPoint());
+		d.tick(0, 0, 47);
+		assertEquals(0, d.progress(), 0);
+		assertEquals(OptionalInt.empty(), d.ticksToNextPoint());
+		d.tick(24, 0, 47);
+		assertEquals(0.4, d.progress(), 1e-9);
+		d.tick(24, 0, 45);
+		assertEquals(0, d.progress(), 0);
+		assertEquals(OptionalInt.of(3), d.ticksToNextPoint());
+	}
+
+	@Test
 	public void bonusChangeRecomputes()
 	{
 		int e = 24;

@@ -6,16 +6,6 @@ import java.awt.Color;
 import net.runelite.client.config.*;
 import static com.superorbs.model.Palette.*;
 import static net.runelite.client.config.Units.*;
-import com.superorbs.model.PrayerTextMode;
-import com.superorbs.model.RunRingMode;
-import net.runelite.client.config.Alpha;
-import net.runelite.client.config.Config;
-import net.runelite.client.config.ConfigGroup;
-import net.runelite.client.config.ConfigItem;
-import net.runelite.client.config.ConfigSection;
-import net.runelite.client.config.Keybind;
-import net.runelite.client.config.Range;
-import net.runelite.client.config.Units;
 
 /**
  * Preset tick boxes are listed in {@link Feature}, with defaults matching Minimal. The colour choices,
@@ -24,6 +14,26 @@ import net.runelite.client.config.Units;
  */
 @ConfigGroup(SuperOrbsConfig.GROUP)
 public interface SuperOrbsConfig extends Config {
+	static boolean enabled(SuperOrbsConfig c, Orb orb)
+	{
+		switch (orb)
+		{
+		case HP:
+			return c.orbEnabled_HP();
+		case PRAYER:
+			return c.orbEnabled_PRAYER();
+		case RUN:
+			return c.orbEnabled_RUN();
+		case SPEC:
+			return c.orbEnabled_SPEC();
+		case COMPASS:
+			return c.orbEnabled_COMPASS();
+		case WORLD_MAP:
+			return c.orbEnabled_WORLD_MAP();
+		default:
+			return c.orbEnabled_XP_ORB();
+		}
+	}
 
 	String LENGTH_HELP = " bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.";
 	String WIDTH_HELP = " bar in Bars, 6 to 80 pixels at normal scale ";

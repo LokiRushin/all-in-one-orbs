@@ -15,6 +15,26 @@ import org.junit.Test;
 /** Spec "Low warnings v2.1": the inner flash of a low value. */
 public class LowFlashTest
 {
+	@Test
+	public void softPulseFollowsTheFillAcrossFramesAndDrops()
+	{
+		Rig r = new Rig(Cfg.with("lowPrayerPulse", true, "customPrayerInnerColour", true,
+			"innerColourPrayer", new Color(0xB404FA), "alwaysUseMyColours", true));
+		r.v = Vitals.builder().prayer(10, 99).build();
+		OrbState start = r.sb.state(Orb.PRAYER, 400).get();
+		assertFalse(start.flashBright);
+		Color base = OrbPainter.discColour(start);
+		assertEquals(new Color(57, 1, 80), base);
+		OrbState peak = r.sb.state(Orb.PRAYER, 1400).get();
+		assertEquals(10.0 / 99, peak.level, 0);
+		assertEquals(new Color(196, 179, 203), OrbPainter.discColour(peak));
+		assertFalse(start.sameVisuals(peak));
+		assertEquals(base, OrbPainter.discColour(r.sb.state(Orb.PRAYER, 2400).get()));
+		r.v = Vitals.builder().prayer(2, 99).build();
+		assertEquals(OrbPainter.discColour(peak), OrbPainter.discColour(r.sb.state(Orb.PRAYER, 5400).get()));
+		r.v = Vitals.builder().prayer(11, 99).build();
+		assertEquals(base, OrbPainter.discColour(r.sb.state(Orb.PRAYER, 5401).get()));
+	}
 
 	@Test
 	public void pulseWorksWithoutFlashAndWaitsForWarmup()
@@ -29,6 +49,25 @@ public class LowFlashTest
 		var start = r.sb.state(Orb.PRAYER, 1100).get();
 		assertFalse(start.sameVisuals(r.sb.state(Orb.PRAYER, 1200).get()));
 		assertEquals(OrbPainter.discColour(start), OrbPainter.discColour(r.sb.state(Orb.PRAYER, 3100).get()));
+	}
+
+	@Test
+	public void turningPulseOffWhileLowRestoresTheConfiguredFlash()
+	{
+		var config = new SuperOrbsConfig()
+		{
+			boolean pulse = true;
+
+			@Override public boolean lowPrayerPulse() { return pulse; }
+		};
+		Rig r = new Rig(config);
+		r.v = Vitals.builder().prayer(8, 99).build();
+		assertFalse(r.bright(Orb.PRAYER, 0));
+		assertFalse(r.bright(Orb.PRAYER, 1000));
+		config.pulse = false;
+		assertTrue(r.bright(Orb.PRAYER, 1001));
+		assertFalse(r.bright(Orb.PRAYER, 1201));
+		assertEquals(0, r.sb.state(Orb.PRAYER, 1201).get().pulse, 0);
 	}
 
 	private static final class Rig

@@ -303,6 +303,22 @@ public class VitalsCollectorTest
 	}
 
 	@Test
+	public void hundredBetweenTickFlicksHoldTheRail()
+	{
+		StateBuilder states = new StateBuilder(Cfg.with("drainLine", true), this::now);
+		active.add(Prayer.PROTECT_FROM_MELEE);
+		tick();
+		for (int i = 0; i < 100; i++)
+		{
+			active.clear();
+			tick();
+			assertEquals(0.2, states.state(Orb.PRAYER, i * 600L).get().fraction, 1e-9);
+			active.add(Prayer.PROTECT_FROM_MELEE);
+			assertEquals(0.2, states.state(Orb.PRAYER, i * 600L + 300).get().fraction, 1e-9);
+		}
+	}
+
+	@Test
 	public void oneMissedQuickFlickCountsBothPrayersOnce()
 	{
 		tick();
@@ -906,6 +922,26 @@ public class VitalsCollectorTest
 		e.setVarbitId(id);
 		e.setValue(value);
 		c.onVarbitChanged(e);
+	}
+
+	@Test public void onlyUninterruptedPrayerTicksDrain()
+	{
+		tick();
+		Prayer p = Prayer.PROTECT_FROM_MELEE;
+		active.add(p);
+		change(p.getVarbit(), 1);
+		assertEquals(0, tick().drainProgress, 0);
+		for (int i = 0; i < 8; i++)
+		{
+			change(p.getVarbit(), 0);
+			change(p.getVarbit(), 1);
+			assertEquals(0, tick().drainProgress, 0);
+		}
+		assertEquals(.2, tick().drainProgress, 0);
+		change(p.getVarbit(), 0);
+		change(p.getVarbit(), 1);
+		assertEquals(.2, tick().drainProgress, 0);
+		assertEquals(.4, tick().drainProgress, 0);
 	}
 
 	@Test public void quickPrayerPulseWithNoIndividualEvents()

@@ -199,9 +199,41 @@ public class WidgetBoundsExpander
 		List<Widget> byDepth = new ArrayList<>(states.keySet());
 		byDepth.sort(Comparator.comparingInt(depths::get));
 		for (Widget w : byDepth)
-			quietly(() -> write(w).revalidate());
+			quietly(() -> layOut(w));
 		states.clear();
 		expanded.clear();
+	}
+
+	/**
+	 * An interface's root has no parent in the client: laid out alone it is sized from the canvas instead of the box it is
+	 * shown in, and its right-aligned children (the world map button) land off the screen. Such a root gets its size from
+	 * its box first, then its own rules back for the game's next layout.
+	 */
+	private static void layOut(Widget w)
+	{
+		var box = w.getParent();
+		int wide = w.getWidthMode(), high = w.getHeightMode();
+		if (box == null || box.getId() >>> 16 == w.getId() >>> 16 || (wide != WidgetSizeMode.MINUS && high != WidgetSizeMode.MINUS))
+		{
+			write(w).revalidate();
+			return;
+		}
+		int width = w.getOriginalWidth(), height = w.getOriginalHeight();
+		if (wide == WidgetSizeMode.MINUS)
+		{
+			write(w).setWidthMode(WidgetSizeMode.ABSOLUTE);
+			write(w).setOriginalWidth(box.getWidth() - width);
+		}
+		if (high == WidgetSizeMode.MINUS)
+		{
+			write(w).setHeightMode(WidgetSizeMode.ABSOLUTE);
+			write(w).setOriginalHeight(box.getHeight() - height);
+		}
+		write(w).revalidate();
+		write(w).setOriginalWidth(width);
+		write(w).setOriginalHeight(height);
+		write(w).setWidthMode(wide);
+		write(w).setHeightMode(high);
 	}
 
 	private static int depth(Widget widget)

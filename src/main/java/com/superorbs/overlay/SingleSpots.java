@@ -151,6 +151,62 @@ public final class SingleSpots
 		return out;
 	}
 
+	static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
+											Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
+											OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
+											Set<Orb> manual, List<Rectangle> autoAvoid,
+											Set<Orb> legacyBars, Orb dropped,
+											java.util.function.Function<List<Rectangle>, Point> snap)
+	{
+		Map<Orb, Point> out = new EnumMap<>(Orb.class);
+		List<Rectangle> rings = new ArrayList<>();
+		List<Rectangle> clicks = new ArrayList<>();
+		var placed = new Placed(manual);
+		for (Orb o : order)
+		{
+			var w = want.get(o);
+			if (w == null || out.containsKey(o))
+				continue;
+			List<Dimension> sizes = buttons.getOrDefault(o, emptyList());
+			int extra = below.getOrDefault(o, 0);
+			var f = feet.get(o);
+			boolean byHand = manual.contains(o);
+			var parts = byHand || autoAvoid.isEmpty() ? controls : join(controls, autoAvoid);
+			if (o == dropped)
+				w = snap.apply(rings);
+			w = clamp(w, f, extra, cw, ch, byHand);
+			Near near = placed.near(o, f, byHand, legacyBars);
+			var at = free(w, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand,
+						  near)
+						 ? w
+						 : null;
+			if (at == null)
+			{
+				var offs = Offsets.ALL;
+				for (int i = 0; i < offs.length && at == null; i += 2)
+				{
+					var c = new Point(w.x + offs[i], w.y + offs[i + 1]);
+					if (free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand,
+							 near))
+					{
+						at = c;
+					}
+				}
+			}
+			if (at == null)
+			{
+				at = w; // nowhere free nearby: it keeps its spot, the check after placing gives the game's orb back
+			}
+			out.put(o, at);
+			var ring = f.face(at);
+			var own = NativeOrbs.clickBoxesAt(ring, sizes);
+			placed.add(o, f, ring, own);
+			rings.add(ring);
+			clicks.addAll(own);
+		}
+		return out;
+	}
+
 	static Point clamp(Point centre, int pad, int below, int width, int height)
 	{
 		return clamp(centre, Footprint.orb(0, pad), below, width, height);
@@ -178,6 +234,201 @@ public final class SingleSpots
 	static Rectangle ring(Point c, int radius)
 	{
 		return new Rectangle(c.x - radius, c.y - radius, 2 * radius, 2 * radius);
+	}
+
+	/**
+	 * Free: the overlay box (label strip included) inside the canvas, the discs apart, and the click boxes clear (the
+	 * check after placing).
+	 */
+	/**
+	 * The faces placed so far, and which of them may only TOUCH the one being placed (owner, live 2026-12-12: "I can't
+	 * align the compass next to the spec bar and above the HP bar, it pushes it away"): a pair where one was placed by
+	 * hand and one is a bar or a map control (compass, XP, world map) keeps only its faces from overlapping; no gap,
+	 * no painted margin. Their game click boxes still never overlap each other.
+	 */
+	private static final class Placed
+	{
+		private final Set<Orb> manual;
+		private final List<Orb> orbs = new ArrayList<>();
+		private final List<Boolean> bars = new ArrayList<>();
+		private final List<Rectangle> faces = new ArrayList<>();
+		private final List<List<Rectangle>> clicks = new ArrayList<>();
+		Placed(Set<Orb> manual)
+		{
+			this.manual = manual;
+		}
+
+		void add(Orb o, Footprint f, Rectangle face, List<Rectangle> own)
+		{
+			orbs.add(o);
+			bars.add(f.bar());
+			faces.add(face);
+			clicks.add(own);
+		}
+
+		/** The ones the orb being placed may touch: their faces, then their click boxes. */
+		Near near(Orb o, Footprint f, boolean byHand, Set<Orb> legacyBars)
+		{
+			Near n = new Near();
+			for (int i = 0; i < orbs.size(); i++)
+			{
+				Orb other = orbs.get(i);
+				boolean kind = f.bar() || o.isMapControl() || bars.get(i) || other.isMapControl();
+				if (kind && (byHand || manual.contains(other)))
+				{
+					if (legacyBars.contains(o) && legacyBars.contains(other))
+					{
+						var face = faces.get(i);
+						n.legacy.add(face);
+						for (Rectangle button : clicks.get(i))
+							n.legacy.add(legacyButton(face, button.width, button.height));
+					}
+					n.faces.add(faces.get(i));
+					n.clicks.addAll(clicks.get(i));
+				}
+			}
+			return n;
+		}
+	}
+
+	private static final class Near
+	{
+		final List<Rectangle> legacy = new ArrayList<>();
+		final List<Rectangle> faces = new ArrayList<>();
+		final List<Rectangle> clicks = new ArrayList<>();
+	}
+
+	private static Rectangle legacyButton(Rectangle face, int w, int h)
+	{
+		return new Rectangle((int) round(face.getCenterX()) - w / 2,
+							 (int) round(face.getCenterY()) - h / 2, w, h);
+	}
+
+	private static boolean free(Point c, List<Dimension> sizes, Footprint f, int below, int cw, int ch,
+								List<Rectangle> allRings, List<Rectangle> allClicks, OrbShape shape,
+								double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid, boolean byHand,
+								Near near)
+	{
+		// the faces this one may touch: only their overlap counts, and click boxes only against click boxes
+		var rings = allRings;
+		var clicks = allClicks;
+		if (!near.faces.isEmpty())
+		{
+			rings = new ArrayList<>(allRings);
+			rings.removeAll(near.faces);
+			clicks = new ArrayList<>(allClicks);
+			clicks.removeAll(near.clicks);
+			var face = f.face(c);
+			for (Rectangle other : near.faces)
+			{
+				if (face.intersects(other))
+					return false;
+			}
+			// 8183087 rounded a full-width odd button one pixel past its bar. Preserve that
+			// spacing between old anchors only. A fresh drop can still sit flush on either side.
+			if (!near.legacy.isEmpty())
+			{
+				for (Dimension size : sizes)
+				{
+					int w = min(size.width, face.width);
+					int h = min(size.height, face.height);
+					var old = legacyButton(face, w, h);
+					for (Rectangle other : near.legacy)
+					{
+						if (old.intersects(other) || face.intersects(other))
+							return false;
+					}
+				}
+			}
+			// the same rule as the check after placing (its dry run), so a spot taken here is never given up there
+			if (!NativeOrbs.fitsBeside(shape, face, NativeOrbs.clickBoxesAt(face, sizes), near.faces, near.clicks))
+			{
+				return false;
+			}
+		}
+		int left = c.x - f.centreX;
+		int top = c.y - f.centreY;
+		var ring = f.face(c);
+		boolean faceOnly = f.bar() && byHand;
+		if (faceOnly)
+		{
+			// owner, live 2026-12-12: a bar placed by hand may sit flush against the canvas edge
+			if (cw > 0 && ch > 0 && (ring.x < 0 || ring.y < 0 || ring.x + ring.width > cw || ring.y + ring.height > ch))
+			{
+				return false;
+			}
+		}
+		else if (cw > 0 && ch > 0 && (left < 0 || top < 0 || left + f.boxWidth > cw || top + f.boxHeight + below > ch))
+		{
+			return false;
+		}
+		int radius = f.faceWidth / 2;
+		boolean bar = f.clear > 0;
+		if (bar)
+		{
+			// a bar's whole painted reach (rail, rim, hover halo) plus its clear gap stays off the game's parts; owner,
+			// live 2026-12-12: one placed by hand keeps only its FACE off them (rail and halo may overlap)
+			var reach = new Rectangle(ring);
+			if (!faceOnly)
+				reach.grow(OrbPainter.outerMargin(ring) + f.clear, OrbPainter.outerMargin(ring) + f.clear);
+			for (Rectangle part : compass)
+			{
+				if (reach.intersects(part))
+					return false;
+			}
+			for (Rectangle part : controls)
+			{
+				if (reach.intersects(part))
+					return false;
+			}
+			for (Rectangle part : clicks)
+			{
+				if (reach.intersects(part))
+					return false;
+			}
+			for (Rectangle part : barsAvoid)
+			{
+				if (reach.intersects(part))
+					return false;
+			}
+		}
+		for (int i = 0; i < rings.size(); i++)
+		{
+			var other = rings.get(i);
+			if (bar || other.width != other.height)
+			{
+				// owner, live 2026-12-12: a bar placed by hand may touch another face, never overlap it ("Gap" is the
+				// group's); ours keep the two painted margins and a clear gap (at least 2 pixels, or "Gap") apart
+				if (faceOnly ? ring.intersects(other) : tooClose(ring, other, OrbPainter.outerMargin(ring) + OrbPainter.outerMargin(other) + max(gap, bar ? f.clear : 2)))
+				{
+					return false;
+				}
+			}
+			else if (f.round() && other.width == other.height)
+			{
+				double dx = c.x - other.getCenterX();
+				double dy = c.y - other.getCenterY();
+				int otherRadius = other.width / 2;
+				if (shape.overlaps(dx, dy, radius, radius, shape, otherRadius, otherRadius, gap))
+					return false;
+			}
+			else if (tooClose(ring, other, gap))
+			{
+				return false;
+			}
+		}
+		var buttons = NativeOrbs.clickBoxesAt(ring, sizes);
+		for (Rectangle control : compass)
+		{
+			if (shape.overlapsCompass(ring, radius, control))
+				return false;
+			for (Rectangle button : buttons)
+			{
+				if (OrbShape.coversCompass(button, control))
+					return false;
+			}
+		}
+		return clearOf(shape, ring, buttons, controls) && NativeOrbs.fitsBeside(shape, ring, buttons, rings, clicks);
 	}
 
 	/**
@@ -321,13 +572,10 @@ public final class SingleSpots
 	 */
 	public static boolean clearOf(OrbShape shape, Rectangle ring, List<Rectangle> buttons, List<Rectangle> controls)
 	{
-		int outer = OrbPainter.outerReach(ring.width / 2);
+		if (NativeOrbs.guardReachesAny(shape, ring, controls))
+			return false;
 		for (Rectangle control : controls)
 		{
-			if (shape.intersects(ring, control, outer))
-			{
-				return false;
-			}
 			for (Rectangle button : buttons)
 			{
 				if (button.intersects(control))

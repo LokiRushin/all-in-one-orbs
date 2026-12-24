@@ -46,7 +46,7 @@ public final class PrayerDrainTable
 		EFFECT.put(REDEMPTION, 6);
 		EFFECT.put(SMITE, 18);
 		EFFECT.put(PRESERVE, 2);
-		EFFECT.put(CHIVALRY, 24);
+		EFFECT.put(CHIVALRY, 12);
 		EFFECT.put(DEADEYE, 12);
 		EFFECT.put(MYSTIC_VIGOUR, 12);
 		EFFECT.put(PIETY, 24);

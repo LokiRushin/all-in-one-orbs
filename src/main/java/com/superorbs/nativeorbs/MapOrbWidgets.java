@@ -376,6 +376,16 @@ final class MapOrbWidgets
 		}
 	}
 
+	private static boolean inside(Widget part, Set<Widget> moved)
+	{
+		for (var p = part; p != null; p = p.getParent())
+		{
+			if (moved.contains(p))
+				return true;
+		}
+		return false;
+	}
+
 	private static final class Placement
 	{
 		final Control control;
@@ -395,10 +405,10 @@ final class MapOrbWidgets
 			noClickThrough = w.getNoClickThrough();
 			canvasHome = location(w);
 			art = new Paint(control.art);
-			// A globe can have a parent box and a separate backing. Move parents first.
+			// A globe can have a parent box and a separate backing. What lies in a moved box moves with it.
 			for (Widget part : new Widget[] {control.box, control.backing, control.art})
 			{
-				if (part != null)
+				if (part != null && !inside(part, homes.keySet()))
 					homes.put(part, location(part));
 			}
 		}

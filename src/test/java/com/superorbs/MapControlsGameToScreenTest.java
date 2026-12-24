@@ -1465,6 +1465,8 @@ public class MapControlsGameToScreenTest
 				game.configChanged("orbEnabled_PRAYER", "true");
 				// Detached minimap off (on by default since 2026-12-13, then an Alt-press on the block is our own minimap
 				// drag: MinimapMoveGameToScreenTest): RuneLite's own grown overlay is shielded
+				game.written.put("detachedMinimap", false);
+				game.configChanged("detachedMinimap", "false");
 				// RuneLite's WidgetOverlay for the modern minimap: movable, bounds = the container widget's bounds
 				net.runelite.client.ui.overlay.Overlay core = new net.runelite.client.ui.overlay.Overlay()
 				{
@@ -1496,20 +1498,27 @@ public class MapControlsGameToScreenTest
 				Rectangle grown = container.w.getBounds();
 				assertTrue(hidden + ": the container is grown to the canvas " + grown, grown.contains(new Rectangle(1000, 400)));
 				SingleOrbDrag drag = game.plugin.singleDrag();
-				// no hotkey: nothing taken
-				assertFalse(drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, new Point(100, 300), MouseEvent.BUTTON3)).isConsumed());
+				// owner live 2026-12-12 ("I can't move the orbs or anything around with Alt"): we no longer take presses
+				// that are not ours; a shield overlay of ours, smaller than RuneLite's grown one and not movable, is what
+				// RuneLite finds under the mouse there, so it neither drags nor resets its minimap overlay
+				com.superorbs.overlay.CoreMinimapShield shield = game.plugin.coreShield();
+				Rectangle covered = shield.area();
+				assertNotNull(hidden + ": shielded", covered);
+				assertTrue(hidden + ": the shield is smaller than RuneLite's overlay " + covered + " " + grown,
+					(long) covered.width * covered.height < (long) grown.width * grown.height);
+				assertTrue(shield.isMovable() == false);
 				drag.hotkey().hotkeyPressed();
 				Point globe = centre(c.globe.w.getBounds());
-				assertTrue(hidden + ": Alt+right-click on the game's globe is not a reset of RuneLite's minimap",
-					drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, globe, MouseEvent.BUTTON3)).isConsumed());
-				drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, globe, MouseEvent.BUTTON3));
-				Point empty = new Point(100, 300);
-				assertTrue(hidden + ": Alt-drag on empty canvas does not move RuneLite's minimap",
-					drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, empty, MouseEvent.BUTTON1)).isConsumed());
-				assertTrue(drag.mouseDragged(mouse(MouseEvent.MOUSE_DRAGGED, new Point(150, 320), MouseEvent.NOBUTTON)).isConsumed());
-				assertTrue(drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, new Point(150, 320), MouseEvent.BUTTON1)).isConsumed());
-				assertFalse("nothing of ours moved", game.plugin.singleDrag().motion() != null
-					&& game.plugin.singleDrag().motion().overlay != null && game.plugin.singleDrag().motion().dropped);
+				for (Point p : new Point[] {globe, new Point(100, 300)})
+				{
+					assertTrue(hidden + ": the shield is under " + p, covered.contains(p));
+					assertFalse(hidden + ": Alt+right-click at " + p + " is not ours",
+						drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, p, MouseEvent.BUTTON3)).isConsumed());
+					drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, p, MouseEvent.BUTTON3));
+					assertFalse(hidden + ": Alt-press at " + p + " is not ours",
+						drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, p, MouseEvent.BUTTON1)).isConsumed());
+					drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, p, MouseEvent.BUTTON1));
+				}
 				// the prayer bar is ours (its own drag)
 				Point bar = centre(frame, Orb.PRAYER);
 				assertTrue(drag.mousePressed(mouse(MouseEvent.MOUSE_PRESSED, bar, MouseEvent.BUTTON1)).isConsumed());
@@ -1523,7 +1532,13 @@ public class MapControlsGameToScreenTest
 				drag.mouseReleased(mouse(MouseEvent.MOUSE_RELEASED, map, MouseEvent.BUTTON3));
 				if (!hidden)
 				{
-					assertFalse("on the visible map RuneLite's own minimap overlay keeps Alt+right-click", taken);
+					assertTrue("Alt+right-click on the visible map resets RuneLite's minimap overlay", taken);
+					org.mockito.Mockito.verify(game.plugin.overlayManager).resetOverlay(core);
+				}
+				else
+				{
+					assertFalse(taken);
+					org.mockito.Mockito.verify(game.plugin.overlayManager, org.mockito.Mockito.never()).resetOverlay(core);
 				}
 				drag.hotkey().hotkeyReleased();
 			}

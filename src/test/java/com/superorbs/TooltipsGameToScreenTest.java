@@ -183,9 +183,8 @@ public class TooltipsGameToScreenTest
 			g.hoverOn(Orb.SPEC).frame().tooltips);
 	}
 
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
 	@Test
-	public void singleRingsAndFixedModeHaveTheirBoxesToo()
+	public void singleRingsHaveTheirBoxesToo()
 	{
 		GameToScreen single = GameToScreen.positioned(Cfg.preset(Preset.EVERYTHING, "groupOrbs", false));
 		int k = 0;
@@ -206,34 +205,6 @@ public class TooltipsGameToScreenTest
 		for (Orb o : Orb.STATUS_ORBS)
 		{
 			assertEquals(o + " box with single rings", 1, single.hoverOn(o).frame().tooltips.size());
-		}
-		int spacing = GameToScreen.homeSpacing;
-		GameToScreen.homeSpacing = 34;
-		try
-		{
-			GameToScreen fixed = new GameToScreen(Cfg.preset(Preset.EVERYTHING, "scalePercent", 100)).fixedMode();
-			fixed.checkR1 = false;
-			fixed.hpButtonShown(true);
-			fixed.specButtonShown(true);
-			fixed.hp(50, 99).spec(40);
-			for (int i = 0; i < 12; i++)
-			{
-				fixed.frame();
-			}
-			fixed.writesStick = true;
-			for (OrbLook look : OrbLook.values())
-			{
-				set(fixed, "look", look);
-				fixed.frame();
-				for (Orb o : Orb.STATUS_ORBS)
-				{
-					assertEquals(look + " " + o + " box in fixed mode", 1, fixed.hoverOn(o).frame().tooltips.size());
-				}
-			}
-		}
-		finally
-		{
-			GameToScreen.homeSpacing = spacing;
 		}
 	}
 
@@ -576,28 +547,6 @@ public class TooltipsGameToScreenTest
 				}
 				shown += hoverAll(g, "single rings " + pct + " %");
 			}
-		}
-		int spacing = GameToScreen.homeSpacing;
-		GameToScreen.homeSpacing = 34;
-		try
-		{
-			for (int pct : new int[] {60, 100})
-			{
-				GameToScreen fixed = new GameToScreen(Cfg.preset(Preset.EVERYTHING, "scalePercent", pct)).fixedMode();
-				fixed.checkR1 = false;
-				fixed.hpButtonShown(true);
-				fixed.specButtonShown(true);
-				fixed.hp(50, 99).spec(40);
-				for (int i = 0; i < 12; i++)
-				{
-					fixed.frame();
-				}
-				shown += hoverAll(fixed, "fixed " + pct + " %");
-			}
-		}
-		finally
-		{
-			GameToScreen.homeSpacing = spacing;
 		}
 		assertTrue("boxes were shown and checked: " + shown, shown > 60);
 	}

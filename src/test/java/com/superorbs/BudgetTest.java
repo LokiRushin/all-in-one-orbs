@@ -13,7 +13,10 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.client.ui.overlay.Overlay;
 import org.junit.Test;
 
-/** R7 / I8: what drawing all four orbs costs per frame, at 4K-equivalent scale, and what it allocates. */
+/**
+ * R7 / I8: what drawing all four orbs costs per frame, at 4K-equivalent scale, and what it allocates. Measured against a
+ * fixed drawing in the same rounds, so a busy PC slows both; making the discs is {@link PreparedDrawingBudgetTest}'s.
+ */
 public class BudgetTest
 {
 	@org.junit.Before
@@ -28,15 +31,63 @@ public class BudgetTest
 		com.superorbs.nativeorbs.Fake.stubOnly = false;
 	}
 
-	static final int WARMUP = 3000;
-	static final int FRAMES = 4000;
+	static final int WARMUP = 2000;
+	/** Measured in rounds; the best round counts. A busy PC spoils some rounds, a real slowdown is in every one. */
+	static final int ROUNDS = 25;
+	static final int ROUND = 100;
+	/** The reference is drawn in every so many frames. */
+	static final int EVERY = 5;
+	/** Double the paint work: the limits must catch it ({@link #doubledPaintWorkIsCaught}). */
+	private boolean twice;
 
-	static double[] measure(int scalePercent, boolean changing)
+	/** The cost of one draw, in units of the reference drawing measured in the same rounds, and what goes with it. */
+	static final class Cost
+	{
+		/** the best round's median and 95th percentile */
+		double median, p95;
+		/** the best round's median in ms of CPU time, and of the reference drawing */
+		double ms, reference;
+		double bytes, drawn;
+		long rebuilt, wipes;
+
+		@Override
+		public String toString()
+		{
+			return String.format("median %.2f p95 %.2f x the reference (%.3f ms, reference %.3f ms), %.0f B/frame", median, p95, ms, reference, bytes);
+		}
+	}
+
+	static BufferedImage tile()
+	{
+		BufferedImage tile = new BufferedImage(110, 110, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = tile.createGraphics();
+		g.setPaint(new java.awt.GradientPaint(0, 0, new java.awt.Color(0x40FF0000, true), 110, 110, java.awt.Color.BLUE));
+		g.fillRect(0, 0, 110, 110);
+		g.dispose();
+		return tile;
+	}
+
+	/** A fixed piece of Java2D work that shares nothing with our painter: how fast this PC is right now. */
+	static void reference(Graphics2D g, BufferedImage tile)
+	{
+		for (int i = 0; i < 4; i++)
+		{
+			Graphics2D c = (Graphics2D) g.create();
+			c.translate(20 + 130 * i, 300);
+			c.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+			c.drawImage(tile, 0, 0, null);
+			c.setColor(java.awt.Color.ORANGE);
+			c.fillOval(8, 8, 24, 24);
+			c.dispose();
+		}
+	}
+
+	private Cost measure(int scalePercent, boolean changing)
 	{
 		return measure(scalePercent, changing, false, false);
 	}
 
-	static double[] measure(int scalePercent, boolean changing, boolean flickTools, boolean prayerBar)
+	private Cost measure(int scalePercent, boolean changing, boolean flickTools, boolean prayerBar)
 	{
 		GameToScreen g = new GameToScreen(flickTools
 			? Cfg.preset(Preset.EVERYTHING, "scalePercent", scalePercent, "flickTrainer", true, "prayerBar", prayerBar)
@@ -55,29 +106,33 @@ public class BudgetTest
 		BufferedImage img = new BufferedImage(1400, 500, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D gr = img.createGraphics();
 		java.util.List<Overlay> ovs = g.overlays();
-		double[] ms = new double[FRAMES];
 		com.sun.management.ThreadMXBean tb = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
 		long tid = Thread.currentThread().getId();
+		BufferedImage tile = tile();
+		double[][] ours = new double[ROUNDS][ROUND];
+		double[][] reference = new double[ROUNDS][ROUND / EVERY];
+		Cost cost = new Cost();
 		long bytes = 0;
 		long drawn = 0;
-		int plain = 0;
-		double[] coldMs = new double[FRAMES / 100 + 1];
-		int colds = 0;
-		long rebuilds0 = com.superorbs.render.OrbPainter.discRebuilds();
+		long rebuilds0 = 0;
 		long wipes0 = 0;
-		for (int i = 0; i < WARMUP + FRAMES; i++)
+		for (int i = -WARMUP; i < ROUNDS * ROUND; i++)
 		{
+			if (i == 0)
+			{
+				wipes0 = com.superorbs.render.OrbPainter.discWipes();
+				rebuilds0 = com.superorbs.render.OrbPainter.discRebuilds();
+			}
 			if (changing)
 			{
 				// every orb changes every frame over its whole range: the disc cache sees a new level each time
-				g.hp(1 + (i * 7) % 99, 99).prayer(1 + (i * 11) % 99, 99).energy(((i * 13) % 101) * 100, false).spec((i * 13) % 101);
+				int v = i + WARMUP;
+				g.hp(1 + (v * 7) % 99, 99).prayer(1 + (v * 11) % 99, 99).energy(((v * 13) % 101) * 100, false).spec((v * 13) % 101);
 			}
 			g.after(16);
-			// every 100th frame the disc cache is empty: the values the warm-up never showed (a colour change, a new
-			// size, a first hit) pay for their discs inside the timed window
-			boolean cold = changing && i >= WARMUP && (i - WARMUP) % 100 == 0;
-			if (cold)
+			if (changing && i >= 0 && i % ROUND == 0)
 			{
+				// the values the warm-up never showed (a colour change, a new size, a first hit) need new discs
 				com.superorbs.render.OrbPainter.clearDiscCache();
 			}
 			if (changing)
@@ -86,18 +141,17 @@ public class BudgetTest
 				g.plugin.onBeforeRender(new net.runelite.api.events.BeforeRender());
 				g.plugin.updateNativeWidgetsBetweenFrames();
 			}
-			long r0 = com.superorbs.render.OrbPainter.discRebuilds();
 			long a0 = tb.getThreadAllocatedBytes(tid);
-			long t0 = System.nanoTime();
-			for (Overlay o : ovs)
+			// CPU time of this thread: time the PC gives to another program does not count
+			long t0 = tb.getCurrentThreadCpuTime();
+			for (int pass = 0; pass < (twice ? 2 : 1); pass++)
 			{
-				o.render(gr);
+				for (Overlay o : ovs)
+				{
+					o.render(gr);
+				}
 			}
-			long t1 = System.nanoTime();
-			if (cold)
-			{
-				coldMs[colds++] = (t1 - t0) / 1e6;
-			}
+			long t1 = tb.getCurrentThreadCpuTime();
 			for (Overlay o : ovs)
 			{
 				if (o instanceof com.superorbs.overlay.OrbBounds)
@@ -106,75 +160,94 @@ public class BudgetTest
 				}
 			}
 			long a1 = tb.getThreadAllocatedBytes(tid);
-			if (i == WARMUP)
+			if (i % EVERY == 0)
 			{
-				wipes0 = com.superorbs.render.OrbPainter.discWipes();
-				rebuilds0 = com.superorbs.render.OrbPainter.discRebuilds();
+				long t2 = tb.getCurrentThreadCpuTime();
+				reference(gr, tile);
+				long t3 = tb.getCurrentThreadCpuTime();
+				if (i >= 0)
+					reference[i / ROUND][i % ROUND / EVERY] = (t3 - t2) / 1e6;
 			}
-			if (i >= WARMUP)
+			if (i >= 0)
 			{
-				ms[i - WARMUP] = (t1 - t0) / 1e6;
+				ours[i / ROUND][i % ROUND] = (t1 - t0) / 1e6;
 				bytes += a1 - a0; // every frame, rebuilds included
-				plain++;
 			}
 		}
 		gr.dispose();
 		g.shutDown();
-		Arrays.sort(ms);
-		double worstCold = 0;
-		for (int k = 0; k < colds; k++)
+		cost.reference = best(reference, 0.5);
+		cost.ms = best(ours, 0.5);
+		cost.median = cost.ms / cost.reference;
+		cost.p95 = best(ours, 0.95) / cost.reference;
+		cost.bytes = bytes / (double) (ROUNDS * ROUND);
+		cost.drawn = drawn / (double) (WARMUP + ROUNDS * ROUND);
+		cost.rebuilt = com.superorbs.render.OrbPainter.discRebuilds() - rebuilds0;
+		cost.wipes = com.superorbs.render.OrbPainter.discWipes() - wipes0;
+		return cost;
+	}
+
+	/** This share of a round's frames is no dearer, in the round where that is cheapest. */
+	static double best(double[][] rounds, double share)
+	{
+		double out = Double.MAX_VALUE;
+		for (double[] round : rounds)
 		{
-			worstCold = Math.max(worstCold, coldMs[k]);
+			double[] sorted = round.clone();
+			Arrays.sort(sorted);
+			out = Math.min(out, sorted[(int) (sorted.length * share)]);
 		}
-		long rebuilt = com.superorbs.render.OrbPainter.discRebuilds() - rebuilds0;
-		return new double[] {ms[FRAMES / 2], ms[(int) (FRAMES * 0.99)], bytes / (double) Math.max(1, plain), drawn / (double) (WARMUP + FRAMES),
-			rebuilt, worstCold, com.superorbs.render.OrbPainter.discWipes() - wipes0};
+		return out;
+	}
+
+	/** About half as much again as measured (0.27 / 0.31 / 0.34): twice the work is well past it. */
+	private static final double STEADY = 0.40, CHANGING = 0.46, TRAINER = 0.49;
+
+	private static boolean inBudget(Cost c, double limit)
+	{
+		return c.median < limit && c.p95 < 1.7 * limit; // the dearest frames of a round: no fixed size, so more room
 	}
 
 	@Test
 	public void drawingAllOrbsStaysInsideTheBudget()
 	{
-		for (int pass = 0; pass < 2; pass++)
-		{
-			double[] steady = measure(200, false);
-			double[] moving = measure(200, true);
-			System.out.printf("BUDGET rebuilt %.0f worst cold frame %.3f ms; steady median %.3f ms p99 %.3f ms alloc %.0f B/frame; changing value median %.3f ms p99 %.3f ms alloc %.0f B/frame%n",
-				moving[4], moving[5], steady[0], steady[1], steady[2], moving[0], moving[1], moving[2]);
-			if (pass == 1)
-			{
-				assertTrue("median " + steady[0] + " ms", steady[0] < 0.3);
-				assertTrue("every orb drawn in every frame, HP included: " + moving[3], moving[3] >= 4.0 && steady[3] >= 4.0);
-				assertTrue("the disc cache was wiped " + moving[6] + " times after the warm-up (a limit that is too small)", moving[6] == 0);
-				assertTrue("discs rebuilt inside the timed window: " + moving[4], moving[4] >= (FRAMES / 100) * 4);
-				assertTrue("the frame that rebuilds the discs " + moving[5] + " ms", moving[5] < 0.6);
-				assertTrue("p99 steady " + steady[1] + " ms", steady[1] < 0.3);
-				assertTrue("p99 with changing values " + moving[1] + " ms", moving[1] < 0.3);
-				assertTrue("median with changing values " + moving[0] + " ms", moving[0] < 0.3);
-				// R7 asks for none; what is left is the Graphics2D copies (one per orb), the state objects and the text work
-				assertTrue("allocation " + steady[2] + " B/frame", steady[2] < 9_000);
-				assertTrue("allocation with changing values " + moving[2] + " B/frame (rebuilt discs included)", moving[2] < 60_000);
-			}
-		}
+		Cost steady = measure(200, false);
+		Cost changing = measure(200, true);
+		System.out.println("BUDGET steady " + steady + "; changing " + changing + ", discs rebuilt " + changing.rebuilt);
+		assertTrue("every orb drawn in every frame, HP included: " + changing.drawn, changing.drawn >= 4.0 && steady.drawn >= 4.0);
+		assertTrue("the disc cache was wiped " + changing.wipes + " times after the warm-up (a limit that is too small)", changing.wipes == 0);
+		assertTrue("discs rebuilt: " + changing.rebuilt, changing.rebuilt >= ROUNDS * 4);
+		assertTrue("steady " + steady, inBudget(steady, STEADY) && steady.ms < 0.3);
+		assertTrue("changing " + changing, inBudget(changing, CHANGING) && changing.ms < 0.3);
+		// R7 asks for none; what is left is the Graphics2D copies (one per orb), the state objects and the text work
+		assertTrue("allocation " + steady, steady.bytes < 9_000);
+		assertTrue("allocation with changing values " + changing, changing.bytes < 60_000);
 	}
 
 	/** Task 10: the flick trainer (hand, zone arc, two marks) and the prayer bar on, at 200 %: still inside R7. */
 	@Test
 	public void drawingWithTheFlickTrainerStaysInsideTheBudget()
 	{
-		for (int pass = 0; pass < 2; pass++)
-		{
-			double[] both = measure(200, false, true, true);
-			// the bar's three game reads (player, real and boosted prayer) allocate ~10 KB in the Mockito client
-			// (measured: 9 952 B per 3 calls) and nothing in the real one, so the allocation is checked without the bar
-			double[] trainer = measure(200, false, true, false);
-			System.out.printf("BUDGET trainer + bar: steady median %.3f ms p99 %.3f ms; trainer alone alloc %.0f B/frame%n",
-				both[0], both[1], trainer[2]);
-			if (pass == 1)
-			{
-				assertTrue("median " + both[0] + " ms", both[0] < 0.3);
-				assertTrue("p99 steady " + both[1] + " ms", both[1] < 0.3);
-				assertTrue("allocation " + trainer[2] + " B/frame", trainer[2] < 9_000);
-			}
-		}
+		Cost both = measure(200, false, true, true);
+		// the bar's three game reads (player, real and boosted prayer) allocate ~10 KB in the Mockito client
+		// (measured: 9 952 B per 3 calls) and nothing in the real one, so the allocation is checked without the bar
+		Cost trainer = measure(200, false, true, false);
+		System.out.println("BUDGET trainer and bar " + both + "; trainer alone " + trainer);
+		assertTrue("trainer and bar " + both, inBudget(both, TRAINER) && both.ms < 0.3);
+		assertTrue("allocation " + trainer, trainer.bytes < 9_000);
+	}
+
+	/** The limits are not blind: the same drawing done twice is over each of them. */
+	@Test
+	public void doubledPaintWorkIsCaught()
+	{
+		twice = true;
+		Cost steady = measure(200, false);
+		Cost changing = measure(200, true);
+		Cost both = measure(200, false, true, true);
+		System.out.println("BUDGET twice: steady " + steady + "; changing " + changing + "; trainer and bar " + both);
+		assertTrue("steady " + steady, !inBudget(steady, STEADY));
+		assertTrue("changing " + changing, !inBudget(changing, CHANGING));
+		assertTrue("trainer and bar " + both, !inBudget(both, TRAINER));
 	}
 }

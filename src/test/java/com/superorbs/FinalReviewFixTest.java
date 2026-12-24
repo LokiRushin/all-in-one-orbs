@@ -377,57 +377,47 @@ public class FinalReviewFixTest
 		return n;
 	}
 
-	@org.junit.Ignore("behaviour changed; the next parts update or remove this test")
 	@Test
-	public void rc1AHandedBackOrbLeavesNoPixelOfOursAtEverySizeAndInFixedMode()
+	public void rc1AHandedBackOrbLeavesNoPixelOfOursAtEverySize()
 	{
-		for (boolean fixed : new boolean[] {false, true})
+		for (int pct : new int[] {100, 150, 200})
 		{
-			for (int pct : new int[] {100, 150, 200})
+			for (String step : new String[] {"paint.text", "paint.fill"})
 			{
-				for (String step : new String[] {"paint.text", "paint.fill"})
+				int originalSpacing = GameToScreen.homeSpacing;
+				GameToScreen g;
+				try
 				{
-					int originalSpacing = GameToScreen.homeSpacing;
-					GameToScreen g;
-					try
+					GameToScreen.homeSpacing = 76; // keep the unmodified native orbs clear of a 200% HP ring
+					g = game("scalePercent", pct, "orbEnabled_PRAYER", false,
+						"orbEnabled_RUN", false, "orbEnabled_SPEC", false);
+				}
+				finally
+				{
+					GameToScreen.homeSpacing = originalSpacing;
+				}
+				g.hp(50, 99);
+				GameToScreen.Frame reference = null;
+				for (int i = 0; i < 5; i++)
+				{
+					reference = g.frame();
+				}
+				Rectangle where = reference.rects.get(Orb.HP);
+				assertTrue("scale " + pct + " starts with HP pixels", where != null && opaqueIn(reference, where) > 0);
+				System.setProperty(Failsafe.PROPERTY, step);
+				g.checkR1 = false;
+				try
+				{
+					for (int i = 0; i < 60; i++)
 					{
-						GameToScreen.homeSpacing = 76; // keep the unmodified native orbs clear of a 200% HP ring
-						g = game("scalePercent", pct, "orbEnabled_PRAYER", false,
-							"orbEnabled_RUN", false, "orbEnabled_SPEC", false);
+						GameToScreen.Frame f = g.frame();
+						assertEquals(pct + " % " + step + " frame " + i, 0, opaqueIn(f, where));
+						assertTrue(f.gameOrbVisible(Orb.HP));
 					}
-					finally
-					{
-						GameToScreen.homeSpacing = originalSpacing;
-					}
-					g.hp(50, 99);
-					if (fixed)
-					{
-						g.fixedMode();
-						g.frameImageWidth = g.canvasW;
-						g.frameImageHeight = 200;
-					}
-					GameToScreen.Frame reference = null;
-					for (int i = 0; i < 5; i++)
-					{
-						reference = g.frame();
-					}
-					Rectangle where = reference.rects.get(Orb.HP);
-					assertTrue("fixed " + fixed + " scale " + pct + " starts with HP pixels", where != null && opaqueIn(reference, where) > 0);
-					System.setProperty(Failsafe.PROPERTY, step);
-					g.checkR1 = false;
-					try
-					{
-						for (int i = 0; i < 60; i++)
-						{
-							GameToScreen.Frame f = g.frame();
-							assertEquals("fixed " + fixed + " " + pct + " % " + step + " frame " + i, 0, opaqueIn(f, where));
-							assertTrue(f.gameOrbVisible(Orb.HP));
-						}
-					}
-					finally
-					{
-						System.clearProperty(Failsafe.PROPERTY);
-					}
+				}
+				finally
+				{
+					System.clearProperty(Failsafe.PROPERTY);
 				}
 			}
 		}

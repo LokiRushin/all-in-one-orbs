@@ -239,9 +239,8 @@ public class FrameCostTest
 		}
 	}
 
-	// ported from the fixes-only release (hotfix 2026-12-16)
 	@Test
-	public void hoveringABarLeavesItsButtonInPlace()
+	public void onlyTheHoveredBarMoves()
 	{
 		GameToScreen g = BarsGameToScreenTest.bars("barLength_PRAYER", 200);
 		try
@@ -286,5 +285,33 @@ public class FrameCostTest
 			g.shutDown();
 		}
 		controls.assertNative();
+	}
+
+	// ported from the fixes-only release (hotfix 2026-12-16)
+	@Test
+	public void hoveringABarLeavesItsButtonInPlace()
+	{
+		GameToScreen g = BarsGameToScreenTest.bars("barLength_PRAYER", 200);
+		try
+		{
+			java.awt.Rectangle face = BarsGameToScreenTest.settle(g).canvas.get(Orb.PRAYER);
+			Fake box = g.gameOrb(Orb.PRAYER)[0];
+			for (int y : new int[] {face.y + 3, face.y + face.height - 4})
+			{
+				// tester 2026-12-12: the button is the whole bar, so nothing has to follow the pointer: no write at all
+				Mockito.clearInvocations(box.w);
+				g.mouseAt((int) face.getCenterX(), y, 0);
+				g.frame();
+				assertEquals(0, g.plugin.frameWrites);
+				Mockito.verify(box.w, Mockito.never()).setForcedPosition(anyInt(), anyInt());
+				assertTrue(g.gameOrb(Orb.PRAYER)[1].w.getBounds().contains((int) face.getCenterX(), y));
+				g.frame();
+				assertEquals(0, g.plugin.frameWrites);
+			}
+		}
+		finally
+		{
+			g.shutDown();
+		}
 	}
 }

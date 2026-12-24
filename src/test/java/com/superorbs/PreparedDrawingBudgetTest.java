@@ -10,7 +10,6 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.lang.management.ManagementFactory;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
@@ -19,7 +18,8 @@ import org.junit.Test;
 public class PreparedDrawingBudgetTest
 {
 	private static final java.util.List<Orb> ORBS = Orb.STATUS_ORBS;
-	private static final int FRAMES = 4000;
+	private static final int ROUNDS = BudgetTest.ROUNDS;
+	private static final int ROUND = BudgetTest.ROUND;
 
 	@Test
 	public void budgetsIncludeRasterPreparationAndPresentation()
@@ -34,19 +34,53 @@ public class PreparedDrawingBudgetTest
 		checkBudget(OrbLook.ROUNDED_SQUARE);
 	}
 
-	private static void checkBudget(OrbLook look)
+	/** The limits are not blind: the same work done twice is over each of them. */
+	@Test
+	public void doubledWorkIsCaught()
 	{
-		double[] steady = measure(false, look);
-		double[] changing = measure(true, look);
-		System.out.printf("PREPARED DRAWING %s steady CPU p99 %.3f ms and %.0f B/frame, changing CPU p99 %.3f ms and %.0f B/frame%n",
-			look, steady[0], steady[1], changing[0], changing[1]);
-		assertTrue("steady allocation " + steady[1], steady[1] < 3000);
-		assertTrue("changing allocation " + changing[1], changing[1] < 10000);
-		assertTrue("steady median CPU draw time " + steady[2], steady[2] < 0.3);
-		assertTrue("changing median CPU draw time " + changing[2], changing[2] < 0.3);
+		for (OrbLook look : new OrbLook[] {OrbLook.RINGS, OrbLook.SQUARE})
+		{
+			for (Kind kind : Kind.values())
+			{
+				double[] cost = measure(kind, look, true);
+				System.out.printf("PREPARED twice %s %s %.2f x the reference%n", look, kind, cost[0]);
+				assertTrue(look + " " + kind + " " + cost[0], cost[0] > limit(kind, look));
+			}
+		}
 	}
 
-	private static double[] measure(boolean changing, OrbLook look)
+	private enum Kind
+	{
+		STEADY, CHANGING,
+		/** every disc is made anew: a colour change, a new size, a first hit */
+		NO_DISCS
+	}
+
+	/**
+	 * In units of {@link BudgetTest#reference}, about half as much again as measured: 0.25 steady, 0.97
+	 * changing (the square looks 0.72), 2.09 without discs.
+	 */
+	private static double limit(Kind kind, OrbLook look)
+	{
+		return kind == Kind.STEADY ? 0.36 : kind == Kind.NO_DISCS ? 3.0 : look == OrbLook.RINGS ? 1.45 : 1.05;
+	}
+
+	private static void checkBudget(OrbLook look)
+	{
+		for (Kind kind : Kind.values())
+		{
+			double[] cost = measure(kind, look, false);
+			System.out.printf("PREPARED DRAWING %s %s %.2f x the reference (%.3f ms), %.0f B/frame%n", look, kind, cost[0], cost[0] * cost[2], cost[1]);
+			assertTrue(look + " " + kind + " " + cost[0] + " x the reference", cost[0] < limit(kind, look));
+			if (kind != Kind.NO_DISCS)
+			{
+				assertTrue(look + " " + kind + " allocation " + cost[1], cost[1] < (kind == Kind.STEADY ? 3000 : 10000));
+				assertTrue(look + " " + kind + " CPU draw time", cost[0] * cost[2] < 0.3);
+			}
+		}
+	}
+
+	private static double[] measure(Kind kind, OrbLook look, boolean twice)
 	{
 		SuperOrbsConfig config = new SuperOrbsConfig()
 		{
@@ -76,32 +110,48 @@ public class PreparedDrawingBudgetTest
 		}
 		long[] frame = {0};
 		OrbGroupOverlay group = new OrbGroupOverlay(config, (orb, time) ->
-			Optional.of(states.get(orb)[changing ? (int) ((frame[0] + 13 * orb.ordinal()) % 101) : 63]), () -> 0L);
+			Optional.of(states.get(orb)[kind != Kind.STEADY ? (int) ((frame[0] + 13 * orb.ordinal()) % 101) : 63]), () -> 0L);
 		group.useFrames(() -> frame[0]);
 		group.usePlacement(() -> bounds);
 		Graphics2D graphics = new BufferedImage(3840, 2160, BufferedImage.TYPE_INT_ARGB).createGraphics();
 		com.sun.management.ThreadMXBean thread = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
 		long id = Thread.currentThread().getId();
 		long bytes = 0;
-		long[] times = new long[FRAMES];
+		double[][] times = new double[ROUNDS][ROUND];
+		double[][] reference = new double[ROUNDS][ROUND / BudgetTest.EVERY];
+		BufferedImage tile = BudgetTest.tile();
 		try
 		{
-			for (int i = -FRAMES; i < FRAMES; i++)
+			for (int i = -ROUNDS * ROUND; i < ROUNDS * ROUND; i++)
 			{
-				frame[0]++;
-				group.nextBounds();
 				long startBytes = thread.getThreadAllocatedBytes(id);
 				long start = thread.getCurrentThreadCpuTime();
-				for (Orb orb : ORBS)
+				for (int pass = 0; pass < (twice ? 2 : 1); pass++)
 				{
-					group.prepare(orb, bounds);
+					frame[0]++;
+					if (kind == Kind.NO_DISCS)
+					{
+						com.superorbs.render.OrbPainter.clearDiscCache();
+					}
+					group.nextBounds();
+					for (Orb orb : ORBS)
+					{
+						group.prepare(orb, bounds);
+					}
+					group.render(graphics);
 				}
-				group.render(graphics);
 				long elapsed = thread.getCurrentThreadCpuTime() - start;
 				if (i >= 0)
 				{
-					times[i] = elapsed;
+					times[i / ROUND][i % ROUND] = elapsed / 1e6;
 					bytes += thread.getThreadAllocatedBytes(id) - startBytes;
+				}
+				if (i % BudgetTest.EVERY == 0)
+				{
+					start = thread.getCurrentThreadCpuTime();
+					BudgetTest.reference(graphics, tile);
+					if (i >= 0)
+						reference[i / ROUND][i % ROUND / BudgetTest.EVERY] = (thread.getCurrentThreadCpuTime() - start) / 1e6;
 				}
 				assertTrue(group.lastBounds().size() == ORBS.size());
 			}
@@ -110,7 +160,7 @@ public class PreparedDrawingBudgetTest
 		{
 			graphics.dispose();
 		}
-		Arrays.sort(times);
-		return new double[] {times[(int) (FRAMES * 0.99)] / 1e6, (double) bytes / FRAMES, times[FRAMES / 2] / 1e6};
+		double unit = BudgetTest.best(reference, 0.5);
+		return new double[] {BudgetTest.best(times, 0.5) / unit, (double) bytes / (ROUNDS * ROUND), unit};
 	}
 }

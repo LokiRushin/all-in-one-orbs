@@ -19,15 +19,11 @@ final class MapOrbWidgets
 {
 	private static final int COMPASS_CONTENT = 1339;
 	private static final int[][] COMPASSES = {
-		{Toplevel.MAPCONTAINER_GRAPHIC5, Toplevel.COMPASSCLICK},
 		{ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC6, ToplevelOsrsStretch.COMPASSCLICK},
 		{ToplevelPreEoc.MAP_MINIMAP_GRAPHIC6, ToplevelPreEoc.COMPASSCLICK},
 		{ToplevelOsm.MAP_MINIMAP_GRAPHIC1, ToplevelOsm.COMPASSCLICK}};
-	private static final int[] MINIMAPS = {Toplevel.MINIMAP, ToplevelOsrsStretch.MINIMAP,
-										   ToplevelPreEoc.MINIMAP, ToplevelOsm.MINIMAP};
+	private static final int[] MINIMAPS = {ToplevelOsrsStretch.MINIMAP, ToplevelPreEoc.MINIMAP, ToplevelOsm.MINIMAP};
 	private static final int[][] SURROUNDS = {
-		{Toplevel.MAPCONTAINER_GRAPHIC0, Toplevel.MAPCONTAINER_GRAPHIC1,
-		 Toplevel.MAPCONTAINER_GRAPHIC2, Toplevel.MAPCONTAINER_GRAPHIC3},
 		{ToplevelOsrsStretch.MAP_MINIMAP_GRAPHIC9},
 		{ToplevelPreEoc.MAP_MINIMAP_GRAPHIC9},
 		{ToplevelOsm.MAP_MINIMAP_GRAPHIC4}};
@@ -66,6 +62,8 @@ final class MapOrbWidgets
 	private final WidgetBoundsExpander expander;
 	private final CompassFrame compassFrame;
 	private int compassLayout;
+	/** "Compass face: Game's own": the game's face moves into the orb instead of being hidden. */
+	boolean gameFace;
 	// Include missing candidates. The game can create a control without changing the canvas or the status orbs.
 	private final Map<Integer, Widget> candidates = new java.util.HashMap<>();
 	private final Map<Orb, Control> controls = new EnumMap<>(Orb.class);
@@ -109,10 +107,8 @@ final class MapOrbWidgets
 	void readHomes()
 	{
 		forgetHomes();
-		int layout = !client.isResized() ? 0 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? 1
-																												: 2;
-		if (!readCompass(layout) && client.isResized())
-			readCompass(3);
+		if (!readCompass(client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? 0 : 1))
+			readCompass(2);
 		boolean noMap = client.getVarbitValue(VarbitID.MINIMAP_TOGGLE) == 1;
 		for (int i : noMap ? NO_MAP_FIRST : MAP_FIRST)
 		{
@@ -263,17 +259,16 @@ final class MapOrbWidgets
 			return true;
 		}
 		expander.allowCanvasPosition(w);
-		write(w).setWidthMode(WidgetSizeMode.ABSOLUTE);
-		write(w).setHeightMode(WidgetSizeMode.ABSOLUTE);
-		write(w).setOriginalWidth(target.width);
-		write(w).setOriginalHeight(target.height);
+		size(w, target.width, target.height);
 		force(w, target.getLocation());
 		if (w.isHidden() || !target.equals(bounds(w)) || !insideParents(w, target))
 		{
 			restore(orb, true);
 			return false;
 		}
-		saved.art.hidePaint(w);
+		saved.faceMoved = gameFace && moveFace(c, disc);
+		if (!saved.faceMoved)
+			saved.art.hidePaint(w);
 		if (!compassFrame.suppress(c.art, client.getWidget(MINIMAPS[compassLayout]), SURROUNDS[compassLayout]))
 		{
 			restore(orb, true);
@@ -281,6 +276,29 @@ final class MapOrbWidgets
 		}
 		write(w).setNoClickThrough(true);
 		return true;
+	}
+
+	/** The game's own compass face, at its own size, on the orb's centre; false (and back home) when it cannot be there. */
+	private boolean moveFace(Control c, Rectangle disc)
+	{
+		if (c.art == c.button || inside(c.button, Collections.singleton(c.art)))
+			return false;
+		var home = location(c.art);
+		var target = bounds(c.art);
+		target.setLocation(disc.x + disc.width / 2 - target.width / 2, disc.y + disc.height / 2 - target.height / 2);
+		expander.allowCanvasPosition(c.art);
+		force(c.art, target.getLocation());
+		if (!c.art.isHidden() && target.equals(bounds(c.art)) && insideParents(c.art, target))
+			return true;
+		restorePosition(c.art, home, true);
+		return false;
+	}
+
+	/** The game's own face is showing in the compass orb. */
+	boolean faceShown()
+	{
+		var p = placed.get(Orb.COMPASS);
+		return p != null && p.faceMoved;
 	}
 
 	Rectangle target(Orb orb)
@@ -327,11 +345,10 @@ final class MapOrbWidgets
 			return;
 		}
 		quietly(p.art::restorePaint);
+		if (p.faceMoved)
+			restorePosition(p.control.art, p.homes.get(p.control.art), keepCanvasHome);
 		quietly(compassFrame::restore);
-		quietly(() -> write(w).setOriginalWidth(p.width));
-		quietly(() -> write(w).setOriginalHeight(p.height));
-		quietly(() -> write(w).setWidthMode(p.widthMode));
-		quietly(() -> write(w).setHeightMode(p.heightMode));
+		quietly(() -> size(w, p.width, p.height, p.widthMode, p.heightMode));
 		restorePosition(w, p.canvasHome, keepCanvasHome);
 	}
 
@@ -366,6 +383,7 @@ final class MapOrbWidgets
 		final Point canvasHome;
 		final Paint art;
 		final Map<Widget, Point> homes = new java.util.LinkedHashMap<>();
+		boolean faceMoved;
 		Placement(Control control)
 		{
 			this.control = control;

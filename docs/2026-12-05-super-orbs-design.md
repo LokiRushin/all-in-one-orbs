@@ -533,6 +533,7 @@ per-orb scale are not in this release and come back with their own plans).
 | Look | Number in run orb `showNumber_RUN` | x | x | x |
 | Look | Number in special attack orb `showNumber_SPEC` | x | x | x |
 | Look | Show percent instead of number `showPercent` | | | |
+| Look | Restore preview `restorePreview` | | | |
 | Look | Dim when switched off `dimWhenOff` | x | x | x |
 | Look | Reduced motion `reducedMotion` | | | |
 | Hitpoints | Hitpoint regen ring `hpRegenLine` | x | x | x |
@@ -559,6 +560,7 @@ per-orb scale are not in this release and come back with their own plans).
 | Prayer | Flick trainer `flickTrainer` (+ zone, latency) | | | |
 | Prayer | Prayer bar above player `prayerBar` | | | |
 | Run | Run ring `runRingMode` (default Next percent timer) | | | |
+| Run | Run orb text: Percentage / Time left (second line; beside the number on a wide enough bar) / Time only `runTextMode` (default Percentage in every preset; the time only while energy goes down) | | | |
 | Run | Stamina time ring `staminaLine` | x | x | x |
 | Run | Low run flash `lowRunFlash` (+ `lowRunAt`, default 15 %) | x | x | x |
 | Run | Low run optional pulse `lowRunRim` | | | |

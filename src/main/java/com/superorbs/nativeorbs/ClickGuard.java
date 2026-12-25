@@ -134,12 +134,18 @@ public final class ClickGuard implements MouseListener
 		snap = new Snapshot(new ArrayList<>(drawn), new ArrayList<>(clickTargets), shape, compass, emptyList());
 	}
 
-	/** As above, with the faces whose game button covers the whole face read from the orbs. */
-	public void update(Map<Orb, Rectangle> drawn, NativeOrbs orbs, OrbShape shape, List<Rectangle> compass)
+	/**
+	 * As above, with the faces whose game button covers the whole face read from the orbs. A press on an {@code unseen}
+	 * orb does nothing: its button is no target until the orb is painted.
+	 */
+	public void update(Map<Orb, Rectangle> drawn, NativeOrbs orbs, OrbShape shape, List<Rectangle> compass, Set<Orb> unseen)
 	{
 		List<Rectangle> fullFaces = new ArrayList<>();
 		drawn.forEach((orb, face) -> { if(orbs.coversWholeFace(orb)) fullFaces.add(face); });
-		snap = new Snapshot(new ArrayList<>(drawn.values()), new ArrayList<>(orbs.clickTargets()), shape, compass, fullFaces);
+		List<Rectangle> targets = new ArrayList<>(orbs.clickTargets());
+		for (Orb o : unseen)
+			targets.removeIf(t -> drawn.containsKey(o) && drawn.get(o).contains(t.getCenterX(), t.getCenterY()));
+		snap = new Snapshot(new ArrayList<>(drawn.values()), targets, shape, compass, fullFaces);
 	}
 
 	public void clear()

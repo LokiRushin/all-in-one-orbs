@@ -485,8 +485,7 @@ public class DetachedMinimap
 		var c = container();
 		if (c == null || c.isHidden())
 			return false;
-		var saved = c == client.getWidget(ToplevelPreEoc.MAP_CONTAINER) ? modern : classic;
-		return saved != null && saved.at(canvas()) != null;
+		return (c == client.getWidget(ToplevelPreEoc.MAP_CONTAINER) ? modern : classic) != null;
 	}
 
 	/**
@@ -581,6 +580,9 @@ public class DetachedMinimap
 		if (follow && spot == null && offset == null)
 		{
 			why("off");
+			// RuneLite holds it in a snap corner: a drag still finds it
+			if (saved != null)
+				noteShown(c, modernC, location(c), bounds(c));
 			return;
 		}
 		if (!follow && spot == null && offset == null && !placedByPlayer())

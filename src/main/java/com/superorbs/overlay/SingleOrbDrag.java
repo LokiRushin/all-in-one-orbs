@@ -7,10 +7,6 @@ import net.runelite.client.config.Keybind;
 import net.runelite.client.input.MouseAdapter;
 import net.runelite.client.util.HotkeyListener;
 import static javax.swing.SwingUtilities.*;
-import java.awt.Rectangle;
-import java.util.function.Function;
-import java.util.function.Supplier;
-import javax.swing.SwingUtilities;
 
 /** Takes over a drag that starts on a single orb. Mouse events arrive in RuneLite's logical canvas coordinates. */
 public final class SingleOrbDrag extends MouseAdapter
@@ -323,7 +319,21 @@ public final class SingleOrbDrag extends MouseAdapter
 	{
 		var centre = new Point(canvasPoint.apply(event.getPoint()));
 		centre.translate(offset.x, offset.y);
-		motion = new Motion(motion.overlay, centre, dropped);
+		if (movingEye != null)
+		{
+			if (movingEye == eye)
+				movingEye.move(centre, dropped);
+			if (dropped)
+				movingEye = null;
+		}
+		else if (minimapMotion != null && motion == null)
+		{
+			minimapMotion = new MinimapMotion(minimapMotion.start, centre, dropped);
+		}
+		else if (motion != null)
+		{
+			motion = new Motion(motion.overlay, centre, dropped);
+		}
 		event.consume();
 	}
 }

@@ -54,15 +54,6 @@ import net.runelite.api.gameval.InterfaceID.*;
 import static com.superorbs.Failsafe.*;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.IdentityHashMap;
-import java.util.Map;
-import net.runelite.api.gameval.InterfaceID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * "Detached minimap": the game's minimap block (minimap, compass, world map, XP, store, activity adviser and wiki
@@ -652,10 +643,9 @@ public class DetachedMinimap
 				for (int id : GameParts.Part.COMPASS.ids)
 					add(controls, id);
 				addWorldMap(controls);
-				if (!moveParts(c, home, t, controls))
-				{
+				shown = moveParts(c, home, t, controls, true);
+				if (shown == null)
 					restore();
-				}
 			}
 			noteShown(c, modernC, shown, home);
 			return;
@@ -675,8 +665,8 @@ public class DetachedMinimap
 			if (!w.isHidden())
 				blocking.putIfAbsent(w, w.getNoClickThrough());
 		}
-		if (home.width > canvas().width || home.height > canvas().height
-			|| (target != null && !moveParts(c, home, target, parts)))
+		var shown = home.getLocation();
+		if (home.width > canvas().width || home.height > canvas().height || (target != null && (shown = moveParts(c, home, target, parts, legacyTarget)) == null))
 		{
 			restore();
 			size = null;
@@ -688,58 +678,92 @@ public class DetachedMinimap
 			if (blocking.containsKey(w))
 				write(w).setNoClickThrough(true);
 		}
+		noteShown(c, modernC, shown, home);
 	}
 
-	/** Reposition external pieces as a unit and keep the native globe on the canvas at an edge. */
-	private boolean moveParts(Widget container, Rectangle home, Point target, List<Widget> parts)
+	/**
+	 * Reposition external pieces as a unit and keep the native globe on the canvas at an edge.
+	 *
+	 * @param byContainer true: the whole container stays on the canvas (RuneLite's spots and older handle drags, as
+	 *                    before); false (this plugin's Alt-drag, owner 2026-12-13): only what is visible must stay on
+	 *                    the canvas, so the minimap itself can sit flush against any canvas edge
+	 * @return the container's new canvas spot, null when the block does not fit
+	 */
+	private Point moveParts(Widget container, Rectangle home, Point target, List<Widget> parts, boolean byContainer)
 	{
 		List<Widget> outside = new ArrayList<>();
 		List<Point> outsideHome = new ArrayList<>();
-		Rectangle extent = new Rectangle(home);
+		var extent = byContainer ? new Rectangle(home) : null;
 		for (Widget w : parts)
 		{
 			if (w.isHidden())
-			{
 				continue;
-			}
 			if (!under(w, container) && !underAny(w, parts, container))
 			{
 				outside.add(w);
-				outsideHome.add(WidgetGeometry.location(w));
+				outsideHome.add(location(w));
 			}
-			Rectangle bounds = WidgetGeometry.bounds(w);
+			var bounds = bounds(w);
 			if (!bounds.isEmpty())
 			{
-				extent.add(bounds);
+				if (extent == null)
+				{
+					extent = new Rectangle(bounds);
+				}
+				else
+				{
+					extent.add(bounds);
+				}
 			}
 		}
-		Dimension screen = canvas();
+		if (extent == null)
+			extent = new Rectangle(home);
+		var screen = canvas();
 		if (extent.width > screen.width || extent.height > screen.height)
-		{
-			return false;
-		}
-		int dx = Math.max(-extent.x, Math.min(target.x - home.x, screen.width - extent.x - extent.width));
-		int dy = Math.max(-extent.y, Math.min(target.y - home.y, screen.height - extent.y - extent.height));
-		Point location = new Point(home.x + dx, home.y + dy);
+			return null;
 		// Grow shared ancestors before forcing any of the final positions.
 		expander.allowCanvasPosition(container);
 		for (Widget w : outside)
-		{
 			expander.allowCanvasPosition(w);
-		}
-		move(container, location);
-		if (wanted && handle != null)
+		int dx = max(-extent.x, min(target.x - home.x, screen.width - extent.x - extent.width));
+		int dy = max(-extent.y, min(target.y - home.y, screen.height - extent.y - extent.height));
+		var location = new Point(home.x + dx, home.y + dy);
+		if (byContainer)
 		{
-			handle.setDisplayLocation(location);
+			move(container, location);
 		}
+		else
+		{
+			// the container's empty margin may reach past the left / top canvas edge so the visible minimap sits flush
+			// there: a negative forced position works (the orb expander forces -64), only exactly -1 means "none"
+			var at = moveAllowingNegative(container, location);
+			location = at;
+		}
+		if (wanted && handle != null)
+			handle.setDisplayLocation(location);
 		for (int i = 0; i < outside.size(); i++)
 		{
-			Point h = outsideHome.get(i);
+			var h = outsideHome.get(i);
 			// Astra review 4: listed before it is moved, so a move that throws half way is still put back
 			extras.add(outside.get(i));
 			move(outside.get(i), new Point(h.x + dx, h.y + dy));
 		}
-		return true;
+		return location;
+	}
+
+	/** {@link #move} for the container of this plugin's own drag: may go left of / above its parent, never to -1. */
+	private Point moveAllowingNegative(Widget w, Point canvas)
+	{
+		var parent = w.getParent();
+		var pb = bounds(parent);
+		int x = canvas.x - pb.x + parent.getScrollX();
+		int y = canvas.y - pb.y + parent.getScrollY();
+		// -1 is "no forced position" to the game: one pixel further in instead
+		x = x == -1 ? 0 : x;
+		y = y == -1 ? 0 : y;
+		write(w).setForcedPosition(x, y);
+		write(w).revalidate();
+		return new Point(x + pb.x - parent.getScrollX(), y + pb.y - parent.getScrollY());
 	}
 
 	private void move(Widget w, Point canvas)
@@ -853,21 +877,6 @@ public class DetachedMinimap
 				return false;
 			});
 		}
-		return out;
-	}
-
-	private List<Widget> parts(boolean modern)
-	{
-		List<Widget> out = new ArrayList<>();
-		for (int id : modern ? MODERN_PARTS : CLASSIC_PARTS)
-		{
-			add(out, id);
-		}
-		for (int id : BUTTONS)
-		{
-			add(out, id);
-		}
-		addWorldMap(out);
 		return out;
 	}
 

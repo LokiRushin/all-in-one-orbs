@@ -21,38 +21,6 @@ import net.runelite.client.ui.overlay.components.*;
 import net.runelite.client.ui.overlay.components.ComponentOrientation;
 import static java.lang.Math.*;
 import static net.runelite.api.gameval.ItemID.*;
-import com.superorbs.Failsafe;
-import com.superorbs.SuperOrbsConfig;
-import com.superorbs.model.Orb;
-import com.superorbs.model.PrayerTextMode;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.Dimension;
-import java.awt.Graphics2D;
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.OptionalInt;
-import java.util.Set;
-import java.util.function.BooleanSupplier;
-import java.util.function.LongSupplier;
-import java.util.function.Supplier;
-import java.util.function.ToIntFunction;
-import net.runelite.api.Client;
-import net.runelite.api.EquipmentInventorySlot;
-import net.runelite.api.Item;
-import net.runelite.api.ItemContainer;
-import net.runelite.api.Skill;
-import net.runelite.api.gameval.ItemID;
-import net.runelite.api.widgets.Widget;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
-import net.runelite.client.ui.overlay.components.ComponentConstants;
-import net.runelite.client.ui.overlay.components.ImageComponent;
-import net.runelite.client.ui.overlay.components.LineComponent;
-import net.runelite.client.ui.overlay.components.PanelComponent;
 
 /**
  * Task 11: the hover boxes of the rings, drawn by this overlay (not RuneLite's tooltip list, which puts the box at the
@@ -261,42 +229,43 @@ public final class OrbTooltips extends Overlay
 		var quick = EMPTY;
 		switch (orb)
 		{
-			case HP:
-				text = config.hpTooltip() ? hpText(v) : null;
-				break;
-			case PRAYER:
-				boolean timeOnly = config.prayerTextMode() == PrayerTextMode.TIME_ONLY
-					&& config.showNumber_PRAYER() && v.anyPrayerOn && v.prayerSeconds.isPresent();
-				if (config.prayerTooltip() || timeOnly)
+		case HP:
+			text = config.hpTooltip() ? hpText(v) : null;
+			break;
+		case PRAYER:
+			boolean timeOnly = config.prayerTextMode() == PrayerTextMode.TIME_ONLY && config.showNumber_PRAYER() && v.anyPrayerOn && v.prayerSeconds.isPresent();
+			if (config.prayerTooltip() || timeOnly)
+			{
+				text = prayerText(v);
+				if (timeOnly)
+					text = "Prayer points: " + v.prayer + "/" + v.prayerMax + BR + text;
+			}
+			if (config.prayerDosePreview() && v.doseName != null && v.prayerMax > 0 && v.prayer >= 0)
+			{
+				int gain = Math.min(v.doseRestore, Math.max(0, v.prayerMax - v.prayer));
+				text = (text == null ? "" : text + BR) + v.doseName + ": +" + gain + " points (" + (v.doseRestore - gain) + " wasted)";
+			}
+			if (config.quickPrayerPreview() && config.quickPrayerPreviewPlace() == QuickPreviewPlace.IN_HOVER_BOX)
+			{
+				// the quick prayer preview joins this box (one box, never a second one beside it)
+				var words = text == null ? "Quick prayers" : text;
+				if (QuickPrayerIcons.ruinous(client))
 				{
-					text = prayerText(v);
-					if (timeOnly)
-					{
-						text = "Prayer points: " + v.prayer + "/" + v.prayerMax + BR + text;
-					}
+					text = words + BR + "Quick-prayer icons are unavailable for Ruinous Powers";
 				}
-				if (config.quickPrayerPreview()
-					&& config.quickPrayerPreviewPlace() == com.superorbs.model.QuickPreviewPlace.IN_HOVER_BOX)
+				else
 				{
-					// the quick prayer preview joins this box (one box, never a second one beside it)
-					String words = text == null ? "Quick prayers" : text;
-					if (QuickPrayerIcons.ruinous(client))
-					{
-						text = words + BR + "Quick-prayer icons are unavailable for Ruinous Powers";
-					}
-					else
-					{
-						quick = QuickPrayerIcons.chosen(client);
-						text = quick.length == 0 && text == null ? words + BR + "None chosen" : words;
-					}
+					quick = QuickPrayerIcons.chosen(client);
+					text = quick.length == 0 && text == null ? words + BR + "None chosen" : words;
 				}
-				break;
-			case RUN:
-				text = config.runTooltip() ? runText(v.runEnergyRaw, runInputs(v)) : null;
-				break;
-			default:
-				text = config.specTooltip() ? specText(v) : null;
-				break;
+			}
+			break;
+		case RUN:
+			text = config.runTooltip() ? runText(v.runEnergyRaw, runInputs(v)) : null;
+			break;
+		default:
+			text = config.specTooltip() ? specText(v) : null;
+			break;
 		}
 		if (text == null)
 			return;

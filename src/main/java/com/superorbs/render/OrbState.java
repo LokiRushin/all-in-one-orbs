@@ -20,6 +20,8 @@ public final class OrbState
 	public final double fraction;
 	/** How full the disc is, 0..1 (the value: hitpoints, points, energy, stacks); drawn flat from the bottom up. */
 	public final double level, pulse;
+	/** "Opacity", 0..1: how solid the picture is, its number excepted; never see-through while it {@link #tells} something. */
+	public final double opacity;
 	public final Color ringColour;
 	/** The orb colour the disc is drawn from (darkened by the painter); a condition colour while poisoned etc. */
 	public final Color discColour;
@@ -33,10 +35,17 @@ public final class OrbState
 	public final String secondLine;
 	public final Color textColour;
 	public final boolean textOutline;
+	/** What the settings ask for; where there is no room the number is drawn Normal, or inside. */
+	public final NumberSize numberSize;
+	public final NumberPlace numberPlace;
+	/** The widest text each orb's number can have with these settings, where that is not three digits. */
+	public final java.util.Map<Orb, String> widest;
 	public final Lane lane;
 	public final double laneProgress;
 	public final boolean classicRing;
 	public final boolean solidBorder;
+	/** A bar pointing the other way than its own ("bar direction"). */
+	public final boolean turned;
 	/** A bar's timer rail side (null: the bar's own, {@link BarGeometry#defaultSide}). */
 	public final RailSide railSide;
 	/** Clear pixels between a bar's rail and its body at normal scale (negative: the default, 1). */
@@ -98,10 +107,14 @@ public final class OrbState
 		secondLine = b.secondLine;
 		textColour = b.textColour;
 		textOutline = b.textOutline;
+		numberSize = b.numberSize;
+		numberPlace = b.numberPlace;
+		widest = b.widest;
 		lane = b.lane;
 		laneProgress = b.laneProgress;
 		classicRing = b.classicRing;
 		solidBorder = b.solidBorder;
+		turned = b.turned;
 		railSide = b.railSide;
 		railGap = b.railGap;
 		compassLetters = b.compassLetters;
@@ -114,6 +127,7 @@ public final class OrbState
 		armedHalo = b.armedHalo;
 		ghostLevel = b.ghostLevel;
 		restoreFrom = b.restoreFrom;
+		opacity = tells() ? 1 : b.opacity;
 		flickLineProgress = b.flickLineProgress;
 		flickLineColour = b.flickLineColour;
 		trainerHand = b.trainerHand;
@@ -133,10 +147,16 @@ public final class OrbState
 		iconTop = b.iconTop;
 	}
 
+	/** A reminder or a warning on the rim, or a restore preview: shown in full, whatever hides or fades orbs. */
+	public boolean tells()
+	{
+		return breathing != Breathing.NONE || restoreFrom >= 0;
+	}
+
 	/** Compares freshly read values for raster reuse. The painter's breathing phase is checked by the caller. */
 	public boolean sameVisuals(OrbState other)
 	{
-		return this == other || other != null && orb == other.orb && hidden == other.hidden && same(fraction, other.fraction) && same(level, other.level) && pulse == other.pulse && Objects.equals(ringColour, other.ringColour) && Objects.equals(discColour, other.discColour) && customRing == other.customRing && customDisc == other.customDisc && dimmed == other.dimmed && flashBright == other.flashBright && Objects.equals(text, other.text) && Objects.equals(secondLine, other.secondLine) && Objects.equals(textColour, other.textColour) && textOutline == other.textOutline && lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing && solidBorder == other.solidBorder && compassLetters == other.compassLetters && railSide == other.railSide && railGap == other.railGap && compassGameImage == other.compassGameImage && Objects.equals(compassWedges, other.compassWedges) && breathing == other.breathing && flickLit == other.flickLit && costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo && ghostLevel.equals(other.ghostLevel) && same(restoreFrom, other.restoreFrom) && same(flickLineProgress, other.flickLineProgress) && Objects.equals(flickLineColour, other.flickLineColour) && same(trainerHand, other.trainerHand) && same(trainerZoneStart, other.trainerZoneStart) && same(trainerZoneEnd, other.trainerZoneEnd) && java.util.Arrays.equals(trainerClicks, other.trainerClicks) && icon == other.icon && iconRotation == other.iconRotation && compassDiameter == other.compassDiameter && mapBackground == other.mapBackground && classicArt == other.classicArt && ringThickness == other.ringThickness && shape == other.shape && (classicArt != null && !customRing || rim == other.rim) && lit == other.lit && prayerGlow == other.prayerGlow && iconTop == other.iconTop;
+		return this == other || other != null && orb == other.orb && hidden == other.hidden && turned == other.turned && numberSize == other.numberSize && numberPlace == other.numberPlace && widest.equals(other.widest) && opacity == other.opacity && same(fraction, other.fraction) && same(level, other.level) && pulse == other.pulse && Objects.equals(ringColour, other.ringColour) && Objects.equals(discColour, other.discColour) && customRing == other.customRing && customDisc == other.customDisc && dimmed == other.dimmed && flashBright == other.flashBright && Objects.equals(text, other.text) && Objects.equals(secondLine, other.secondLine) && Objects.equals(textColour, other.textColour) && textOutline == other.textOutline && lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing && solidBorder == other.solidBorder && compassLetters == other.compassLetters && railSide == other.railSide && railGap == other.railGap && compassGameImage == other.compassGameImage && Objects.equals(compassWedges, other.compassWedges) && breathing == other.breathing && flickLit == other.flickLit && costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo && ghostLevel.equals(other.ghostLevel) && same(restoreFrom, other.restoreFrom) && same(flickLineProgress, other.flickLineProgress) && Objects.equals(flickLineColour, other.flickLineColour) && same(trainerHand, other.trainerHand) && same(trainerZoneStart, other.trainerZoneStart) && same(trainerZoneEnd, other.trainerZoneEnd) && java.util.Arrays.equals(trainerClicks, other.trainerClicks) && icon == other.icon && iconRotation == other.iconRotation && compassDiameter == other.compassDiameter && mapBackground == other.mapBackground && classicArt == other.classicArt && ringThickness == other.ringThickness && shape == other.shape && (classicArt != null && !customRing || rim == other.rim) && lit == other.lit && prayerGlow == other.prayerGlow && iconTop == other.iconTop;
 	}
 
 	private static boolean same(double left, double right)
@@ -158,15 +178,18 @@ public final class OrbState
 		b.customDisc = customDisc;
 		b.dimmed = dimmed;
 		b.hidden = hidden;
+		b.opacity = opacity;
 		b.flashBright = flashBright;
 		b.text = text;
 		b.secondLine = secondLine;
 		b.textColour = textColour;
 		b.textOutline = textOutline;
+		b.number(numberSize, numberPlace, widest);
 		b.lane = lane;
 		b.laneProgress = laneProgress;
 		b.classicRing = classicRing;
 		b.solidBorder = solidBorder;
+		b.turned = turned;
 		b.railSide = railSide;
 		b.railGap = railGap;
 		b.compassLetters = compassLetters;
@@ -208,7 +231,7 @@ public final class OrbState
 	{
 		private Orb orb = Orb.HP;
 		private double fraction;
-		private double level = 1.0, pulse;
+		private double level = 1.0, pulse, opacity = 1;
 		private Color ringColour = Palette.HP_HIGH;
 		private Color discColour = Palette.HP_HIGH;
 		private boolean customRing, customDisc;
@@ -219,10 +242,14 @@ public final class OrbState
 		private String secondLine = "";
 		private Color textColour = Color.WHITE;
 		private boolean textOutline;
+		private NumberSize numberSize = NumberSize.NORMAL;
+		private NumberPlace numberPlace = NumberPlace.INSIDE;
+		private java.util.Map<Orb, String> widest = java.util.Map.of();
 		private Lane lane = Lane.NONE;
 		private double laneProgress;
 		private boolean classicRing;
 		private boolean solidBorder;
+		private boolean turned;
 		private RailSide railSide;
 		private int railGap = -1;
 		private boolean compassLetters;
@@ -369,6 +396,12 @@ public final class OrbState
 			return this;
 		}
 
+		public Builder opacity(double v)
+		{
+			opacity = v;
+			return this;
+		}
+
 		public Builder hidden(boolean v)
 		{
 			hidden = v;
@@ -398,6 +431,14 @@ public final class OrbState
 		public Builder textOutline(boolean v)
 		{
 			textOutline = v;
+			return this;
+		}
+
+		public Builder number(NumberSize size, NumberPlace place, java.util.Map<Orb, String> widestTexts)
+		{
+			numberSize = size == null ? NumberSize.NORMAL : size;
+			numberPlace = place == null ? NumberPlace.INSIDE : place;
+			widest = widestTexts;
 			return this;
 		}
 
@@ -449,6 +490,12 @@ public final class OrbState
 			solidBorder = show;
 			return this;
 		}
+		public Builder turned(boolean v)
+		{
+			turned = v;
+			return this;
+		}
+
 		public Builder railSide(RailSide side)
 		{
 			railSide = side;

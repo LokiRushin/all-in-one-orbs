@@ -7,8 +7,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.ui.overlay.Overlay;
-import java.awt.Dimension;
-import java.awt.Point;
 
 /** Resolves the overlay's saved free position before RuneLite draws it. Client thread only, except for invalidation. */
 public final class CanvasPlacement
@@ -196,6 +194,27 @@ public final class CanvasPlacement
 		dragAnchor = vertical ? new Anchor(dragAnchor.x, e, dragAnchor.dx, at.y - e.origin(height))
 							  : new Anchor(e, dragAnchor.y, at.x - e.origin(width), dragAnchor.dy);
 		storeDrag();
+	}
+
+	public void saveResize(java.awt.Rectangle face, int width, int height)
+	{
+		var at = face.getLocation();
+		saveDrag(at, face.getSize(), width, height);
+		if (config == null)
+			return;
+		var name = overlay.getName();
+		String mode = config.getConfiguration("runelite", name + "_origin");
+		String x = config.getConfiguration("runelite", name + "_originX");
+		String y = config.getConfiguration("runelite", name + "_originY");
+		var origin = SavedSpot.of(new Point(), mode, x, y).at(new Dimension(width, height));
+		if (origin != null)
+		{
+			var pref = new Point(at.x - origin.x, at.y - origin.y);
+			overlay.setPreferredLocation(pref);
+			var signature = pref.x + "," + pref.y + "," + mode + "," + x + "," + y;
+			config.setConfiguration(SuperOrbsConfig.GROUP, name + "CanvasAnchor",
+									signature + "/" + dragAnchor.encode() + FACE);
+		}
 	}
 
 	public void resetDrag()

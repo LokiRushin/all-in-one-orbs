@@ -6,16 +6,6 @@ import java.awt.Color;
 import net.runelite.client.config.*;
 import static com.superorbs.model.Palette.*;
 import static net.runelite.client.config.Units.*;
-import com.superorbs.model.PrayerTextMode;
-import com.superorbs.model.RunRingMode;
-import net.runelite.client.config.Alpha;
-import net.runelite.client.config.Config;
-import net.runelite.client.config.ConfigGroup;
-import net.runelite.client.config.ConfigItem;
-import net.runelite.client.config.ConfigSection;
-import net.runelite.client.config.Keybind;
-import net.runelite.client.config.Range;
-import net.runelite.client.config.Units;
 
 /**
  * Preset tick boxes are listed in {@link Feature}, with defaults matching Minimal. The colour choices,
@@ -24,6 +14,26 @@ import net.runelite.client.config.Units;
  */
 @ConfigGroup(SuperOrbsConfig.GROUP)
 public interface SuperOrbsConfig extends Config {
+	static boolean enabled(SuperOrbsConfig c, Orb orb)
+	{
+		switch (orb)
+		{
+		case HP:
+			return c.orbEnabled_HP();
+		case PRAYER:
+			return c.orbEnabled_PRAYER();
+		case RUN:
+			return c.orbEnabled_RUN();
+		case SPEC:
+			return c.orbEnabled_SPEC();
+		case COMPASS:
+			return c.orbEnabled_COMPASS();
+		case WORLD_MAP:
+			return c.orbEnabled_WORLD_MAP();
+		default:
+			return c.orbEnabled_XP_ORB();
+		}
+	}
 
 	String LENGTH_HELP = " bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.";
 	String WIDTH_HELP = " bar in Bars, 6 to 80 pixels at normal scale ";
@@ -209,6 +219,14 @@ public interface SuperOrbsConfig extends Config {
 				description = "Alt-drag the group in resizable mode (default on). Switch off to drag individual orbs in resizable or fixed mode.", position = 0, section = S_LAYOUT)
 	default boolean
 	groupOrbs()
+	{
+		return true;
+	}
+
+	@ConfigItem(keyName = "snapWhenDragging", name = "Snap when dragging",
+				description = "Dropped orbs, bars and the minimap line up with nearby edges and orbs (default on). Off: they stay exactly where you let go.", position = 23, section = S_LAYOUT)
+	default boolean
+	snapWhenDragging()
 	{
 		return true;
 	}
@@ -610,6 +628,14 @@ public interface SuperOrbsConfig extends Config {
 	hoverGlow()
 	{
 		return true;
+	}
+
+	@ConfigItem(keyName = "overheadIcons", name = "Overhead prayer icons",
+				description = "Game (default) or Clean: the same symbol over every player's head without the round badge. Other players see no change.", position = 33, section = S_LOOK)
+	default OverheadStyle
+	overheadIcons()
+	{
+		return OverheadStyle.GAME;
 	}
 
 	@ConfigItem(keyName = "iconPlace", // was the tick box "showIcons" (moved once, see SuperOrbsPlugin.migrateShowIcons)
@@ -1019,6 +1045,14 @@ public interface SuperOrbsConfig extends Config {
 	lowRunNotify()
 	{
 		return Notification.OFF;
+	}
+
+	@ConfigItem(keyName = "prayerDosePreview", name = "Prayer dose preview",
+				description = "Shows how many points your best carried dose would restore and waste on prayer orb hover (default off).", position = 19, section = S_PRAYER)
+	default boolean
+	prayerDosePreview()
+	{
+		return false;
 	}
 
 	@ConfigItem(keyName = "lowPrayerNotify", name = "Low prayer notification",

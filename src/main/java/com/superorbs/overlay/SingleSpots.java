@@ -8,16 +8,6 @@ import java.util.*;
 import java.util.List;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.EnumMap;
-import java.util.Map;
 
 /**
  * Single rings ("Move orbs as a group" off) never lie on each other: laid out in order, a ring whose disc or click
@@ -109,46 +99,8 @@ public final class SingleSpots
 												   OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
 												   Set<Orb> manual, List<Rectangle> autoAvoid)
 	{
-		Map<Orb, Point> out = new EnumMap<>(Orb.class);
-		List<Rectangle> rings = new ArrayList<>();
-		List<Rectangle> clicks = new ArrayList<>();
-		for (Orb o : order)
-		{
-			Point w = want.get(o);
-			if (w == null || out.containsKey(o))
-			{
-				continue;
-			}
-			List<Dimension> sizes = buttons.getOrDefault(o, Collections.emptyList());
-			int extra = below.getOrDefault(o, 0);
-			Footprint f = feet.get(o);
-			boolean byHand = manual.contains(o);
-			List<Rectangle> parts = byHand || autoAvoid.isEmpty() ? controls : join(controls, autoAvoid);
-			w = clamp(w, f, extra, cw, ch, byHand);
-			Point at = free(w, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand)
-				? w : null;
-			if (at == null)
-			{
-				int[] offs = Offsets.ALL;
-				for (int i = 0; i < offs.length && at == null; i += 2)
-				{
-					Point c = new Point(w.x + offs[i], w.y + offs[i + 1]);
-					if (free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand))
-					{
-						at = c;
-					}
-				}
-			}
-			if (at == null)
-			{
-				at = w; // nowhere free nearby: it keeps its spot, the check after placing gives the game's orb back
-			}
-			out.put(o, at);
-			Rectangle ring = f.face(at);
-			rings.add(ring);
-			clicks.addAll(NativeOrbs.clickBoxesAt(ring, sizes));
-		}
-		return out;
+		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls, barsAvoid,
+								manual, autoAvoid, emptySet(), null, null);
 	}
 
 	static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
@@ -427,130 +379,6 @@ public final class SingleSpots
 				if (OrbShape.coversCompass(button, control))
 					return false;
 			}
-		}
-		return clearOf(shape, ring, buttons, controls) && NativeOrbs.fitsBeside(shape, ring, buttons, rings, clicks);
-	}
-
-	/**
-	 * Free: the overlay box (label strip included) inside the canvas, the discs apart, and the click boxes clear (the
-	 * check after placing).
-	 */
-	private static boolean free(Point c, List<Dimension> sizes, Footprint f, int below, int cw, int ch,
-		List<Rectangle> rings, List<Rectangle> clicks, OrbShape shape,
-		double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid, boolean byHand)
-	{
-		int left = c.x - f.centreX;
-		int top = c.y - f.centreY;
-		Rectangle ring = f.face(c);
-		boolean faceOnly = f.bar() && byHand;
-		if (faceOnly)
-		{
-			// owner, live 2026-12-12: a bar placed by hand may sit flush against the canvas edge
-			if (cw > 0 && ch > 0 && (ring.x < 0 || ring.y < 0 || ring.x + ring.width > cw || ring.y + ring.height > ch))
-			{
-				return false;
-			}
-		}
-		else if (cw > 0 && ch > 0 && (left < 0 || top < 0 || left + f.boxWidth > cw || top + f.boxHeight + below > ch))
-		{
-			return false;
-		}
-		int radius = f.faceWidth / 2;
-		boolean bar = f.clear > 0;
-		if (bar)
-		{
-			// a bar's whole painted reach (rail, rim, hover halo) plus its clear gap stays off the game's parts; owner,
-			// live 2026-12-12: one placed by hand keeps only its FACE off them (rail and halo may overlap)
-			Rectangle reach = new Rectangle(ring);
-			if (!faceOnly)
-			{
-				reach.grow(OrbPainter.outerMargin(ring) + f.clear, OrbPainter.outerMargin(ring) + f.clear);
-			}
-			for (Rectangle part : compass)
-			{
-				if (reach.intersects(part))
-				{
-					return false;
-				}
-			}
-			for (Rectangle part : controls)
-			{
-				if (reach.intersects(part))
-				{
-					return false;
-				}
-			}
-			for (Rectangle part : clicks)
-			{
-				if (reach.intersects(part))
-				{
-					return false;
-				}
-			}
-			for (Rectangle part : barsAvoid)
-			{
-				if (reach.intersects(part))
-				{
-					return false;
-				}
-			}
-		}
-		for (int i = 0; i < rings.size(); i++)
-		{
-			Rectangle other = rings.get(i);
-			if (bar || other.width != other.height)
-			{
-				// owner, live 2026-12-12: a bar placed by hand may touch another face, never overlap it ("Gap" is the
-				// group's); ours keep the two painted margins and a clear gap (at least 2 pixels, or "Gap") apart
-				if (faceOnly ? ring.intersects(other) : tooClose(ring, other, OrbPainter.outerMargin(ring)
-					+ OrbPainter.outerMargin(other) + Math.max(gap, bar ? f.clear : 2)))
-				{
-					return false;
-				}
-			}
-			else if (f.round() && other.width == other.height)
-			{
-				double dx = c.x - other.getCenterX();
-				double dy = c.y - other.getCenterY();
-				int otherRadius = other.width / 2;
-				if (shape.overlaps(dx, dy, radius, radius, shape, otherRadius, otherRadius, gap))
-				{
-					return false;
-				}
-			}
-			else if (tooClose(ring, other, gap))
-			{
-				return false;
-			}
-		}
-		List<Rectangle> buttons = NativeOrbs.clickBoxesAt(ring, sizes);
-		for (Rectangle control : compass)
-		{
-			if (shape.overlapsCompass(ring, radius, control))
-			{
-				return false;
-			}
-			for (Rectangle button : buttons)
-			{
-				if (OrbShape.coversCompass(button, control))
-				{
-					return false;
-				}
-			}
-		}
-		if (faceOnly)
-		{
-			for (Rectangle button : buttons)
-			{
-				for (Rectangle control : controls)
-				{
-					if (button.intersects(control))
-					{
-						return false;
-					}
-				}
-			}
-			return NativeOrbs.fitsBeside(shape, ring, buttons, rings, clicks);
 		}
 		return clearOf(shape, ring, buttons, controls) && NativeOrbs.fitsBeside(shape, ring, buttons, rings, clicks);
 	}

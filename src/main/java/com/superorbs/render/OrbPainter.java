@@ -616,6 +616,7 @@ public final class OrbPainter
 			g.setStroke(PIXEL_STROKE);
 			g.setPaint(BLACK);
 		}
+		fade(g, s);
 		try
 		{
 			force("paint.text");
@@ -706,6 +707,18 @@ public final class OrbPainter
 		{
 			paintCompassWedges(g, s, cx, cy, scale, radius, inner, rimWidth);
 		}
+		fade(g, s);
+	}
+
+	/** "Opacity": everything painted so far fades as one picture. The number is painted after it, so it stays solid. */
+	static void fade(Graphics2D g, OrbState s)
+	{
+		if (s.opacity >= 1)
+			return;
+		g.setComposite(AlphaComposite.DstIn.derive((float) s.opacity));
+		g.setPaint(BLACK);
+		g.fillRect(-4096, -4096, 8192, 8192);
+		g.setComposite(AlphaComposite.SrcOver);
 	}
 
 	/** The compass shows the game's (or a resource pack's) art: always on Rings and Classic, by choice on the squares. */
@@ -1800,9 +1813,8 @@ public final class OrbPainter
 		}
 	}
 
-	private static final Map<Integer, Font> FONT_CACHE = new ConcurrentHashMap<>();
+	private static final Map<Font, Map<Integer, Font>> FONT_CACHE = new ConcurrentHashMap<>();
 	private static final Map<Font, Character> WIDEST = new ConcurrentHashMap<>();
-	private static volatile Font cachedBase;
 	private static final Font FALLBACK = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
 
 	/** Game font at whole multiple m = max(1, floor(scale)), derived once per m. */
@@ -1811,16 +1823,107 @@ public final class OrbPainter
 		Font base = FontManager.getRunescapeSmallFont();
 		if (base == null)
 			base = FALLBACK;
-		int m = max(1, (int) floor(scale + 1e-9));
-		if (m == 1)
-			return base;
-		if (cachedBase != base)
+		return times(base, multiple(scale));
+	}
+
+	private static int multiple(double scale)
+	{
+		return max(1, (int) floor(scale + 1e-9));
+	}
+
+	private static Font times(Font base, int m)
+	{
+		return m == 1 ? base : FONT_CACHE.computeIfAbsent(base, b -> new ConcurrentHashMap<>()).computeIfAbsent(m, kk -> base.deriveFont(base.getSize2D() * kk));
+	}
+
+	/**
+	 * The fonts for a number of this size, the best first; whole pixels all of them. Large: twice the smallest, or
+	 * RuneLite's bold one, a little taller and twice as thick. Small: the multiple below, where there is one.
+	 */
+	private static Font[] numberFonts(OrbState s, double scale)
+	{
+		var own = gameFont(scale);
+		int m = multiple(scale);
+		var bold = FontManager.getRunescapeBoldFont();
+		return s.numberSize == NumberSize.NORMAL || bold == null ? new Font[] {own}
+			: s.numberSize == NumberSize.SMALL ? new Font[] {gameFont(m - 1), own}
+			: new Font[] {gameFont(m + 1), times(bold, m), own};
+	}
+
+	static int multiple(Font font)
+	{
+		return max(1, (int) round(font.getSize2D() / BASE_FONT_SIZE));
+	}
+
+	/** The room for that orb's number: always for its widest text, so its font and place do not change with what it says. */
+	private static Rectangle numberRoom(Font font, OrbState s, Orb o)
+	{
+		return shapedBounds(font, s.widest.getOrDefault(o, "888"));
+	}
+
+	/** The first of the fonts whose number fits inside; the last one, the normal, always does. */
+	static Font numberFont(OrbState s, double scale, Predicate<Dimension> fits)
+	{
+		var fonts = numberFonts(s, scale);
+		int i = 0;
+		while (i < fonts.length - 1 && !fits.test(numberRoom(fonts[i], s, s.orb).getSize()))
+			i++;
+		return fonts[i];
+	}
+
+	/** What a picture needs on every side for a number beside its face, past the pad. */
+	public static int besideRoom(OrbState s, double scale)
+	{
+		var font = numberFonts(s, scale)[0];
+		return shapedBounds(font, "88888").width + 2 * multiple(font) + 1;
+	}
+
+	/** "Number place": where the number goes beside this orb's face, clear of its rim and lanes; one box per font, the best first. */
+	public static Rectangle[] numberBoxes(OrbState s, Orb o, Rectangle face, double scale)
+	{
+		var place = s.numberPlace;
+		// a bar has only its warning band out there (BarPainter), a ring its lanes too
+		int margin = s.shape == OrbShape.BAR ? (int) round(2 * scale) + 2 : outerMargin(face) + 1;
+		var fonts = numberFonts(s, scale);
+		var boxes = new Rectangle[fonts.length];
+		for (int i = 0; i < fonts.length; i++)
 		{
-			FONT_CACHE.clear();
-			cachedBase = base;
+			int m = multiple(fonts[i]);
+			var size = numberRoom(fonts[i], s, o);
+			int w = size.width + 2 * m;
+			int h = size.height + 2 * m;
+			var box = boxes[i] = new Rectangle(face.x + (face.width - w) / 2, face.y + (face.height - h) / 2, w, h);
+			if (place == NumberPlace.ABOVE || place == NumberPlace.BELOW)
+				box.y = place == NumberPlace.ABOVE ? face.y - margin - h : face.y + face.height + margin;
+			else
+				box.x = place == NumberPlace.LEFT ? face.x - margin - w : face.x + face.width + margin;
 		}
-		final Font b = base;
-		return FONT_CACHE.computeIfAbsent(m, kk -> b.deriveFont(b.getSize2D() * kk));
+		return boxes;
+	}
+
+	/** Draws the number in the box of its font {@code i}. */
+	public static void paintBeside(Graphics2D g, OrbState s, Rectangle box, int i, double scale)
+	{
+		var font = numberFonts(s, scale)[i];
+		int m = multiple(font);
+		g.setFont(font);
+		// at the side a short number stands close to the orb, not in the middle of the room for three digits
+		var b = shapedBounds(font, s.text);
+		int half = m + (b.width + 1) / 2;
+		int cx = s.numberPlace == NumberPlace.LEFT ? box.x + box.width - half : s.numberPlace == NumberPlace.RIGHT ? box.x + half : box.x + box.width / 2;
+		drawText(g, s.text, cx, box.y + m - b.y, m, mix(BLACK, s.textColour, s.dimmed ? 0.80 : 1), true, true);
+	}
+
+	/**
+	 * This orb once its number stands beside it. With the number below, a time or count takes the number's place inside, at
+	 * any width: it never pushes the number back in. Else it is where it always is; in a bar, inside where it fits.
+	 */
+	public static OrbState numberGone(OrbState s, Dimension bar, double scale)
+	{
+		var b = s.toBuilder().text("").number(null, null, s.widest);
+		if (bar == null ? s.numberPlace == NumberPlace.BELOW : shapedBounds(gameFont(scale), s.secondLine).width + 2 * outline(scale) + 2 <= bar.width)
+			b.text(s.secondLine).secondLine("").textColour(WHITE);
+		return b.build();
 	}
 
 	/** The widest digit of the font (advance), used to measure every number by its shape. */
@@ -1933,7 +2036,7 @@ public final class OrbPainter
 		Font font = gameFont(scale);
 		var b1 = shapedBounds(font, s.text);
 		var b2 = shapedBounds(font, s.secondLine);
-		int gap = o + 1;
+		int gap = s.text.isEmpty() ? 0 : o + 1;
 		int total = b1.height + gap + b2.height;
 		int top = -total / 2;
 		int rad = radius(scale);
@@ -1973,7 +2076,7 @@ public final class OrbPainter
 	private static void paintText(Graphics2D g, OrbState s, int cx, int cy, double scale, int inner, int o,
 								  Predicate<Rectangle> labelRoom)
 	{
-		if (s.text.isEmpty())
+		if (s.text.isEmpty() && s.secondLine.isEmpty())
 			return;
 		boolean dim = s.dimmed;
 		var bg = behindNumber(s);
@@ -1982,7 +2085,7 @@ public final class OrbPainter
 		int m = max(1, (int) floor(scale + 1e-9)); // font multiple
 		g.setFont(font);
 		var b1 = shapedBounds(font, s.text);
-		int gap = o + 1; // shadow row + one clear row
+		int gap = s.text.isEmpty() ? 0 : o + 1; // shadow row + one clear row
 		int shift = textShift(s, inner);
 		Rectangle b2 = null;
 		boolean two = false;
@@ -2021,8 +2124,13 @@ public final class OrbPainter
 		}
 		else
 		{
+			// a Large number may touch the ring, never its rim
+			var big = numberFont(s, scale, d -> fits(new Rectangle(d), -d.width / 2, shift - d.height / 2, o, true, s.shape, radius(scale), radius(scale) - o));
+			g.setFont(big);
+			b1 = shapedBounds(big, s.text);
 			int top = cy + shift - b1.height / 2;
-			drawText(g, s.text, cx, top - b1.y, m, c1, outlined, contrast(s));
+			drawText(g, s.text, cx, top - b1.y, big == font ? m : multiple(big), c1, outlined || big != font, contrast(s));
+			g.setFont(font);
 			if (label != null)
 			{
 				try

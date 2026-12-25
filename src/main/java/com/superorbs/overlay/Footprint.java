@@ -23,11 +23,6 @@ public final class Footprint
 	 */
 	public final int clear;
 
-	private Footprint(int faceWidth, int faceHeight, int centreX, int centreY, int boxWidth, int boxHeight)
-	{
-		this(faceWidth, faceHeight, centreX, centreY, boxWidth, boxHeight, 0);
-	}
-
 	private Footprint(int faceWidth, int faceHeight, int centreX, int centreY, int boxWidth, int boxHeight, int clear)
 	{
 		this.clear = clear;
@@ -47,13 +42,13 @@ public final class Footprint
 
 	public static Footprint orb(int radius, int pad)
 	{
-		return new Footprint(2 * radius, 2 * radius, pad, pad, 2 * pad, 2 * pad);
+		return new Footprint(2 * radius, 2 * radius, pad, pad, 2 * pad, 2 * pad, 0);
 	}
 
 	/** A plain box (the minimap block's visible parts): face and box are the same rectangle. */
 	public static Footprint box(int width, int height)
 	{
-		return new Footprint(width, height, width / 2, height / 2, width, height);
+		return new Footprint(width, height, width / 2, height / 2, width, height, 0);
 	}
 
 	/** A bar with this face at this scale. */
@@ -113,36 +108,24 @@ public final class Footprint
 	}
 
 	/**
-	 * The box's left edge kept on the canvas: a bar placed by hand keeps its face inside (its margin and halo may be
+	 * The box's left edge kept on the canvas: a bar placed by hand ({@code manual}, a drag) keeps its face inside (its margin and halo may be
 	 * cut off by the canvas edge); a ring (its game click box may be wider than its face) and anything placed by us
 	 * keep the whole painted box inside.
 	 */
-	public int clampBoxX(int x, int span)
-	{
-		return clampBoxX(x, span, true);
-	}
-
-	/** {@code manual}: placed by the player (a drag); only then may a bar's face sit flush against the edge. */
 	public int clampBoxX(int x, int span, boolean manual)
 	{
-		if (!bar() || !manual)
-			return com.superorbs.layout.CanvasPlacement.clamp(x, span, boxWidth);
-		int inset = centreX - faceWidth / 2;
-		return Math.max(-inset, Math.min(x, span - inset - faceWidth));
+		return clampBox(x, span, boxWidth, centreX - faceWidth / 2, faceWidth, manual);
 	}
 
 	/** As {@link #clampBoxX} for the top edge; {@code below} is an orb's label strip (none for a bar). */
-	public int clampBoxY(int y, int span, int below)
-	{
-		return clampBoxY(y, span, below, true);
-	}
-
 	public int clampBoxY(int y, int span, int below, boolean manual)
 	{
-		if (!bar() || !manual)
-			return com.superorbs.layout.CanvasPlacement.clamp(y, span, boxHeight + below);
-		int inset = centreY - faceHeight / 2;
-		return Math.max(-inset, Math.min(y, span - inset - faceHeight));
+		return clampBox(y, span, boxHeight + below, centreY - faceHeight / 2, faceHeight, manual);
+	}
+
+	private int clampBox(int at, int span, int box, int inset, int face, boolean manual)
+	{
+		return bar() && manual ? Math.max(-inset, Math.min(at, span - inset - face)) : com.superorbs.layout.CanvasPlacement.clamp(at, span, box);
 	}
 
 	public boolean round()

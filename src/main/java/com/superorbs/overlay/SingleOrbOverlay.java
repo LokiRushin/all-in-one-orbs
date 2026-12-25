@@ -12,24 +12,18 @@ import net.runelite.client.ui.overlay.*;
 import static java.util.Collections.*;
 
 /** One orb as its own movable overlay (used when grouping is off). */
-public class SingleOrbOverlay extends Overlay implements OrbBounds
+public class SingleOrbOverlay extends OrbBounds
 {
 	private final Orb orb;
-	private final SuperOrbsConfig config;
-	private final OrbStateSource source;
-	private volatile Map<Orb, Rectangle> lastBounds = emptyMap();
-	private final LongSupplier clock;
-	private volatile LongSupplier frames = () -> 0L;
 	private final PreparedOrb pixels;
 
-	/** M9: client thread, after this overlay is removed. */
+	@Override
 	public void release()
 	{
 		pixels.release();
 	}
 	/** After a paint failure this orb draws nothing for a while: no half-painted orb over the game's own, every frame. */
 	public static final int PAINT_FAILED_SKIP_FRAMES = 30;
-	private volatile Map<Orb, Rectangle> planned = emptyMap();
 	/** {preferred location, canvas top-left} as RuneLite placed this overlay for its latest render, or null. */
 	private volatile Point[] rendered;
 	/**
@@ -42,46 +36,28 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		return rendered;
 	}
 
-	@Override
-	public Map<Orb, Rectangle> plannedBounds()
+	/** The settings of this frame, read once: the look, the size and the room for a label. */
+	private void measure()
 	{
-		return planned;
-	}
-	private Supplier<Map<Orb, Rectangle>> placement;
-	@Override
-	public void usePlacement(Supplier<Map<Orb, Rectangle>> verified)
-	{
-		placement = verified;
-	}
-
-	@Override
-	public Map<Orb, Rectangle> nextBounds()
-	{
-		layoutFrame = frames.getAsLong();
 		frameBars = bars();
 		frameScale = scaleNow(frameBars);
 		frameHasLabel = !frameBars && StateBuilder.maySecondLine(config, orb);
 		frameFoot = footprint(frameBars, frameScale);
-		setResizable(frameBars && isMovable());
-		setMinimumSize(8); // RuneLite's 32 px would stop a thin bar from being resized
-		var last = planned.get(orb);
-		if (last == null)
-			return emptyMap();
-		return singletonMap(orb, frameFoot.faceAt(requestedX, requestedY));
 	}
 
-	private volatile Supplier<OrbLook> look;
-	@Override
-	public void useLook(Supplier<OrbLook> frameLook)
+	private Map<Orb, Rectangle> nextBounds()
 	{
-		look = frameLook;
+		layoutFrame = frames.getAsLong();
+		measure();
+		setResizable(frameBars && isMovable());
+		setMinimumSize(8); // RuneLite's 32 px would stop a thin bar from being resized
+		return planned.containsKey(orb) ? singletonMap(orb, frameFoot.faceAt(requestedX, requestedY)) : emptyMap();
 	}
 
 	/** True while this status orb is drawn as a bar (the Bars look). */
 	public boolean bars()
 	{
-		var l = look;
-		return !orb.isMapControl() && (l == null ? config.look() : l.get()) == OrbLook.BARS;
+		return !orb.isMapControl() && barsLook();
 	}
 
 	private double scaleNow(boolean asBar)
@@ -102,7 +78,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	{
 		if (asked == null || !bars())
 			return null;
-		return BarGeometry.settingsForFace(orb, asked, BarSizes.scale(config),
+		return BarGeometry.settingsForFace(BarSizes.upright(config, orb), asked, BarSizes.scale(config),
 										   BarSizes.MIN_LENGTH, BarSizes.MAX_LENGTH, BarSizes.MIN_WIDTH,
 										   BarSizes.MAX_WIDTH, BarSizes.length(config, orb),
 										   BarSizes.width(config, orb));
@@ -142,7 +118,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 			size.height = settle.resizeSpan(orb, previous, faces, false, top, size.height, height);
 		}
 		var values = settings(size);
-		var actual = BarGeometry.face(orb, values[0], values[1],
+		var actual = BarGeometry.face(BarSizes.upright(config, orb), values[0], values[1],
 									  BarSizes.scale(config));
 		resizeFace = new Rectangle(previous.x + (left ? previous.width - actual.width : 0),
 								   previous.y + (top ? previous.height - actual.height : 0), actual.width, actual.height);
@@ -163,7 +139,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 			return Footprint.orb(scale);
 		var resized = resizedSettings();
 		var face = resized == null ? BarSizes.face(config, orb, scale)
-								   : BarGeometry.face(orb, resized[0], resized[1], scale);
+								   : BarGeometry.face(BarSizes.upright(config, orb), resized[0], resized[1], scale);
 		return Footprint.bar(face, scale);
 	}
 
@@ -176,20 +152,11 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 
 	private int requestedX;
 	private int requestedY;
-	private long layoutFrame = Long.MIN_VALUE;
 	private double frameScale;
 	private boolean frameHasLabel;
 	private boolean frameBars;
 	private Footprint frameFoot = Footprint.orb(1.0);
-	private CanvasPlacement canvasPlacement;
-	private Point displayLocation;
 	private boolean dragPreview;
-
-	@Override
-	public void useCanvasPlacement(CanvasPlacement placement)
-	{
-		canvasPlacement = placement;
-	}
 
 	public boolean hasLegacyDrag()
 	{
@@ -239,8 +206,6 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		return singletonMap(orb, f.faceAt(x, y));
 	}
 
-	private volatile HoverSource hover = o -> 0;
-
 	public SingleOrbOverlay(Orb orb, SuperOrbsConfig config, OrbStateSource source)
 	{
 		this(orb, config, source, OrbPainter::monotonicMillis);
@@ -249,14 +214,9 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	public SingleOrbOverlay(Orb orb, SuperOrbsConfig config, OrbStateSource source,
 							LongSupplier clock)
 	{
+		super(config, source, clock);
 		this.orb = orb;
 		this.pixels = new PreparedOrb(orb);
-		this.config = config;
-		this.source = source;
-		this.clock = clock;
-		setPosition(OverlayPosition.DETACHED);
-		setLayer(OverlayLayer.ABOVE_WIDGETS);
-		setMovable(true);
 	}
 
 	/**
@@ -284,40 +244,16 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	}
 
 	@Override
-	public boolean placeFirstOrbAt(Point canvasCentre)
-	{
-		return OrbBounds.place(this, this, canvasCentre);
-	}
-
-	@Override
 	public Point defaultLocation(Point canvasCentre)
 	{
 		var f = footprintNow();
-		return OrbBounds.at(new Point(f.faceWidth / 2, f.faceHeight / 2), canvasCentre);
+		return at(new Point(f.faceWidth / 2, f.faceHeight / 2), canvasCentre);
 	}
 
 	@Override
 	public long drawnFrame(Orb o)
 	{
 		return o == orb ? pixels.drawnFrame() : -1;
-	}
-
-	@Override
-	public void useHover(HoverSource h)
-	{
-		hover = h;
-	}
-
-	@Override
-	public void useFrames(LongSupplier f)
-	{
-		frames = f;
-	}
-
-	@Override
-	public Map<Orb, Rectangle> lastBounds()
-	{
-		return lastBounds;
 	}
 
 	@Override
@@ -332,32 +268,23 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		if (o != orb)
 			return false;
 		long frame = frames.getAsLong();
-		boolean useLayout = layoutFrame == frame;
-		boolean asBar = useLayout ? frameBars : bars();
-		double scale = useLayout ? frameScale : scaleNow(asBar);
-		boolean label = useLayout ? frameHasLabel : !asBar && StateBuilder.maySecondLine(config, orb);
-		return pixels.prepare(frame, source, clock.getAsLong(), scale, label, config.reducedMotion(), hover, plan);
+		if (layoutFrame != frame)
+			measure();
+		return pixels.prepare(frame, source, clock.getAsLong(), frameScale, frameHasLabel, config.reducedMotion(), hover, plan);
 	}
 
 	@Override
-	public Dimension render(Graphics2D g)
+	Dimension draw(Graphics2D g, long frame)
 	{
-		if (placement != null && placement.get() == null)
-		{
-			lastBounds = emptyMap();
-			return null; // fixed mode: no size, so RuneLite offers no box to Alt-drag
-		}
-		long frame = frames.getAsLong();
 		boolean useLayout = layoutFrame == frame;
-		boolean asBar = useLayout ? frameBars : bars();
-		double scale = useLayout ? frameScale : scaleNow(asBar);
-		boolean label = useLayout ? frameHasLabel : !asBar && StateBuilder.maySecondLine(config, orb);
-		var foot = useLayout ? frameFoot : footprint(asBar, scale);
+		if (!useLayout)
+			measure();
+		var foot = frameFoot;
 		var bounds = getBounds();
 		var pref = getPreferredLocation();
 		var was = rendered;
 		// owner of the spot is RuneLite: after a change of size it clamped this frame with the size before it
-		var size = new Dimension(foot.faceWidth, foot.faceHeight + (label ? foot.marginBelow() + OrbPainter.labelStrip(scale) : 0));
+		var size = frameSize();
 		boolean resized = !bounds.isEmpty() && getPreferredSize() == null && !bounds.getSize().equals(size);
 		if (pref == null || resized)
 		{
@@ -368,28 +295,22 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 			rendered = new Point[] {new Point(pref), bounds.getLocation()};
 		}
 		var previous = planned.get(orb);
-		if (previous == null || requestedX != bounds.x || requestedY != bounds.y || plannedScale != scale || !foot.equals(plannedFoot))
+		if (previous == null || requestedX != bounds.x || requestedY != bounds.y || plannedScale != frameScale || !foot.equals(plannedFoot))
 		{
 			requestedX = bounds.x;
 			requestedY = bounds.y;
-			plannedScale = scale;
+			plannedScale = frameScale;
 			plannedFoot = foot;
 			planned = singletonMap(orb, foot.faceAt(requestedX, requestedY));
 		}
-		Rectangle target;
 		if (placement == null)
-		{
 			prepare(orb, planned);
-			target = planned.get(orb);
-		}
-		else
-		{
-			target = placement.get().get(orb);
-		}
+		var verified = placement == null ? planned : placement.get();
+		var target = verified.get(orb);
 		// Free placements can be above widgets drawn after the normal orb overlay pass.
 		if (target == null || (!dragPreview && (canvasPlacement == null || !canvasPlacement.hasDrag() || menuOpen.getAsBoolean())))
 		{
-			present(g, target, frame, requestedX, requestedY, false);
+			present(g, verified, frame, requestedX, requestedY, false);
 		}
 		if (resized && target != null)
 		{
@@ -405,6 +326,13 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		// owner live 2026-12-12: RuneLite's box is the face (its clamp and alignment then work on the face); the rim
 		// and halo are painted outside it (RuneLite clips a layer to the canvas only), a ring's second line is inside
 		return size;
+	}
+
+	/** RuneLite's box: the face, with the label strip under it. */
+	private Dimension frameSize()
+	{
+		var f = frameFoot;
+		return new Dimension(f.faceWidth, f.faceHeight + (frameHasLabel ? f.marginBelow() + OrbPainter.labelStrip(frameScale) : 0));
 	}
 
 	/** How far the face lies inside the painted box: spots saved before the box became the face (see CanvasPlacement). */
@@ -424,9 +352,7 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 		if (canvasPlacement != null)
 		{
 			var f = frameFoot;
-			var size = new Dimension(f.faceWidth, f.faceHeight + (frameHasLabel ? f.marginBelow() + OrbPainter.labelStrip(frameScale) : 0));
-			canvasPlacement.saveDrag(new Point(centre.x - f.faceWidth / 2, centre.y - f.faceHeight / 2), size, width,
-									 height);
+			canvasPlacement.saveDrag(new Point(centre.x - f.faceWidth / 2, centre.y - f.faceHeight / 2), frameSize(), width, height);
 		}
 	}
 
@@ -440,14 +366,9 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	private Footprint plannedFoot;
 
 	@Override
-	public void presentMissed(Graphics2D graphics)
+	void present(Graphics2D graphics, Map<Orb, Rectangle> verified, long frame, int x, int y, boolean missedOnly)
 	{
-		if (placement != null && placement.get() != null)
-			present(graphics, placement.get().get(orb), frames.getAsLong(), 0, 0, true);
-	}
-
-	private void present(Graphics2D graphics, Rectangle target, long frame, int x, int y, boolean missedOnly)
-	{
+		var target = verified.get(orb);
 		if (target != null && (missedOnly && pixels.drawnFrame() == frame || pixels.present(graphics, target, frame, x, y)))
 		{
 			if (!target.equals(lastBounds.get(orb)))

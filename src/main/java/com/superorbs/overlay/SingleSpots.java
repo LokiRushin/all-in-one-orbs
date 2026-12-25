@@ -6,6 +6,7 @@ import com.superorbs.render.*;
 import java.awt.*;
 import java.util.*;
 import java.util.List;
+import java.util.function.*;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
 
@@ -51,7 +52,7 @@ public final class SingleSpots
 											OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
 											Set<Orb> manual, List<Rectangle> autoAvoid, Set<Orb> everywhere,
 											Set<Orb> legacyBars, Orb dropped,
-											java.util.function.Function<List<Rectangle>, Point> snap)
+											Function<List<Rectangle>, Point> snap)
 	{
 		Map<Orb, Point> out = new EnumMap<>(Orb.class);
 		List<Rectangle> rings = new ArrayList<>();
@@ -66,33 +67,17 @@ public final class SingleSpots
 			int extra = below.getOrDefault(o, 0);
 			var f = feet.get(o);
 			boolean byHand = manual.contains(o);
-			var parts = byHand || autoAvoid.isEmpty() ? controls : join(controls, autoAvoid);
+			var parts = new ArrayList<>(controls);
+			if (!byHand)
+				parts.addAll(autoAvoid);
 			if (o == dropped)
 				w = snap.apply(rings);
 			w = clamp(w, f, extra, cw, ch, byHand);
 			Near near = placed.near(o, f, byHand, legacyBars);
-			var at = free(w, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand,
-						  near)
-						 ? w
-						 : null;
-			if (at == null)
-			{
-				var offs = Offsets.ALL;
-				for (int i = 0; i < offs.length && at == null; i += 2)
-				{
-					var c = new Point(w.x + offs[i], w.y + offs[i + 1]);
-					if (free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand,
-							 near))
-					{
-						at = c;
-					}
-				}
-			}
+			Predicate<Point> free = c -> free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand, near);
+			var at = nearest(w, free);
 			if (at == null && everywhere != null && (!byHand || everywhere.contains(o)) && o != dropped)
-			{
-				var from = w;
-				at = anywhere(from, cw, ch, c -> free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand, near));
-			}
+				at = anywhere(w, cw, ch, free);
 			if (at == null)
 			{
 				at = w; // nowhere free: it keeps its spot, the check after placing gives the game's orb back
@@ -107,23 +92,25 @@ public final class SingleSpots
 		return out;
 	}
 
-	static Point clamp(Point centre, Footprint f, int below, int width, int height)
+	/** This spot when it is free, else the nearest free one within {@link #SEARCH_RADIUS}; null = none. */
+	public static Point nearest(Point from, Predicate<Point> free)
 	{
-		return clamp(centre, f, below, width, height, true);
+		if (free.test(from))
+			return from;
+		var offs = Offsets.ALL;
+		for (int i = 0; i < offs.length; i += 2)
+		{
+			var c = new Point(from.x + offs[i], from.y + offs[i + 1]);
+			if (free.test(c))
+				return c;
+		}
+		return null;
 	}
 
 	static Point clamp(Point centre, Footprint f, int below, int width, int height, boolean manual)
 	{
 		return new Point(width <= 0 ? centre.x : f.centreX + f.clampBoxX(centre.x - f.centreX, width, manual),
 			height <= 0 ? centre.y : f.centreY + f.clampBoxY(centre.y - f.centreY, height, below, manual));
-	}
-
-	private static List<Rectangle> join(List<Rectangle> a, List<Rectangle> b)
-	{
-		List<Rectangle> all = new ArrayList<>(a.size() + b.size());
-		all.addAll(a);
-		all.addAll(b);
-		return all;
 	}
 
 	/**
@@ -209,11 +196,8 @@ public final class SingleSpots
 			clicks = new ArrayList<>(allClicks);
 			clicks.removeAll(near.clicks);
 			var face = f.face(c);
-			for (Rectangle other : near.faces)
-			{
-				if (face.intersects(other))
-					return false;
-			}
+			if (hits(face, near.faces))
+				return false;
 			// 8183087 rounded a full-width odd button one pixel past its bar. Preserve that
 			// spacing between old anchors only. A fresh drop can still sit flush on either side.
 			if (!near.legacy.isEmpty())
@@ -222,12 +206,8 @@ public final class SingleSpots
 				{
 					int w = min(size.width, face.width);
 					int h = min(size.height, face.height);
-					var old = legacyButton(face, w, h);
-					for (Rectangle other : near.legacy)
-					{
-						if (old.intersects(other) || face.intersects(other))
-							return false;
-					}
+					if (hits(legacyButton(face, w, h), near.legacy) || hits(face, near.legacy))
+						return false;
 				}
 			}
 			// the same rule as the check after placing (its dry run), so a spot taken here is never given up there
@@ -261,26 +241,8 @@ public final class SingleSpots
 			var reach = new Rectangle(ring);
 			if (!faceOnly)
 				reach.grow(OrbPainter.outerMargin(ring) + f.clear, OrbPainter.outerMargin(ring) + f.clear);
-			for (Rectangle part : compass)
-			{
-				if (reach.intersects(part))
-					return false;
-			}
-			for (Rectangle part : controls)
-			{
-				if (reach.intersects(part))
-					return false;
-			}
-			for (Rectangle part : clicks)
-			{
-				if (reach.intersects(part))
-					return false;
-			}
-			for (Rectangle part : barsAvoid)
-			{
-				if (reach.intersects(part))
-					return false;
-			}
+			if (hits(reach, compass) || hits(reach, controls) || hits(reach, clicks) || hits(reach, barsAvoid))
+				return false;
 		}
 		for (int i = 0; i < rings.size(); i++)
 		{
@@ -340,15 +302,17 @@ public final class SingleSpots
 	{
 		if (NativeOrbs.guardReachesAny(shape, ring, controls))
 			return false;
-		for (Rectangle control : controls)
+		return buttons.stream().noneMatch(button -> hits(button, controls));
+	}
+
+	static boolean hits(Rectangle face, Collection<Rectangle> others)
+	{
+		for (Rectangle other : others)
 		{
-			for (Rectangle button : buttons)
-			{
-				if (button.intersects(control))
-					return false;
-			}
+			if (face.intersects(other))
+				return true;
 		}
-		return true;
+		return false;
 	}
 
 	/** Pixels between the spots {@link #anywhere} tries first. */
@@ -359,7 +323,7 @@ public final class SingleSpots
 	 * one on the whole canvas, on a coarse grid in growing squares and then to the pixel. It stops at the first square
 	 * farther away than the best spot, so an open canvas costs little however large it is.
 	 */
-	public static Point anywhere(Point from, int width, int height, java.util.function.Predicate<Point> free)
+	public static Point anywhere(Point from, int width, int height, Predicate<Point> free)
 	{
 		Point best = null;
 		int far = max(max(from.x, width - from.x), max(from.y, height - from.y));
@@ -381,7 +345,7 @@ public final class SingleSpots
 		return best;
 	}
 
-	private static Point nearer(Point c, Point best, Point from, int width, int height, java.util.function.Predicate<Point> free)
+	private static Point nearer(Point c, Point best, Point from, int width, int height, Predicate<Point> free)
 	{
 		double d = c.distance(from);
 		return d <= SEARCH_RADIUS || best != null && d >= best.distance(from) || c.x < 0 || c.y < 0 || c.x > width || c.y > height

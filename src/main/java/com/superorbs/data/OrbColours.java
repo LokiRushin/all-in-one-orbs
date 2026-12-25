@@ -9,31 +9,27 @@ import java.util.function.*;
 /** The independent ring and inner colour settings for each orb. */
 public enum OrbColours
 {
-	HP("customHpRingColour", SuperOrbsConfig::customHpRingColour, "ringColourHp", SuperOrbsConfig::ringColourHp,
-		"customHpInnerColour", SuperOrbsConfig::customHpInnerColour, "innerColourHp", SuperOrbsConfig::innerColourHp),
-	PRAYER("customPrayerRingColour", SuperOrbsConfig::customPrayerRingColour, "ringColourPrayer", SuperOrbsConfig::ringColourPrayer,
-		"customPrayerInnerColour", SuperOrbsConfig::customPrayerInnerColour, "innerColourPrayer", SuperOrbsConfig::innerColourPrayer),
-	RUN("customRunRingColour", SuperOrbsConfig::customRunRingColour, "ringColourRun", SuperOrbsConfig::ringColourRun,
-		"customRunInnerColour", SuperOrbsConfig::customRunInnerColour, "innerColourRun", SuperOrbsConfig::innerColourRun),
-	SPEC("customSpecRingColour", SuperOrbsConfig::customSpecRingColour, "ringColourSpec", SuperOrbsConfig::ringColourSpec,
-		"customSpecInnerColour", SuperOrbsConfig::customSpecInnerColour, "innerColourSpec", SuperOrbsConfig::innerColourSpec),
-	COMPASS("customCompassRingColour", SuperOrbsConfig::customCompassRingColour, "ringColourCompass", SuperOrbsConfig::ringColourCompass,
-			"customCompassInnerColour", SuperOrbsConfig::customCompassInnerColour, "innerColourCompass", SuperOrbsConfig::innerColourCompass);
+	HP(SuperOrbsConfig::customHpRingColour, SuperOrbsConfig::ringColourHp, SuperOrbsConfig::customHpInnerColour, SuperOrbsConfig::innerColourHp),
+	PRAYER(SuperOrbsConfig::customPrayerRingColour, SuperOrbsConfig::ringColourPrayer, SuperOrbsConfig::customPrayerInnerColour, SuperOrbsConfig::innerColourPrayer),
+	RUN(SuperOrbsConfig::customRunRingColour, SuperOrbsConfig::ringColourRun, SuperOrbsConfig::customRunInnerColour, SuperOrbsConfig::innerColourRun),
+	SPEC(SuperOrbsConfig::customSpecRingColour, SuperOrbsConfig::ringColourSpec, SuperOrbsConfig::customSpecInnerColour, SuperOrbsConfig::innerColourSpec),
+	COMPASS(SuperOrbsConfig::customCompassRingColour, SuperOrbsConfig::ringColourCompass, SuperOrbsConfig::customCompassInnerColour, SuperOrbsConfig::innerColourCompass);
 	public final String ringToggleKey, ringColourKey, innerToggleKey, innerColourKey;
 	public final Predicate<SuperOrbsConfig> ringEnabled, innerEnabled;
 	public final Function<SuperOrbsConfig, Color> ringColour, innerColour;
 
-	OrbColours(String ringToggleKey, Predicate<SuperOrbsConfig> ringEnabled, String ringColourKey,
-		Function<SuperOrbsConfig, Color> ringColour, String innerToggleKey, Predicate<SuperOrbsConfig> innerEnabled,
-		String innerColourKey, Function<SuperOrbsConfig, Color> innerColour)
+	OrbColours(Predicate<SuperOrbsConfig> ringEnabled, Function<SuperOrbsConfig, Color> ringColour,
+		Predicate<SuperOrbsConfig> innerEnabled, Function<SuperOrbsConfig, Color> innerColour)
 	{
-		this.ringToggleKey = ringToggleKey;
+		// the settings are named after the orb: customHpRingColour, ringColourHp, customHpInnerColour, innerColourHp
+		String orb = name().charAt(0) + name().substring(1).toLowerCase(java.util.Locale.ROOT);
+		ringToggleKey = "custom" + orb + "RingColour";
+		ringColourKey = "ringColour" + orb;
+		innerToggleKey = "custom" + orb + "InnerColour";
+		innerColourKey = "innerColour" + orb;
 		this.ringEnabled = ringEnabled;
-		this.ringColourKey = ringColourKey;
 		this.ringColour = ringColour;
-		this.innerToggleKey = innerToggleKey;
 		this.innerEnabled = innerEnabled;
-		this.innerColourKey = innerColourKey;
 		this.innerColour = innerColour;
 	}
 

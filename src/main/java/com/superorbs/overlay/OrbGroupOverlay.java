@@ -15,44 +15,32 @@ import static java.lang.Math.*;
 import static java.util.Collections.*;
 
 /** All enabled orbs as one movable group in the chosen arrangement. */
-public class OrbGroupOverlay extends Overlay implements OrbBounds
+public class OrbGroupOverlay extends OrbBounds
 {
 	static final int DISC = 32;
 	private static final Orb[] ORBS = Orb.values();
-	private final SuperOrbsConfig config;
-	private final OrbStateSource source;
-	private volatile Map<Orb, Rectangle> lastBounds = emptyMap();
-	private final LongSupplier clock;
-	private volatile Map<Orb, Rectangle> planned = emptyMap();
 	private final PreparedOrb[] pixels = new PreparedOrb[ORBS.length];
 
-	/** M9: client thread, after this overlay is removed. */
+	@Override
 	public void release()
 	{
 		for (PreparedOrb p : pixels)
-		{
-			if (p != null)
-				p.release();
-		}
+			p.release();
 	}
-	private volatile HoverSource hover = o -> 0;
-	private volatile LongSupplier frames = () -> 0L;
+
 	public OrbGroupOverlay(SuperOrbsConfig config, OrbStateSource source)
 	{
 		this(config, source, OrbPainter::monotonicMillis);
 	}
 
-	/** The clock is what the state source and the painter see as "now" (the plugin passes its own; tests set it). */
 	public OrbGroupOverlay(SuperOrbsConfig config, OrbStateSource source, LongSupplier clock)
 	{
-		this.config = config;
-		this.source = source;
-		this.clock = clock;
+		super(config, source, clock);
 		for (Orb orb : ORBS)
+		{
 			pixels[orb.ordinal()] = new PreparedOrb(orb);
-		setPosition(OverlayPosition.DETACHED);
-		setLayer(OverlayLayer.ABOVE_WIDGETS);
-		setMovable(true);
+			pixels[orb.ordinal()].group = true;
+		}
 	}
 
 	@Override
@@ -65,31 +53,6 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 	public long drawnFrame(Orb o)
 	{
 		return pixels[o.ordinal()].drawnFrame();
-	}
-
-	@Override
-	public void useHover(HoverSource h)
-	{
-		hover = h;
-	}
-
-	@Override
-	public void useFrames(LongSupplier f)
-	{
-		frames = f;
-	}
-
-	/** Canvas rectangle of each drawn disc, as of the last frame. */
-	@Override
-	public Map<Orb, Rectangle> plannedBounds()
-	{
-		return planned;
-	}
-
-	@Override
-	public Map<Orb, Rectangle> lastBounds()
-	{
-		return lastBounds;
 	}
 
 	@Override
@@ -110,15 +73,9 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 	}
 
 	@Override
-	public boolean placeFirstOrbAt(Point canvasCentre)
-	{
-		return OrbBounds.place(this, this, canvasCentre);
-	}
-
-	@Override
 	public Point defaultLocation(Point canvasCentre)
 	{
-		return OrbBounds.at(firstCentreOffset(), canvasCentre);
+		return at(firstCentreOffset(), canvasCentre);
 	}
 
 	/** Centre-to-centre distance at scale 1. */
@@ -153,8 +110,6 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		return max(DISC, safeSpacing) + gap;
 	}
 
-	/** Smallest distance between two ring centres, in screen pixels (the game's orb circle is 26 px). */
-	public static final int MIN_CENTRE_PX = 37;
 	/** The game's click button of an orb (the real widgets, build 1b45ca5): 50 x 26, it does not scale with our size. */
 	public static final int GAME_BUTTON_W = 50;
 	public static final int GAME_BUTTON_H = 26;
@@ -174,7 +129,6 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		mapControls = controls;
 	}
 
-	private Supplier<Map<Orb, Rectangle>> placement;
 	private Point requested;
 	/** That spot is RuneLite's own corner, from before the overlay had a location. */
 	private boolean unplaced;
@@ -190,29 +144,6 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		return cachedLayout;
 	}
 	private Layout frameLayout;
-	private long layoutFrame = Long.MIN_VALUE;
-	private CanvasPlacement canvasPlacement;
-	private Point displayLocation;
-
-	@Override
-	public void useCanvasPlacement(CanvasPlacement placement)
-	{
-		canvasPlacement = placement;
-	}
-
-	@Override
-	public void usePlacement(Supplier<Map<Orb, Rectangle>> verified)
-	{
-		placement = verified;
-	}
-
-	@Override
-	public Map<Orb, Rectangle> nextBounds()
-	{
-		frameLayout = layout();
-		layoutFrame = frames.getAsLong();
-		return requested == null ? emptyMap() : frameLayout.at(requested.x, requested.y);
-	}
 
 	@Override
 	public Map<Orb, Rectangle> nextBounds(int canvasWidth, int canvasHeight)
@@ -224,11 +155,10 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		displayLocation = null;
 		if (position == null)
 			return emptyMap();
-		int x = CanvasPlacement.clamp(position.x, canvasWidth, frameLayout.size.width);
-		int y = CanvasPlacement.clamp(position.y, canvasHeight, frameLayout.size.height);
+		var at = frameLayout.clamp(position, canvasWidth, canvasHeight);
 		if (saved != null)
-			displayLocation = new Point(x, y);
-		return frameLayout.at(x, y);
+			displayLocation = at;
+		return frameLayout.at(at.x, at.y);
 	}
 
 	/**
@@ -239,26 +169,15 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 	public Function<Point, Map<Orb, Rectangle>> boundsAt(int canvasWidth, int canvasHeight)
 	{
 		var l = layout();
-		return topLeft -> l.at(CanvasPlacement.clamp(topLeft.x, canvasWidth, l.size.width),
-			CanvasPlacement.clamp(topLeft.y, canvasHeight, l.size.height));
-	}
-
-	private volatile Supplier<OrbLook> look;
-	@Override
-	public void useLook(Supplier<OrbLook> frameLook)
-	{
-		look = frameLook;
-	}
-
-	private boolean bars()
-	{
-		var l = look;
-		return (l == null ? config.look() : l.get()) == OrbLook.BARS;
+		return topLeft -> {
+			var at = l.clamp(topLeft, canvasWidth, canvasHeight);
+			return l.at(at.x, at.y);
+		};
 	}
 
 	private Layout layout()
 	{
-		if (bars())
+		if (barsLook())
 			return barLayout();
 		double scale = scaleOf(config.scalePercent());
 		int enabled = enabledBits();
@@ -273,33 +192,26 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		{
 			return previous;
 		}
-		Set<Orb> active = EnumSet.noneOf(Orb.class);
-		for (Orb orb : ORBS)
-		{
-			if ((enabled & (1 << orb.ordinal())) != 0)
-				active.add(orb);
-		}
-		var orbs = LayoutMath.order(order, active);
+		var orbs = LayoutMath.order(order, active(enabled));
 		var centres = LayoutMath.centres(arrangement, orbs.size(), spacing, scale, new Point(),
 										 LayoutMath.arcRadius(90, spacing, scale));
 		int pad = pad(scale);
-		int minX = Integer.MAX_VALUE;
-		int minY = Integer.MAX_VALUE;
-		int maxX = Integer.MIN_VALUE;
-		int maxY = Integer.MIN_VALUE;
+		var box = new Rectangle(-1, -1); // empty: the first point sets it
 		for (Point p : centres)
-		{
-			minX = min(minX, p.x);
-			minY = min(minY, p.y);
-			maxX = max(maxX, p.x);
-			maxY = max(maxY, p.y);
-		}
+			box.add(p);
 		for (Point p : centres)
-			p.translate(pad - minX, pad - minY);
+			p.translate(pad - box.x, pad - box.y);
 		var size = orbs.isEmpty() ? new Dimension()
-								  : new Dimension(maxX - minX + 2 * pad, maxY - minY + 2 * pad + (strip ? labelStrip(scale) : 0));
-		cachedLayout = new Layout(orbs, centres, size, scale, enabled, order, arrangement, spacing, strip);
+								  : new Dimension(box.width + 2 * pad, box.height + 2 * pad + (strip ? labelStrip(scale) : 0));
+		cachedLayout = new Layout(orbs, centres, size, scale, enabled, order, arrangement, spacing, strip, null, null);
 		return cachedLayout;
+	}
+
+	private static Set<Orb> active(int enabled)
+	{
+		Set<Orb> active = EnumSet.allOf(Orb.class);
+		active.removeIf(orb -> (enabled & (1 << orb.ordinal())) == 0);
+		return active;
 	}
 
 	/**
@@ -314,18 +226,15 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		int enabled = enabledBits();
 		var order = config.order();
 		int gap = (int) round(max(0, min(100, config.gap())) * scale);
-		var sizes = new int[8];
-		Set<Orb> active = EnumSet.noneOf(Orb.class);
-		for (Orb orb : ORBS)
+		var sizes = new int[12]; // length and width of each bar, then 1 for one that stands
+		var active = active(enabled);
+		for (Orb orb : active)
 		{
-			if ((enabled & (1 << orb.ordinal())) != 0)
+			if (!orb.isMapControl())
 			{
-				active.add(orb);
-				if (!orb.isMapControl())
-				{
-					sizes[2 * orb.ordinal()] = com.superorbs.BarSizes.length(config, orb);
-					sizes[2 * orb.ordinal() + 1] = com.superorbs.BarSizes.width(config, orb);
-				}
+				sizes[2 * orb.ordinal()] = com.superorbs.BarSizes.length(config, orb);
+				sizes[2 * orb.ordinal() + 1] = com.superorbs.BarSizes.width(config, orb);
+				sizes[8 + orb.ordinal()] = com.superorbs.BarSizes.upright(config, orb) ? 1 : 0;
 			}
 		}
 		var previous = cachedLayout;
@@ -337,7 +246,7 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		List<Orb> row = new ArrayList<>();
 		List<Orb> stack = new ArrayList<>();
 		for (Orb o : orbs)
-			(o.isMapControl() || BarGeometry.vertical(o) ? row : stack).add(o);
+			(o.isMapControl() || sizes[8 + o.ordinal()] == 1 ? row : stack).add(o);
 		List<Orb> placedOrder = new ArrayList<>(row);
 		placedOrder.addAll(stack);
 		Map<Orb, Footprint> feet = new EnumMap<>(Orb.class);
@@ -345,10 +254,9 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		for (Orb o : placedOrder)
 		{
 			var f = o.isMapControl() ? Footprint.orb(scale)
-									 : Footprint.bar(BarGeometry.face(o, sizes[2 * o.ordinal()], sizes[2 * o.ordinal() + 1], scale), scale);
+									 : Footprint.bar(BarGeometry.face(sizes[8 + o.ordinal()] == 1, sizes[2 * o.ordinal()], sizes[2 * o.ordinal() + 1], scale), scale);
 			feet.put(o, f);
-			margin = max(margin, o.isMapControl() ? outerMargin(new Rectangle(f.faceWidth, f.faceWidth))
-												  : outerMargin(new Rectangle(f.faceWidth, f.faceHeight)));
+			margin = max(margin, outerMargin(new Rectangle(f.faceWidth, f.faceHeight)));
 		}
 		int sep = 2 * margin + gap;
 		int rowWidth = 0;
@@ -415,12 +323,6 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		private final boolean strip;
 
 		private Layout(List<Orb> orbs, List<Point> centres, Dimension size, double scale, int enabled, String order,
-			Arrangement arrangement, int spacing, boolean strip)
-		{
-			this(orbs, centres, size, scale, enabled, order, arrangement, spacing, strip, null, null);
-		}
-
-		private Layout(List<Orb> orbs, List<Point> centres, Dimension size, double scale, int enabled, String order,
 			Arrangement arrangement, int spacing, boolean strip, Map<Orb, Rectangle> faces, int[] barSizes)
 		{
 			this.faces = faces;
@@ -435,6 +337,12 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 			this.arrangement = arrangement;
 			this.spacing = spacing;
 			this.strip = strip;
+		}
+
+		/** This top-left, moved so that the whole box is on the canvas. */
+		private Point clamp(Point topLeft, int width, int height)
+		{
+			return new Point(CanvasPlacement.clamp(topLeft.x, width, size.width), CanvasPlacement.clamp(topLeft.y, height, size.height));
 		}
 
 		private Map<Orb, Rectangle> at(int x, int y)
@@ -475,14 +383,8 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 	}
 
 	@Override
-	public Dimension render(Graphics2D g)
+	Dimension draw(Graphics2D g, long frame)
 	{
-		if (placement != null && placement.get() == null)
-		{
-			lastBounds = emptyMap();
-			return null; // fixed mode: no size, so RuneLite offers no box to Alt-drag
-		}
-		long frame = frames.getAsLong();
 		var layout = layoutFrame == frame ? frameLayout : layout();
 		var bounds = getBounds();
 		int x = bounds.x;
@@ -512,16 +414,10 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 		return layout.orbs.isEmpty() ? null : layout.size;
 	}
 
-	@Override
-	public void presentMissed(Graphics2D graphics)
-	{
-		if (placement != null && placement.get() != null)
-			present(graphics, placement.get(), frames.getAsLong(), 0, 0, true);
-	}
-
 	private Layout plannedLayout;
 
-	private void present(Graphics2D graphics, Map<Orb, Rectangle> verified, long frame, int x, int y, boolean missedOnly)
+	@Override
+	void present(Graphics2D graphics, Map<Orb, Rectangle> verified, long frame, int x, int y, boolean missedOnly)
 	{
 		if (verified.isEmpty())
 		{
@@ -538,10 +434,7 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 				continue;
 			}
 			if (shown == verified)
-			{
-				shown = new EnumMap<>(Orb.class);
-				shown.putAll(verified);
-			}
+				shown = new EnumMap<>(verified);
 			shown.remove(orb);
 		}
 		lastBounds = shown == verified ? verified : unmodifiableMap(shown);

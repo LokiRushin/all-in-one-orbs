@@ -23,17 +23,21 @@ public final class DoseGhost
 	/** A prayer regeneration potion (the regen-potion reminder, not the dose ghost). */
 	public static final int REGEN_POTION = 16;
 	private static final int[] PRAYER_POTIONS = {_4DOSEPRAYERRESTORE, _3DOSEPRAYERRESTORE,
-												 _2DOSEPRAYERRESTORE, _1DOSEPRAYERRESTORE};
+												 _2DOSEPRAYERRESTORE, _1DOSEPRAYERRESTORE,
+												 BRUTAL_2DOSEPRAYERRESTORE, BRUTAL_1DOSEPRAYERRESTORE};
 	private static final int[] EGNIOL = {GAUNTLET_POTION_4, GAUNTLET_POTION_3,
 										 GAUNTLET_POTION_2, GAUNTLET_POTION_1};
 	private static final int[] SUPER_RESTORES = {_4DOSE2RESTORE, _3DOSE2RESTORE, _2DOSE2RESTORE,
-												 _1DOSE2RESTORE};
+												 _1DOSE2RESTORE, BRUTAL_2DOSE2RESTORE, BRUTAL_1DOSE2RESTORE,
+												 BR_4DOSE2RESTORE, BR_3DOSE2RESTORE, BR_2DOSE2RESTORE, BR_1DOSE2RESTORE};
 	private static final int[] BLIGHTED = {BLIGHTED_4DOSE2RESTORE, BLIGHTED_3DOSE2RESTORE,
 										   BLIGHTED_2DOSE2RESTORE, BLIGHTED_1DOSE2RESTORE};
 	private static final int[] SANFEWS = {SANFEW_SALVE_4_DOSE, SANFEW_SALVE_3_DOSE,
 										  SANFEW_SALVE_2_DOSE, SANFEW_SALVE_1_DOSE};
 	private static final int[] WRENCHES = {SKILLCAPE_PRAYER, SKILLCAPE_PRAYER_TRIMMED, SKILLCAPE_MAX,
-										   SKILLCAPE_MAX_WORN, DEAL_WRENCH_BLESSED, NZONE_ROTG};
+										   SKILLCAPE_MAX_WORN, DEAL_WRENCH_BLESSED};
+	/** Ring of the gods (i): works as a holy wrench only while worn. */
+	private static final int[] RINGS = {NZONE_ROTG, SW_ROTG, PVPA_ROTG};
 	private static final int[] REGEN_POTIONS = {_4DOSE1PRAYER_REGENERATION, _3DOSE1PRAYER_REGENERATION,
 												_2DOSE1PRAYER_REGENERATION, _1DOSE1PRAYER_REGENERATION};
 	private DoseGhost()
@@ -80,7 +84,7 @@ public final class DoseGhost
 			return SUPER_RESTORE;
 		if (in(SANFEWS, itemId))
 			return SANFEW;
-		if (in(WRENCHES, itemId))
+		if (in(WRENCHES, itemId) || in(RINGS, itemId))
 			return WRENCH;
 		return in(REGEN_POTIONS, itemId) ? REGEN_POTION : 0;
 	}
@@ -88,20 +92,8 @@ public final class DoseGhost
 	public static final int HAS_EGNIOL = 32, HAS_BLIGHTED = 64;
 	public static int inventoryKind(int id)
 	{
-		return kind(id) | (in(EGNIOL, id) ? HAS_EGNIOL : in(BLIGHTED, id) ? HAS_BLIGHTED
+		return in(RINGS, id) ? 0 : kind(id) | (in(EGNIOL, id) ? HAS_EGNIOL : in(BLIGHTED, id) ? HAS_BLIGHTED
 																		  : 0);
-	}
-
-	/** The flags of every item in a container's ids (-1 / 0 = empty slot). */
-	public static int carried(int[] itemIds)
-	{
-		int f = 0;
-		if (itemIds != null)
-		{
-			for (int id : itemIds)
-				f |= kind(id);
-		}
-		return f;
 	}
 
 	private static boolean in(int[] ids, int id)

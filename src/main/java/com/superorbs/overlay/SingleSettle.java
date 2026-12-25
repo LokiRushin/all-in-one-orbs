@@ -88,30 +88,6 @@ public final class SingleSettle
 		return new ArrayList<>(order);
 	}
 
-	/**
-	 * @param singles the single ring overlays
-	 * @param buttons the game's click button sizes per orb
-	 * @param below   per orb, pixels its overlay box reaches below the pad box (the reserved label strip)
-	 * @return true when the planned canvas centre of an orb changed
-	 */
-	public boolean settle(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
-						  ToIntFunction<Orb> below, int scalePercent, int cw, int ch, OrbShape shape,
-						  double gap, List<Rectangle> compass, List<Rectangle> controls,
-						  SingleOrbDrag.Motion drag)
-	{
-		return settle(singles, buttons, below, o -> scalePercent, cw, ch, shape, gap, compass, controls, drag);
-	}
-
-	/** @param scalePercent per orb, the scale it is drawn at (each orb's own size, owner request 2026-12-08) */
-	public boolean settle(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
-						  ToIntFunction<Orb> below, ToIntFunction<Orb> scalePercent, int cw, int ch,
-						  OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls,
-						  SingleOrbDrag.Motion drag)
-	{
-		return settleFootprints(singles, buttons, below,
-			o -> Footprint.orb(OrbPainter.scaleOf(scalePercent.applyAsInt(o))), cw, ch, shape, gap, compass, controls, drag);
-	}
-
 	/** @param footprint per orb, what it takes up: a round orb at its own size, or a bar (the Bars look) */
 	private List<Rectangle> barsAvoid = emptyList();
 	/** What bars (not orbs) also keep clear of in the next settles: the visible minimap. */
@@ -125,6 +101,20 @@ public final class SingleSettle
 	public void autoAvoid(List<Rectangle> parts)
 	{
 		autoAvoid = parts == null ? Collections.<Rectangle>emptyList() : parts;
+	}
+
+	/**
+	 * These orbs of this layout are missing: look for a free spot on the whole canvas (for one the player placed only if
+	 * it is one of them), and correct a move that did not land. Null = all are in place.
+	 */
+	private Set<Orb> rescue;
+	private final Map<Orb, Integer> corrected = new EnumMap<>(Orb.class);
+	public void rescue(Set<Orb> missing)
+	{
+		rescue = missing;
+		corrected.clear();
+		stuck.clear();
+		stuckAt.clear();
 	}
 
 	/** Edges a dragged bar also snaps to: the open side panel (owner, live 2026-12-12). */
@@ -429,6 +419,16 @@ public final class SingleSettle
 			var e = expect.get(o);
 			if (e != null && m != null && m.equals(pref) && !e.equals(r[1]))
 			{
+				if (rescue != null && corrected.merge(o, 1, Integer::sum) <= 30)
+				{
+					// its own spot lay past the canvas edge, so RuneLite's clamp was counted into the move: take it out (a clamped spot shows only part of it)
+					var next = new Point(pref.x + e.x - r[1].x, pref.y + e.y - r[1].y);
+					mine.put(o, next);
+					s.setPreferredLocation(next);
+					moves.put(o, new Point(e.x + f.faceWidth / 2, e.y + f.faceHeight / 2));
+					ready = false;
+					continue;
+				}
 				// our move did not land where it should: give the ring its own spot back and leave it there
 				stuck.put(o, new Point(w));
 				stuckAt.remove(o);
@@ -455,7 +455,7 @@ public final class SingleSettle
 			strips.put(o, below.applyAsInt(o));
 		}
 		List<Object> key = Arrays.asList(new ArrayList<>(order), new EnumMap<>(stuck), wantCentre, sizes, strips,
-										 feet, cw, ch, shape, gap, compass, controls, barsAvoid, EnumSet.copyOf(anchored.isEmpty() ? EnumSet.noneOf(Orb.class) : anchored), autoAvoid, legacyBars, lastDropped, snapTo, snapX, snapY);
+										 feet, cw, ch, shape, gap, compass, controls, barsAvoid, EnumSet.copyOf(anchored.isEmpty() ? EnumSet.noneOf(Orb.class) : anchored), autoAvoid, rescue, legacyBars, lastDropped, snapTo, snapX, snapY);
 		Map<Orb, Point> settled;
 		if (key.equals(lastKey))
 		{
@@ -485,7 +485,7 @@ public final class SingleSettle
 			if (lastDropped != null && order.contains(lastDropped) && !first.contains(lastDropped))
 				first.add(lastDropped);
 			settled = SingleSpots.settleFootprints(first, wantCentre, sizes, feet, strips, cw, ch, shape, gap, compass,
-												   controls, barsAvoid, anchored, autoAvoid, legacyBars, lastDropped,
+												   controls, barsAvoid, anchored, autoAvoid, rescue, legacyBars, lastDropped,
 												   rings -> snapDragged(dragged, pointer, feet.get(dragged), rings, cw, ch));
 			lastKey = key;
 			lastResult = settled;

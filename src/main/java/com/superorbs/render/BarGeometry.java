@@ -101,18 +101,12 @@ public final class BarGeometry
 		return s.railSide == null ? defaultSide(s.orb) : s.railSide;
 	}
 
-	/** True when the bar is thick enough for a rail with room for fill inside both outlines. */
-	public static boolean hasRail(Orb orb, Rectangle face, double scale)
-	{
-		return hasRail(face, scale, defaultSide(orb), railGap(scale));
-	}
-
 	private static boolean hasRail(Rectangle face, double scale, RailSide side, int gap)
 	{
 		int across = side == RailSide.LEFT || side == RailSide.RIGHT ? face.width : face.height;
 		int along = side == RailSide.LEFT || side == RailSide.RIGHT ? face.height : face.width;
 		int edges = 2 * OrbPainter.outline(scale);
-		return along > edges && across - railWidth(scale) - gap >= max(6, edges + 1);
+		return along > edges && across - railWidth(scale) - gap >= max(6, edges + trackWidth(scale) + 1); // never thicker than the fill
 	}
 
 	// At zero gap the rail paints over the adjacent body outline.
@@ -127,10 +121,10 @@ public final class BarGeometry
 		return body(face, scale, defaultSide(orb), railGap(scale));
 	}
 
-	/** The body for this state's rail side and gap. */
+	/** The body for this state's rail side and gap (the whole face when the state has no rail: "Run ring: None"). */
 	public static Rectangle body(OrbState s, Rectangle face, double scale)
 	{
-		return body(face, scale, side(s), separation(s, scale));
+		return s.solidBorder ? new Rectangle(face) : body(face, scale, side(s), separation(s, scale));
 	}
 
 	private static Rectangle body(Rectangle face, double scale, RailSide side, int gap)
@@ -171,7 +165,7 @@ public final class BarGeometry
 	 */
 	public static Rectangle rail(OrbState s, Rectangle face, double scale)
 	{
-		return rail(face, scale, side(s), separation(s, scale));
+		return s.solidBorder ? null : rail(face, scale, side(s), separation(s, scale));
 	}
 
 	private static Rectangle rail(Rectangle face, double scale, RailSide side, int gap)
@@ -227,54 +221,5 @@ public final class BarGeometry
 			}
 		}
 		return best;
-	}
-
-	/**
-	 * Length and width settings (pixels at normal scale, in range) whose overlay box is closest to the given size:
-	 * RuneLite's own overlay resize (Alt-drag an edge) turned into the two settings.
-	 */
-	public static int[] settingsFor(Orb orb, Dimension box, double scale, int minLength, int maxLength, int minWidth,
-		int maxWidth)
-	{
-		return settingsFor(orb, box, scale, minLength, maxLength, minWidth, maxWidth, -1, -1);
-	}
-
-	/**
-	 * As above; among settings that give the same box the current ones win, so a resize along one side keeps the other
-	 * setting (a thin bar's box is as wide as its number, whatever its width setting).
-	 */
-	public static int[] settingsFor(Orb orb, Dimension box, double scale, int minLength, int maxLength, int minWidth,
-		int maxWidth, int currentLength, int currentWidth)
-	{
-		boolean up = vertical(orb);
-		int boxAcross = up ? box.width : box.height;
-		int boxAlong = up ? box.height : box.width;
-		int bestWidth = minWidth;
-		int bestErr = Integer.MAX_VALUE;
-		for (int w = minWidth; w <= maxWidth; w++)
-		{
-			var f = face(orb, minLength, w, scale);
-			var b = box(f, scale);
-			int err = abs((up ? b.width : b.height) - boxAcross);
-			if (err < bestErr || err == bestErr && w == currentWidth)
-			{
-				bestErr = err;
-				bestWidth = w;
-			}
-		}
-		int bestLength = minLength;
-		bestErr = Integer.MAX_VALUE;
-		for (int l = minLength; l <= maxLength; l++)
-		{
-			var f = face(orb, l, bestWidth, scale);
-			var b = box(f, scale);
-			int err = abs((up ? b.height : b.width) - boxAlong);
-			if (err < bestErr || err == bestErr && l == currentLength)
-			{
-				bestErr = err;
-				bestLength = l;
-			}
-		}
-		return new int[] {bestLength, bestWidth};
 	}
 }

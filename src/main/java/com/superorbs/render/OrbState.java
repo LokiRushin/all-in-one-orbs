@@ -25,6 +25,8 @@ public final class OrbState
 	public final Color discColour;
 	public final boolean customRing, customDisc;
 	public final boolean dimmed;
+	/** "Hide orbs when idle": the orb keeps its place and its button, nothing of it is painted. */
+	public final boolean hidden;
 	/** The bright phase of the low-value inner flash is showing (the fill is drawn bright; run's white fill turns red). */
 	public final boolean flashBright;
 	public final String text;
@@ -52,6 +54,8 @@ public final class OrbState
 	public final OptionalDouble costMark;
 	public final boolean armedHalo;
 	public final OptionalDouble ghostLevel;
+	/** Restore preview: where the gained part up to {@link #ghostLevel} starts, 0..1 (NaN: the dose ghost, or none). */
+	public final double restoreFrom;
 	/** Tick progress 0..1 of the flick line; NaN or negative = no line. */
 	public final double flickLineProgress;
 	public final Color flickLineColour;
@@ -82,12 +86,13 @@ public final class OrbState
 		orb = b.orb;
 		fraction = b.fraction;
 		level = b.level;
-		pulse = b.pulse;
+		pulse = Math.round(b.pulse * 30) / 30.0; // steps too small to see, so the discs are reused
 		ringColour = b.ringColour;
 		discColour = b.discColour;
 		customRing = b.customRing;
 		customDisc = b.customDisc;
 		dimmed = b.dimmed;
+		hidden = b.hidden;
 		flashBright = b.flashBright;
 		text = b.text;
 		secondLine = b.secondLine;
@@ -108,6 +113,7 @@ public final class OrbState
 		costMark = b.costMark;
 		armedHalo = b.armedHalo;
 		ghostLevel = b.ghostLevel;
+		restoreFrom = b.restoreFrom;
 		flickLineProgress = b.flickLineProgress;
 		flickLineColour = b.flickLineColour;
 		trainerHand = b.trainerHand;
@@ -130,7 +136,7 @@ public final class OrbState
 	/** Compares freshly read values for raster reuse. The painter's breathing phase is checked by the caller. */
 	public boolean sameVisuals(OrbState other)
 	{
-		return this == other || other != null && orb == other.orb && same(fraction, other.fraction) && same(level, other.level) && pulse == other.pulse && Objects.equals(ringColour, other.ringColour) && Objects.equals(discColour, other.discColour) && customRing == other.customRing && customDisc == other.customDisc && dimmed == other.dimmed && flashBright == other.flashBright && Objects.equals(text, other.text) && Objects.equals(secondLine, other.secondLine) && Objects.equals(textColour, other.textColour) && textOutline == other.textOutline && lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing && solidBorder == other.solidBorder && compassLetters == other.compassLetters && railSide == other.railSide && railGap == other.railGap && compassGameImage == other.compassGameImage && Objects.equals(compassWedges, other.compassWedges) && breathing == other.breathing && flickLit == other.flickLit && costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo && ghostLevel.equals(other.ghostLevel) && same(flickLineProgress, other.flickLineProgress) && Objects.equals(flickLineColour, other.flickLineColour) && same(trainerHand, other.trainerHand) && same(trainerZoneStart, other.trainerZoneStart) && same(trainerZoneEnd, other.trainerZoneEnd) && java.util.Arrays.equals(trainerClicks, other.trainerClicks) && icon == other.icon && iconRotation == other.iconRotation && compassDiameter == other.compassDiameter && mapBackground == other.mapBackground && classicArt == other.classicArt && ringThickness == other.ringThickness && shape == other.shape && (classicArt != null && !customRing || rim == other.rim) && lit == other.lit && prayerGlow == other.prayerGlow && iconTop == other.iconTop;
+		return this == other || other != null && orb == other.orb && hidden == other.hidden && same(fraction, other.fraction) && same(level, other.level) && pulse == other.pulse && Objects.equals(ringColour, other.ringColour) && Objects.equals(discColour, other.discColour) && customRing == other.customRing && customDisc == other.customDisc && dimmed == other.dimmed && flashBright == other.flashBright && Objects.equals(text, other.text) && Objects.equals(secondLine, other.secondLine) && Objects.equals(textColour, other.textColour) && textOutline == other.textOutline && lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing && solidBorder == other.solidBorder && compassLetters == other.compassLetters && railSide == other.railSide && railGap == other.railGap && compassGameImage == other.compassGameImage && Objects.equals(compassWedges, other.compassWedges) && breathing == other.breathing && flickLit == other.flickLit && costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo && ghostLevel.equals(other.ghostLevel) && same(restoreFrom, other.restoreFrom) && same(flickLineProgress, other.flickLineProgress) && Objects.equals(flickLineColour, other.flickLineColour) && same(trainerHand, other.trainerHand) && same(trainerZoneStart, other.trainerZoneStart) && same(trainerZoneEnd, other.trainerZoneEnd) && java.util.Arrays.equals(trainerClicks, other.trainerClicks) && icon == other.icon && iconRotation == other.iconRotation && compassDiameter == other.compassDiameter && mapBackground == other.mapBackground && classicArt == other.classicArt && ringThickness == other.ringThickness && shape == other.shape && (classicArt != null && !customRing || rim == other.rim) && lit == other.lit && prayerGlow == other.prayerGlow && iconTop == other.iconTop;
 	}
 
 	private static boolean same(double left, double right)
@@ -151,6 +157,7 @@ public final class OrbState
 		b.customRing = customRing;
 		b.customDisc = customDisc;
 		b.dimmed = dimmed;
+		b.hidden = hidden;
 		b.flashBright = flashBright;
 		b.text = text;
 		b.secondLine = secondLine;
@@ -171,6 +178,7 @@ public final class OrbState
 		b.costMark = costMark;
 		b.armedHalo = armedHalo;
 		b.ghostLevel = ghostLevel;
+		b.restoreFrom = restoreFrom;
 		b.flickLineProgress = flickLineProgress;
 		b.flickLineColour = flickLineColour;
 		b.trainerHand = trainerHand;
@@ -205,6 +213,7 @@ public final class OrbState
 		private Color discColour = Palette.HP_HIGH;
 		private boolean customRing, customDisc;
 		private boolean dimmed;
+		private boolean hidden;
 		private boolean flashBright;
 		private String text = "";
 		private String secondLine = "";
@@ -225,6 +234,7 @@ public final class OrbState
 		private OptionalDouble costMark = OptionalDouble.empty();
 		private boolean armedHalo;
 		private OptionalDouble ghostLevel = OptionalDouble.empty();
+		private double restoreFrom = Double.NaN;
 		private double flickLineProgress = Double.NaN;
 		private Color flickLineColour = Color.WHITE;
 		private double trainerHand = Double.NaN;
@@ -359,6 +369,12 @@ public final class OrbState
 			return this;
 		}
 
+		public Builder hidden(boolean v)
+		{
+			hidden = v;
+			return this;
+		}
+
 		public Builder dimmed(boolean v)
 		{
 			dimmed = v;
@@ -473,6 +489,12 @@ public final class OrbState
 			return this;
 		}
 
+		public Builder restoreFrom(double v)
+		{
+			restoreFrom = v;
+			return this;
+		}
+
 		public Builder ghostLevel(OptionalDouble v)
 		{
 			ghostLevel = v;
@@ -502,26 +524,6 @@ public final class OrbState
 			trainerZoneStart = zoneStart;
 			trainerZoneEnd = zoneEnd;
 			trainerClicks = clicks == null ? NO_CLICKS : clicks;
-			return this;
-		}
-
-		/** Convenience for the common HP-condition case: the disc takes the condition colour. */
-		public Builder condition(HpCondition c)
-		{
-			switch (c)
-			{
-				case POISON:
-					discColour = Palette.POISON;
-					break;
-				case VENOM:
-					discColour = Palette.VENOM;
-					break;
-				case DISEASE:
-					discColour = Palette.DISEASE;
-					break;
-				default:
-					break;
-			}
 			return this;
 		}
 

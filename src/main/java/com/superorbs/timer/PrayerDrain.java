@@ -18,20 +18,27 @@ public final class PrayerDrain
 	private int lo;
 	private int hi;
 	private int lastPoints = -1;
-	private int lastEffect;
 	private int lastResistance = BASE_RESISTANCE;
 	private boolean calibrated;
+	private boolean potionPoint;
 
 	public PrayerDrain()
 	{
 		reset();
 	}
 
+	/** Call before {@link #tick}: the regeneration potion gives a point in this tick, which hides one drained with it. */
+	public void potionPoint()
+	{
+		potionPoint = true;
+	}
+
 	/** Call once per game tick with the current drain effect, prayer bonus and prayer points. */
 	public void tick(int drainEffect, int prayerBonus, int points)
 	{
 		int r = BASE_RESISTANCE + 2 * prayerBonus;
-		lastEffect = drainEffect;
+		boolean hidden = potionPoint && calibrated;
+		potionPoint = false;
 		lastResistance = r;
 		if (!calibrated)
 		{
@@ -50,6 +57,8 @@ public final class PrayerDrain
 		int drop = lastPoints < 0 ? 0 : lastPoints - points;
 		lastPoints = points;
 		int total = counted + drainEffect;
+		if (hidden && drop == 0 && total > r)
+			drop = 1;
 		if (drop > 0)
 		{
 			// Carry a plausible remainder. An unexpected loss invalidates the estimate.
@@ -109,20 +118,8 @@ public final class PrayerDrain
 		lo = 0;
 		hi = BASE_RESISTANCE;
 		lastPoints = -1;
-		lastEffect = 0;
 		lastResistance = BASE_RESISTANCE;
 		calibrated = false;
-	}
-
-	public boolean calibrated()
-	{
-		return calibrated;
-	}
-
-	/** Ticks until the next point is lost at last tick's drain effect; empty until calibrated or not draining. */
-	public OptionalInt ticksToNextPoint()
-	{
-		return ticksToNextPoint(lastEffect);
 	}
 
 	/**
@@ -134,12 +131,6 @@ public final class PrayerDrain
 		if (!calibrated || effectNow <= 0)
 			return OptionalInt.empty();
 		return OptionalInt.of(max(0, lastResistance - hi) / effectNow + 1);
-	}
-
-	/** Seconds until all points are gone at last tick's drain effect. */
-	public OptionalInt secondsLeft(int points)
-	{
-		return secondsLeft(points, lastEffect);
 	}
 
 	/** Seconds until all points are gone with the prayers on now; empty when not calibrated or nothing is on. */

@@ -82,7 +82,8 @@ public class WidgetBoundsExpander
 
 	private final Client client;
 	private final Map<Widget, State> states = new IdentityHashMap<>();
-	private final Map<Widget, Boolean> expanded = new IdentityHashMap<>();
+	/** the grown parents, with their own position settings */
+	private final Map<Widget, int[]> expanded = new IdentityHashMap<>();
 
 	public WidgetBoundsExpander(Client client)
 	{
@@ -130,30 +131,23 @@ public class WidgetBoundsExpander
 	{
 		if (expanded.containsKey(parent) || coversCanvas(parent))
 			return;
-		expanded.put(parent, Boolean.TRUE);
+		expanded.put(parent, WidgetGeometry.position(parent));
 		Map<Widget, Point> canvasSpots = new IdentityHashMap<>();
-		collect(parent.getStaticChildren(), canvasSpots);
-		collect(parent.getDynamicChildren(), canvasSpots);
-		collect(parent.getNestedChildren(), canvasSpots);
+		for (Widget k : WidgetGeometry.children(parent))
+			canvasSpots.put(k, WidgetGeometry.location(k));
 		for (Widget k : canvasSpots.keySet())
 		{
 			states.putIfAbsent(k, new State(k));
 			if (parent.getNoClickThrough() && k.getType() == WidgetType.LAYER)
 				write(k).setNoClickThrough(true);
-			write(k).setOriginalWidth(k.getWidth());
-			write(k).setOriginalHeight(k.getHeight());
-			write(k).setWidthMode(WidgetSizeMode.ABSOLUTE);
-			write(k).setHeightMode(WidgetSizeMode.ABSOLUTE);
+			size(k, k.getWidth(), k.getHeight());
 		}
 		states.putIfAbsent(parent, new State(parent));
 		var outer = WidgetGeometry.bounds(parent.getParent());
 		// from MARGIN px above and left of the canvas, so a box whose ring sits at the window edge never needs a
 		// negative position (and so is never clamped away from its ring)
-		write(parent).setForcedPosition(-outer.x - margin, -outer.y - margin);
-		write(parent).setOriginalWidth(client.getCanvasWidth() + 2 * margin);
-		write(parent).setOriginalHeight(client.getCanvasHeight() + 2 * margin);
-		write(parent).setWidthMode(WidgetSizeMode.ABSOLUTE);
-		write(parent).setHeightMode(WidgetSizeMode.ABSOLUTE);
+		WidgetGeometry.force(parent, -outer.x - margin, -outer.y - margin);
+		size(parent, client.getCanvasWidth() + 2 * margin, client.getCanvasHeight() + 2 * margin);
 		write(parent).setNoClickThrough(false);
 		write(parent).revalidate();
 		var now = WidgetGeometry.bounds(parent);
@@ -161,17 +155,6 @@ public class WidgetBoundsExpander
 		{
 			write(e.getKey()).setForcedPosition(e.getValue().x - now.x, e.getValue().y - now.y);
 			write(e.getKey()).revalidate();
-		}
-	}
-
-	private static void collect(Widget[] children, Map<Widget, Point> spots)
-	{
-		if (children == null)
-			return;
-		for (Widget k : children)
-		{
-			if (k != null)
-				spots.put(k, WidgetGeometry.location(k));
 		}
 	}
 
@@ -187,12 +170,10 @@ public class WidgetBoundsExpander
 			var s = e.getValue();
 			// best effort per call: a widget that throws never stops the rest
 			quietly(() -> write(w).setForcedPosition(-1, -1));
-			quietly(() -> write(w).setOriginalWidth(s.width));
-			quietly(() -> write(w).setOriginalHeight(s.height));
-			quietly(() -> write(w).setWidthMode(s.widthMode));
-			quietly(() -> write(w).setHeightMode(s.heightMode));
+			quietly(() -> size(w, s.width, s.height, s.widthMode, s.heightMode));
 			quietly(() -> write(w).setNoClickThrough(s.noClickThrough));
 		}
+		expanded.forEach((w, at) -> quietly(() -> WidgetGeometry.setPosition(w, at)));
 		Map<Widget, Integer> depths = new IdentityHashMap<>();
 		for (Widget w : states.keySet())
 			depths.put(w, depth(w));
@@ -219,21 +200,11 @@ public class WidgetBoundsExpander
 			return;
 		}
 		int width = w.getOriginalWidth(), height = w.getOriginalHeight();
-		if (wide == WidgetSizeMode.MINUS)
-		{
-			write(w).setWidthMode(WidgetSizeMode.ABSOLUTE);
-			write(w).setOriginalWidth(box.getWidth() - width);
-		}
-		if (high == WidgetSizeMode.MINUS)
-		{
-			write(w).setHeightMode(WidgetSizeMode.ABSOLUTE);
-			write(w).setOriginalHeight(box.getHeight() - height);
-		}
+		boolean minusWidth = wide == WidgetSizeMode.MINUS, minusHeight = high == WidgetSizeMode.MINUS;
+		size(w, minusWidth ? box.getWidth() - width : width, minusHeight ? box.getHeight() - height : height,
+			minusWidth ? WidgetSizeMode.ABSOLUTE : wide, minusHeight ? WidgetSizeMode.ABSOLUTE : high);
 		write(w).revalidate();
-		write(w).setOriginalWidth(width);
-		write(w).setOriginalHeight(height);
-		write(w).setWidthMode(wide);
-		write(w).setHeightMode(high);
+		size(w, width, height, wide, high);
 	}
 
 	private static int depth(Widget widget)

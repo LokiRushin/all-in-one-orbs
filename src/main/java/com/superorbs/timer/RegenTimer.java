@@ -71,13 +71,12 @@ public final class RegenTimer
 	}
 
 	/**
-	 * The clock starts again from 0 without losing exactness: the game restarts it (Rapid Heal switched, special
-	 * attack energy full). From core RuneLite's RegenMeterPlugin.
+	 * The game holds the clock at 0 (special attack energy full), so it is known from here on. From core RuneLite's
+	 * RegenMeterPlugin.
 	 */
 	public void zero(boolean halved)
 	{
-		elapsed = 0;
-		lastHalved = halved;
+		restart(0, halved);
 	}
 
 	/**

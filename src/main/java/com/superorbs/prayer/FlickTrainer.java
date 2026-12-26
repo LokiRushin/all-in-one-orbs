@@ -30,8 +30,6 @@ import java.util.function.IntSupplier;
  */
 public final class FlickTrainer
 {
-	private static final int TICK_MS = (int) FlickClock.TICK_MS;
-
 	/** The world's measured tick length (ticks are 606 to 618 ms on busy worlds, not exactly 600). */
 	private double tickMs()
 	{
@@ -76,12 +74,6 @@ public final class FlickTrainer
 		this.latencyMs = latencyMs;
 	}
 
-	/** A prayer click with nothing known about its target (tests of the timing alone). */
-	public synchronized void onClick(long nowMs)
-	{
-		onClick(nowMs, 0, true, 1L);
-	}
-
 	/**
 	 * A prayer click (the quick-prayer orb or a prayer in the book) at this time; ignored before the first tick.
 	 * {@code target} names the button, {@code targetWasOn} whether its prayer was on (the game's own label said
@@ -105,14 +97,8 @@ public final class FlickTrainer
 		publish();
 	}
 
-	/** A game tick: the tick that ended scores the combo, then the rolled-over clicks start the new one. */
-	public synchronized void onTick()
-	{
-		onTick(1L);
-	}
-
 	/**
-	 * A game tick. {@code activeNow}: the prayers on in the game state this tick brought, as bits. A 1-tick flick is
+	 * A game tick: the one that ended scores the combo, then the rolled-over clicks start the new one. {@code activeNow}: the prayers on in the game state this tick brought, as bits. A 1-tick flick is
 	 * "off, then on again before the tick is over" (OSRS Wiki, Prayer): two toggles of the same prayer, which was on
 	 * when the first click landed and is on again now (the prayers are the same as then). Two clicks on different
 	 * prayers, on a prayer that was off, or a tick that ends with the prayers changed protected nothing (review 2).
@@ -147,16 +133,7 @@ public final class FlickTrainer
 		return combo;
 	}
 
-	/** This tick's clicks, as fractions 0..1 of the tick. */
-	public synchronized List<Double> clickPhases()
-	{
-		List<Double> out = new ArrayList<>(current.size());
-		for (Click c : current)
-			out.add(c.offset / tickMs());
-		return Collections.unmodifiableList(out);
-	}
-
-	/** The same as {@link #clickPhases()} without allocating: the array changes only when a click or a tick does. */
+	/** This tick's clicks, as fractions 0..1 of the tick; the array changes only when a click or a tick does. */
 	public double[] clickMarks()
 	{
 		return marks;

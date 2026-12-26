@@ -73,7 +73,7 @@ public interface SuperOrbsConfig extends Config {
 	String S_COLOURS = "colours";
 	@ConfigSection(name = "Alerts & sounds", description = "Things that call for your attention: low hitpoints, run and prayer alerts, the prayer reminders and the metronome.", position = 80, closedByDefault = true)
 	String S_ALERTS = "alerts";
-	@ConfigSection(name = "Hide game parts", description = "Tick boxes that hide parts of the game's own interface.", position = 90, closedByDefault = true)
+	@ConfigSection(name = "Hide game parts", description = "Tick boxes that hide parts of the game's own interface in resizable mode.", position = 90, closedByDefault = true)
 	String S_HIDE = "hide";
 	@ConfigSection(name = "Fine tuning", description = "Numbers few people change: the reminder delay, the flick trainer's timing and the metronome volumes.", position = 100, closedByDefault = true)
 	String S_FINETUNING = "finetuning";
@@ -118,7 +118,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "prayerTextMode", name = "Prayer time line",
-				description = "Points (default), or add a Time left, Auto or Ticks line. Time only shows the countdown on the orb and points on hover.", position = 7, section = S_PRAYER)
+				description = "Points (default), or add Time left, Auto or Ticks (on Bars only if wide enough). Time only shows the countdown on the orb, points on hover.", position = 7, section = S_PRAYER)
 	default PrayerTextMode
 	prayerTextMode()
 	{
@@ -216,7 +216,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "groupOrbs", name = "Move orbs as a group",
-				description = "Alt-drag the group in resizable mode (default on). Switch off to drag individual orbs in resizable or fixed mode.", position = 0, section = S_LAYOUT)
+				description = "Alt-drag all orbs together (default on) or, switched off, each on its own. Resizable mode only: fixed mode keeps the game's orbs.", position = 0, section = S_LAYOUT)
 	default boolean
 	groupOrbs()
 	{
@@ -224,7 +224,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "snapWhenDragging", name = "Snap when dragging",
-				description = "Dropped orbs, bars and the minimap line up with nearby edges and orbs (default on). Off: they stay exactly where you let go.", position = 23, section = S_LAYOUT)
+				description = "Dropped orbs, bars and the minimap line up with nearby edges and orbs (default on). Off: they stay exactly where you let go.", position = 25, section = S_LAYOUT)
 	default boolean
 	snapWhenDragging()
 	{
@@ -327,7 +327,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "orbEnabled_COMPASS", name = "Show compass orb",
-				description = "Moves and styles the compass with the other orbs (default on). Switch off for the game's compass.", position = 20, section = S_LAYOUT)
+				description = "Moves and styles the compass with the other orbs (default on). Switch off for the game's compass.", position = 22, section = S_LAYOUT)
 	default boolean
 	orbEnabled_COMPASS()
 	{
@@ -335,7 +335,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(hidden = true, keyName = "orbEnabled_WORLD_MAP", name = "Show world map orb",
-				description = LEGACY_MOVE, position = 21, section = S_LAYOUT)
+				description = LEGACY_MOVE, position = 23, section = S_LAYOUT)
 	default boolean
 	orbEnabled_WORLD_MAP()
 	{
@@ -343,7 +343,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(hidden = true, keyName = "orbEnabled_XP_ORB", name = "Show XP orb",
-				description = LEGACY_MOVE, position = 22, section = S_LAYOUT)
+				description = LEGACY_MOVE, position = 24, section = S_LAYOUT)
 	default boolean
 	orbEnabled_XP_ORB()
 	{
@@ -375,7 +375,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "minimapToggleButton", name = "Minimap eye button",
-				description = "Adds a clickable eye beside the minimap if there is room (default off). Click it to show or hide the map.", position = 19, section = S_LAYOUT)
+				description = "In resizable mode, adds a clickable eye beside the minimap if there is room (default off). Click it to show or hide the map.", position = 21, section = S_LAYOUT)
 	default boolean
 	minimapToggleButton()
 	{
@@ -383,15 +383,32 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "hideWithSidePanel", name = "Hide orbs with the side panel",
-				description = "Hides orbs with the side panel in resizable modern (default off). Orbs stay visible at low hitpoints or for 10 ticks after a hit.", position = 17, section = S_LAYOUT)
+				description = "Hides orbs with the side panel in resizable modern (default off). Orbs stay at low hitpoints or prayer, while praying and after a hit.", position = 17, section = S_LAYOUT)
 	default boolean
 	hideWithSidePanel()
 	{
 		return false;
 	}
 
+	@ConfigItem(keyName = "hideWhenIdle", name = "Hide orbs when idle",
+				description = "Hides orbs and bars when full, out of combat or both (default Never). Warnings, active prayers, the mouse or Alt bring them back.", position = 18, section = S_LAYOUT)
+	default HideIdle
+	hideWhenIdle()
+	{
+		return HideIdle.NEVER;
+	}
+
+	@ConfigItem(keyName = "hideIdleDelay", name = "Idle after combat",
+				description = "Game ticks after the last hit you gave or took before orbs hide, 0 to 100 (default 10).<br>Needs 'Hide orbs when idle' out of combat.", position = 19, section = S_LAYOUT)
+	@Units(TICKS)
+	@Range(min = 0, max = 100)
+	default int hideIdleDelay()
+	{
+		return 10;
+	}
+
 	@ConfigItem(keyName = "detachedMinimap", name = "Detached minimap",
-				description = "Alt-drag the minimap and its buttons anywhere in resizable mode; Alt + right-click puts it back (default on).", position = 18, section = S_LAYOUT)
+				description = "Alt-drag the minimap and its buttons anywhere in resizable mode; Alt + right-click puts it back (default on).", position = 20, section = S_LAYOUT)
 	default boolean
 	detachedMinimap()
 	{
@@ -446,6 +463,14 @@ public interface SuperOrbsConfig extends Config {
 		return false;
 	}
 
+	@ConfigItem(keyName = "restorePreview", name = "Restore preview",
+				description = "Hover food or a potion in the inventory and the orb or bar shows, in a lighter colour, how far it would fill you (default off).", position = 34, section = S_LOOK)
+	default boolean
+	restorePreview()
+	{
+		return false;
+	}
+
 	@ConfigItem(keyName = "look", name = "Look",
 				description = "Choose Rings (default), Classic with the game's orb artwork, Square, Rounded Square or Bars.", position = 12, section = S_LOOK)
 	default OrbLook
@@ -471,7 +496,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "compassFace", name = "Compass face",
-				description = "Needle (default), Letters ring or Game image (the game's or a resource pack's compass) in Square and Rounded Square.", position = 15, section = S_LOOK)
+				description = "Needle (default), Letters ring or Game image in the square looks. Game's own shows the real one, packs too, in every look at one size.", position = 15, section = S_LOOK)
 	default CompassFace
 	compassFace()
 	{
@@ -640,7 +665,7 @@ public interface SuperOrbsConfig extends Config {
 
 	@ConfigItem(keyName = "iconPlace", // was the tick box "showIcons" (moved once, see SuperOrbsPlugin.migrateShowIcons)
 				name = "Show orb icons",
-				description = "Draws the game's icons inside the orbs and bars, in the middle or at the top (default off). Classic always includes icons.", position = 11, section = S_LOOK)
+				description = "Draws the game's icons in orbs and bars, in the middle or at the top (default off). Not on flat bars under 17 wide; always in Classic.", position = 11, section = S_LOOK)
 	default IconPlace iconPlace()
 	{
 		return IconPlace.OFF;
@@ -1167,6 +1192,14 @@ public interface SuperOrbsConfig extends Config {
 		return true;
 	}
 
+	@ConfigItem(keyName = "runTextMode", name = "Run orb text",
+				description = "Percentage (default); Time left adds the run time while you run (on Bars only if wide enough). Time only replaces it, percentage on hover.", position = 5, section = S_RUN)
+	default RunTextMode
+	runTextMode()
+	{
+		return RunTextMode.PERCENTAGE;
+	}
+
 	@ConfigItem(keyName = "lowRunFlash", name = "Low run flash",
 				description = "Flashes the run orb's inside red for 3 seconds once when run energy falls low (default on).<br>Level: 'Low run at'.", position = 1, section = S_RUN)
 	default boolean
@@ -1224,7 +1257,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "specSoulStacks", name = "Soulreaper axe soul stacks",
-				description = "Adds Soulreaper axe stacks under the energy number when shown (default on). The outer gauge counts up to 5 stacks outside Classic.", position = 4, section = S_SPECIAL)
+				description = "Adds Soulreaper axe stacks under the energy number, not on Bars (default on). The outer gauge counts up to 5 stacks outside Classic.", position = 4, section = S_SPECIAL)
 	default boolean
 	specSoulStacks()
 	{
@@ -1232,7 +1265,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "specRondache", name = "Rondache charges",
-				description = "Adds Rondache charges under the energy number when shown (default on). Outside Classic, the ring shows up to 20 charges and marks 10.", position = 5, section = S_SPECIAL)
+				description = "Adds Rondache charges under the energy number, not on Bars (default on). Outside Classic, the ring shows up to 20 charges and marks 10.", position = 5, section = S_SPECIAL)
 	default boolean
 	specRondache()
 	{

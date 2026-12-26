@@ -209,6 +209,10 @@ public class SuperOrbsPlugin extends Plugin
 		return core == null ? new net.runelite.client.config.Keybind(java.awt.event.KeyEvent.VK_ALT, 0) : core.dragHotkey();
 	}
 
+	/** Lies over RuneLite's own minimap overlay while we have grown it (see {@link CoreMinimapShield}). */
+	private final CoreMinimapShield coreShield = new CoreMinimapShield();
+	private boolean coreShieldAdded;
+
 	/** Canvas size (RuneLite's logical one) and the visible minimap's bounds, kept by the client thread for the guard. */
 	private volatile java.awt.Dimension guardCanvas;
 	/** The visible minimap's bounds (client thread writes), for the Detached minimap hint on an Alt-press there. */
@@ -216,14 +220,10 @@ public class SuperOrbsPlugin extends Plugin
 	/** Client thread, each frame (no allocation while nothing changed). */
 	private void keepGuardView()
 	{
-		java.awt.Dimension real = client.getRealDimensions();
-		java.awt.Dimension canvas = real != null ? real : new java.awt.Dimension(client.getCanvasWidth(), client.getCanvasHeight());
-		if (!canvas.equals(guardCanvas))
-		{
-			guardCanvas = canvas;
-		}
-		GameParts g = gameParts;
-		List<Rectangle> now = new ArrayList<>(2);
+		var real = client.getRealDimensions();
+		shieldGrownCoreMinimap(real != null ? real : new Dimension(client.getCanvasWidth(), client.getCanvasHeight()));
+		var g = gameParts;
+		List<Rectangle> now = null;
 		if (g != null)
 		{
 			for (Widget w : g.minimaps())
@@ -248,6 +248,88 @@ public class SuperOrbsPlugin extends Plugin
 	}
 
 	private static final List<String> CORE_MINIMAP = Arrays.asList(DetachedMinimap.CORE_OVERLAYS);
+	private void shieldGrownCoreMinimap(Dimension canvas)
+	{
+		var om = overlayManager;
+		if (om == null)
+			return;
+		Rectangle[] cover = {null};
+		om.anyMatch(o -> {
+			if (o.isMovable() && CORE_MINIMAP.contains(o.getName()) && grownByUs(o.getBounds(), canvas))
+			{
+				var r = CoreMinimapShield.cover(o.getBounds(), canvas);
+				cover[0] = cover[0] == null ? r : r == null ? cover[0]
+															: cover[0].union(r);
+			}
+			return false;
+		});
+		coreShield.cover(started ? cover[0] : null);
+	}
+
+	/** Test view. */
+	CoreMinimapShield coreShield()
+	{
+		return coreShield;
+	}
+
+	/**
+	 * An Alt-press that is none of ours (AWT thread). On the visible minimap while our shield lies over RuneLite's grown
+	 * minimap overlay (so RuneLite itself would not act there):
+	 * <ul>
+	 * <li>Alt + right-click resets RuneLite's own minimap spot, as RuneLite would (the way our chat note and the README
+	 * give to let Detached minimap work again);</li>
+	 * <li>Alt-press with Detached minimap off: once per session, a note on how to move the minimap.</li>
+	 * </ul>
+	 * Anything smaller of another overlay there (the detached block, another plugin's) is left to RuneLite.
+	 *
+	 * @return true when the press was handled here (consumed)
+	 */
+	private boolean altPressNotOurs(Point p, boolean right)
+	{
+		var c = config;
+		var om = overlayManager;
+		if (c == null || om == null || coreShield.area() == null || !onVisibleMinimap(p))
+			return false;
+		Overlay[] core = {null};
+		boolean[] smaller = {false};
+		om.anyMatch(o -> {
+			var b = o.getBounds();
+			if (o == coreShield || b == null || b.isEmpty() || !b.contains(p))
+				return false;
+			if (CORE_MINIMAP.contains(o.getName()) && grownByUs(b, guardCanvas()))
+			{
+				core[0] = o;
+			}
+			else if (o.isMovable() && !CORNER_HANDLE.equals(o.getName()))
+				smaller[0] = true;
+			return false;
+		});
+		if (smaller[0] || core[0] == null)
+			return false;
+		if (right)
+		{
+			if (c.detachedMinimap() && minimapBlock != null)
+			{
+				resetMinimapSpot(minimapBlock, core[0].getName());
+			}
+			else
+			{
+				om.resetOverlay(core[0]);
+				resetCorner();
+			}
+			return true;
+		}
+		if (!c.detachedMinimap() && !minimapMoveNoted)
+		{
+			minimapMoveNoted = true;
+			var ct = clientThread;
+			if (ct != null)
+			{
+				ct.invokeLater(() -> client.addChatMessage(ChatMessageType.GAMEMESSAGE, "", MINIMAP_MOVE_NOTE, null));
+			}
+		}
+		return false;
+	}
 
 	// Publish only completed layouts. apply() temporarily clears all three fields
 	// and may run multiple times between frames while AWT is handling a press.
@@ -324,6 +406,58 @@ public class SuperOrbsPlugin extends Plugin
 	private volatile boolean minimapMoveNoted;
 	/** The minimap block may be Alt-dragged now (option on, resizable, map not minimised); client thread writes. */
 	private volatile boolean minimapMovable;
+	/**
+	 * Owner 2026-12-13 (player reports: the minimap jumped to the top-left corner on an Alt-click and could not be
+	 * moved): an Alt-press on the minimap block is this plugin's own drag, ahead of RuneLite's overlay handling, so
+	 * RuneLite never drags its own minimap overlay while we have grown it to the whole canvas. AWT thread.
+	 *
+	 * @return the block's container top-left (the drag's start), or null to leave the press alone
+	 */
+	Point pickMinimap(Point at)
+	{
+		var c = config;
+		var b = minimapBlock;
+		var cl = client;
+		if (!started || c == null || b == null || cl == null || conflicting != null || !minimapMovable || c.hideMinimap() || cl.getGameState() != GameState.LOGGED_IN || cl.isMenuOpen() || !c.detachedMinimap())
+		{
+			return null;
+		}
+		var hit = mapHit;
+		if (hit == null || hit.block == null)
+			return null;
+		var shown = hit.block;
+		var start = shown.getLocation();
+		boolean on = shown.contains(at);
+		for (Rectangle r : hit.parts)
+			on |= r.contains(at);
+		// Prefer the visible draw area even when it partially overlaps the prediction.
+		for (Rectangle rendered : visibleMinimap)
+		{
+			if (rendered.contains(at) && hit.mask != null)
+			{
+				start.translate(rendered.x - hit.mask.x, rendered.y - hit.mask.y);
+				on = true;
+				break;
+			}
+		}
+		if (!on)
+			return null;
+		// another plugin's smaller movable overlay there stays RuneLite's to move (RuneLite picks the smallest)
+		var om = overlayManager;
+		long area = (long) shown.width * shown.height;
+		Overlay handle = minimapHandle;
+		if (om != null && om.anyMatch(o -> {
+				var ob = o.getBounds();
+				// 117 HD's hidden brightness box always answers a spot in the middle of the canvas
+				boolean placed = o.getPosition() != OverlayPosition.DYNAMIC || o.getPreferredLocation() != null || o.getPreferredPosition() != null;
+				return placed && o != handle && o != coreShield && o.isMovable() && !CORE_MINIMAP.contains(o.getName()) && !CORNER_HANDLE.equals(o.getName()) && ob != null && !ob.isEmpty() && ob.contains(at) && (long) ob.width * ob.height < area;
+			}))
+		{
+			return null;
+		}
+		capturedMap = hit;
+		return start;
+	}
 
 	/** Alt + right-click on the minimap: back to the game's own place, every saved spot of it forgotten. */
 	private void resetMinimapSpot(DetachedMinimap block, String coreName)
@@ -435,13 +569,17 @@ public class SuperOrbsPlugin extends Plugin
 
 	private void registerSingleDrag()
 	{
-		singleDrag.guardForeign(this::coreMinimapTakes);
-		if (mouseManager != null)
-		{
-			mouseManager.unregisterMouseListener(singleDrag);
-			// Stretched Mode inserts its coordinate translator first. Capture before OverlayRenderer sees the press.
-			mouseManager.registerMouseListener(client != null && client.isStretchedEnabled() ? 1 : 0, singleDrag);
-		}
+		singleDrag.notOurs(this::altPressNotOurs);
+		singleDrag.minimapPick(this::pickMinimap);
+		singleDrag.onMinimapReset(() -> {
+			var block = minimapBlock;
+			var hit = capturedMap;
+			if (block != null && hit != null)
+				resetMinimapSpot(block, hit.coreName);
+		});
+		singleDrag.canvasPoint(this::canvasPoint);
+		singleDrag.onHotkey(this::prioritizeDrag);
+		prioritizeDrag();
 	}
 
 	// A plugin can insert a listener at zero after login. Restore raw input
@@ -650,7 +788,7 @@ public class SuperOrbsPlugin extends Plugin
 	/** Review 2, item 4: the rings an open interface covers this pass. */
 	private Set<Orb> coveredNow = EnumSet.noneOf(Orb.class);
 	/** true while the overlays are built for fixed mode (one ring per game orb, pinned on it) */
-	private boolean builtFixed;
+	private volatile boolean builtFixed;
 	/**
 	 * Review 2, item 5: whether the overlays were built as one group, set with the overlay list. RuneLite writes a
 	 * setting before it posts the change, so a frame between the two must follow the overlays it has, not the setting.
@@ -900,6 +1038,8 @@ public class SuperOrbsPlugin extends Plugin
 				return true;
 			});
 			overlayManager.add(tooltips);
+			overlayManager.add(coreShield);
+			coreShieldAdded = true;
 			if (mouseManager != null)
 				mouseManager.registerMouseListener(tooltips.presses());
 		}
@@ -928,6 +1068,8 @@ public class SuperOrbsPlugin extends Plugin
 		// owner 2026-12-12 ("easily unhidable for others"): the entries say what they do, on every ring and control
 		minimapToggle.minimapHidden(() -> config.hideMinimap());
 		minimapToggle.worldMapOrb(() -> config.hideWorldMap(), this::showWorldMapOrb);
+		minimapToggle.hideWorldMap(() -> setHidden("hideWorldMap", true), () -> partAreas(WORLD_MAP, GameParts.Part.WORLD_MAP));
+		minimapToggle.xpOrb(() -> config.hideXpOrb(), hide -> setHidden("hideXpOrb", hide), () -> partAreas(XP_ORB, GameParts.Part.XP_ORB));
 		hiddenPartNotes.clear();
 		hiddenNoteCheck = true;
 		if (keyManager != null)
@@ -1033,7 +1175,15 @@ public class SuperOrbsPlugin extends Plugin
 			quietly(() -> keyManager.unregisterKeyListener(singleDrag.hotkey()));
 		singleDrag.hotkey().focusLost();
 		singleDrag.cancel();
-		ClickGuard guard = clickGuard;
+		restoreMapOutlines();
+		coreShield.cover(null);
+		shownMinimapCover = null;
+		if (coreShieldAdded)
+		{
+			coreShieldAdded = false;
+			quietly(() -> overlayManager.remove(coreShield));
+		}
+		var guard = clickGuard;
 		clickGuard = null;
 		if (guard != null)
 		{
@@ -1071,6 +1221,7 @@ public class SuperOrbsPlugin extends Plugin
 		layoutDepth = 0;
 		frameNo++;
 		// The client thread owns migration and seeding, including the first frame after a profile switch.
+		migrateSingles();
 		if (checkConflictsSoon || frameNo % CONFLICT_CHECK_FRAMES == 1)
 			checkConflicts();
 		var v = vitals;
@@ -1599,6 +1750,16 @@ public class SuperOrbsPlugin extends Plugin
 		invalidateLayout();
 	}
 
+	/** Where a right-click reaches this control: our face where drawn, and the game's own widget where visible. */
+	private Collection<Rectangle> partAreas(Orb o, GameParts.Part part)
+	{
+		List<Rectangle> areas = new ArrayList<>(GameParts.visibleBoundsOf(client, part));
+		var face = appliedRings.get(o);
+		if (face != null)
+			areas.add(face);
+		return areas;
+	}
+
 	static final String MINIMAP_HIDDEN_NOTE = "All-in-One Orbs: minimap hidden. Right-click the compass or an orb and"
 		+ " pick Show minimap, or turn off Hide minimap in the plugin settings.";
 	static final String WORLD_MAP_HIDDEN_NOTE = "All-in-One Orbs: world map orb hidden. Right-click the compass or an"
@@ -1977,6 +2138,25 @@ public class SuperOrbsPlugin extends Plugin
 		retryWait.clear();
 		distrusted.clear();
 		watchdog.reset();
+	}
+
+	private void releaseLayout()
+	{
+		settlingLayout = true;
+		coreShield.cover(null);
+		visibleMinimap = emptyList();
+		minimapMovable = false;
+		hiddenWithSidePanel = false;
+		restoreMapOutlines();
+		mapHit = null;
+		clearGuard();
+		forgetPlacementFailures();
+		if (minimapBlock != null)
+			minimapBlock.setWanted(false);
+		if (nativeOrbs != null)
+			nativeOrbs.reset();
+		if (gameParts != null)
+			gameParts.restoreAll();
 	}
 
 	@Subscribe
@@ -2506,6 +2686,7 @@ public class SuperOrbsPlugin extends Plugin
 				widgetDoubts.put(orb, doubt);
 			// A new pane can still expose the old face-sized widgets. Never snapshot those
 			// sizes in the expander. Re-read them on every script pass and frame.
+			if (settlingLayout && doubt != null && n.hasStaleBox(orb))
 			{
 				widgetDoubts.put(orb, doubt);
 			}
@@ -2651,7 +2832,7 @@ public class SuperOrbsPlugin extends Plugin
 		SingleOrbDrag.Motion drag = null;
 		if (frame)
 		{
-			drag = singleDrag.motion();
+			drag = singleDrag.nextFrame();
 			if (drag != null && (!overlays.contains(drag.overlay) || !shown.contains(drag.overlay.anchorOrb())))
 				drag = null;
 			if (previewOverlay != null)
@@ -3310,6 +3491,63 @@ public class SuperOrbsPlugin extends Plugin
 	private final AtomicReference<Object> pendingProfile =
 		new AtomicReference<>();
 	private final Set<String> faceBoxChecked = new HashSet<>();
+	private Map<Orb, Rectangle> groupSeeds = emptyMap();
+	private synchronized void migrateSingles()
+	{
+		if (pendingProfile.get() != null)
+		{
+			groupSeeds = emptyMap();
+			return;
+		}
+		for (Overlay overlay : overlayView)
+		{
+			if (overlay instanceof SingleOrbOverlay && overlay.isMovable())
+			{
+				quietly(() -> faceBoxOnce((SingleOrbOverlay) overlay));
+				if (!groupSeeds.isEmpty() && pendingProfile.get() == null && faceBoxChecked.contains(overlay.getName()))
+				{
+					startWhereTheGroupHadIt(overlay, groupSeeds);
+				}
+			}
+		}
+		groupSeeds = emptyMap();
+	}
+
+	/**
+	 * Owner live 2026-12-12: a single ring's or bar's RuneLite box is its face now, not its painted box. A spot RuneLite
+	 * saved before that was the painted box's corner: it is moved once by the face's inset (the face stays on the same
+	 * pixels) and saved, and a marker in the profile says it was done.
+	 */
+	private void faceBoxOnce(SingleOrbOverlay single)
+	{
+		var name = single.getName();
+		if (faceBoxChecked.contains(name) || configManager == null || profileLoading())
+			return;
+		var marker = name + "FaceBox";
+		if (configManager.getConfiguration(GROUP, marker) != null)
+		{
+			faceBoxChecked.add(name);
+			return;
+		}
+		var pref = single.getPreferredLocation();
+		// only a spot RuneLite loaded from the profile (one we placed this session is already the face's)
+		Point stored = configManager.getConfiguration("runelite", name + "_preferredLocation",
+													  Point.class);
+		if (pendingProfile.get() != null || !Objects.equals(pref, stored))
+			return;
+		if (pref != null)
+		{
+			var in = single.footprintNow().inset();
+			var moved = new Point(pref.x + in.x, pref.y + in.y);
+			var position = canvasPositions.get(name);
+			if (position != null)
+				position.legacySpotMoved(pref, moved, in);
+			single.setPreferredLocation(moved);
+			overlayManager.saveOverlay(single);
+		}
+		configManager.setConfiguration(GROUP, marker, "1");
+		faceBoxChecked.add(name);
+	}
 
 	/**
 	 * Fable review N1: the game's boxes of these orbs at home (where a faulted one goes once it is handed back, so the key
@@ -3405,7 +3643,7 @@ public class SuperOrbsPlugin extends Plugin
 					if (at != null && at.intersects(home))
 					{
 						it.remove();
-						controls.add(footprint(o).faceAtBox(at.x, at.y));
+						controls.add(footprint(o).faceAt(at.x, at.y));
 						break;
 					}
 				}
@@ -3672,11 +3910,9 @@ public class SuperOrbsPlugin extends Plugin
 			}
 		}
 		for (Overlay o : overlays)
-		{
 			configureOrbOverlay(o);
-			startWhereTheGroupHadIt(o, groupSpots);
-		}
-		overlayView = java.util.Collections.unmodifiableList(new ArrayList<>(overlays));
+		groupSeeds = pendingProfile.get() == null && !profileLoading() ? groupSpots : emptyMap();
+		overlayView = unmodifiableList(new ArrayList<>(overlays));
 		builtGrouped = grouped; // published with the overlay list it was built for
 	}
 
@@ -3694,8 +3930,15 @@ public class SuperOrbsPlugin extends Plugin
 			var open = new ArrayList<Rectangle>();
 			for (int id : TIPS)
 			{
+				// an open tooltip is what is drawn in its layer; the layer itself can stay behind, empty and large
 				var w = client.getWidget(id);
-				var b = w == null || w.isHidden() ? null : w.getBounds();
+				var parts = w == null || w.isHidden() ? null : w.getDynamicChildren();
+				Rectangle b = null;
+				for (int i = 0; parts != null && i < parts.length; i++)
+				{
+					if (parts[i] != null && !parts[i].isHidden())
+						b = b == null ? parts[i].getBounds() : b.union(parts[i].getBounds());
+				}
 				if (b != null && !b.isEmpty())
 					open.add(b);
 			}
@@ -3741,7 +3984,10 @@ public class SuperOrbsPlugin extends Plugin
 		orb.usePlacement(() -> appliedRings);
 		if (overlay.isMovable())
 		{
-			orb.useCanvasPlacement(trackCanvasPosition(overlay));
+			var position = trackCanvasPosition(overlay);
+			if (overlay instanceof SingleOrbOverlay)
+				position.legacyInset(((SingleOrbOverlay) overlay)::legacyInset);
+			orb.useCanvasPlacement(position);
 		}
 		overlayManager.add(overlay);
 	}
@@ -3819,14 +4065,14 @@ public class SuperOrbsPlugin extends Plugin
 			return;
 		var ring = groupSpots.get(((SingleOrbOverlay) o).anchorOrb());
 		if (ring == null)
-		{
 			return;
-		}
-		int pad = com.superorbs.render.OrbPainter.pad(com.superorbs.render.OrbPainter.scaleOf(
-			OrbSizes.percent(config, ((SingleOrbOverlay) o).anchorOrb())));
-		o.setPreferredLocation(new java.awt.Point((int) Math.round(ring.getCenterX()) - pad,
-			(int) Math.round(ring.getCenterY()) - pad));
-		Failsafe.quietly(() -> overlayManager.saveOverlay(o));
+		var single = (SingleOrbOverlay) o;
+		var face = single.footprintNow();
+		o.setPreferredLocation(face.faceWidth == ring.width && face.faceHeight == ring.height
+								   ? ring.getLocation()
+								   : single.defaultLocation(new Point(
+										 (int) round(ring.getCenterX()), (int) round(ring.getCenterY()))));
+		quietly(() -> overlayManager.saveOverlay(o));
 	}
 
 	/** The minimap drag handle exists only while "Detached minimap" is on (otherwise nobody gets an Alt box on it). */
@@ -4037,6 +4283,17 @@ public class SuperOrbsPlugin extends Plugin
 				{
 					faceBoxChecked.clear();
 					registerOverlays();
+					if (pendingProfile.compareAndSet(change, null))
+					{
+						// Migrate loaded spots immediately. Missing spots are checked before the first layout.
+						for (Overlay o : overlayView)
+						{
+							if (o instanceof SingleOrbOverlay && o.isMovable() && o.getPreferredLocation() != null)
+							{
+								quietly(() -> faceBoxOnce((SingleOrbOverlay) o));
+							}
+						}
+					}
 				}
 			});
 		}
@@ -4152,8 +4409,11 @@ public class SuperOrbsPlugin extends Plugin
 		return new DefaultKey(null, scale, config.gap(), config.order(), config.arrangement(), bits);
 	}
 
-	/** Group mode reads the enabled orbs every frame, so only a mode switch or single-orb changes need a rebuild. */
-	private synchronized boolean shouldRebuild(String key)
+	/**
+	 * Group mode reads the enabled orbs every frame, so only a mode switch or single-orb changes need a rebuild. Takes no
+	 * lock: a minimap reset gets here on the AWT thread with the drag's lock held, which every frame takes after ours.
+	 */
+	private boolean shouldRebuild(String key)
 	{
 		if (!started)
 			return false;

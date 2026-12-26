@@ -145,6 +145,141 @@ public final class SingleSettle
 		snapTo = edges == null ? Collections.<Rectangle>emptyList() : edges;
 	}
 
+	/** How far a drop snaps, in on-screen pixels (owner, live 2026-12-12: about 12 at any stretched scaling). */
+	public static final int SNAP_ON_SCREEN = 12;
+	/** {@link #SNAP_ON_SCREEN} in game pixels for the current stretched scaling. */
+	private int snapX = SNAP_ON_SCREEN;
+	private int snapY = SNAP_ON_SCREEN;
+	/** On-screen pixels per game pixel: 1 unstretched, 1.5 at RuneLite's "Resizable scaling" 50 %. */
+	public void screenScale(double screenPerGame)
+	{
+		screenScale(screenPerGame, screenPerGame);
+	}
+
+	public void screenScale(double x, double y)
+	{
+		snapX = snapping ? (int) (SNAP_ON_SCREEN / (x > 0 ? x : 1)) : 0;
+		snapY = snapping ? (int) (SNAP_ON_SCREEN / (y > 0 ? y : 1)) : 0;
+	}
+
+	/** "Snap when dragging" (owner 2026-12-15): off = a drop stays where it was let go (reach 0; still kept on the canvas). */
+	private boolean snapping = true;
+	public void snapping(boolean on)
+	{
+		snapping = on;
+	}
+
+	// Automatic neighbours can make room. Only manually placed faces constrain a resize.
+	private Set<Orb> placedFaces = emptySet();
+
+	/**
+	 * Owner, live 2026-12-12: a dragged bar or map control within {@code within} pixels of another face (or a side
+	 * panel edge) snaps flush beside it, and matching edges line up (tops, bottoms, sides).
+	 * <ul>
+	 * <li>A canvas edge wins ("doesn't go down all the way to the bottom"): a face past or within reach of a canvas
+	 * edge goes flush to it on that axis; the faces only decide the other axis. Only a drop already lined up exactly
+	 * with a near face on that axis stays lined up.</li>
+	 * <li>Both axes are picked together ("not flush in the pocket"): a spot that overlaps no face comes first, then
+	 * the one touching the most faces, then the most lined-up edges, then the shortest move. So a drop near the
+	 * corner between two faces lands flush against both.</li>
+	 * </ul>
+	 */
+	static Point snap(Point centre, Footprint f, List<Rectangle> targets, int withinX, int withinY, int cw, int ch)
+	{
+		var c = SingleSpots.clamp(centre, f, 0, cw, ch);
+		var d = f.face(c);
+		int far = 1 << 20;
+		int left = cw <= 0 ? -far : SingleSpots.clamp(new Point(-far, c.y), f, 0, cw, ch).x - c.x;
+		int right = cw <= 0 ? far : SingleSpots.clamp(new Point(far, c.y), f, 0, cw, ch).x - c.x;
+		int top = ch <= 0 ? -far : SingleSpots.clamp(new Point(c.x, -far), f, 0, cw, ch).y - c.y;
+		int bottom = ch <= 0 ? far : SingleSpots.clamp(new Point(c.x, far), f, 0, cw, ch).y - c.y;
+		List<Integer> fx = new ArrayList<>();
+		List<Integer> fy = new ArrayList<>();
+		for (Rectangle t : targets)
+		{
+			int gapY = max(0, max(t.y - (d.y + d.height), d.y - (t.y + t.height)));
+			int gapX = max(0, max(t.x - (d.x + d.width), d.x - (t.x + t.width)));
+			if (gapY <= withinY)
+			{
+				for (int dx : new int[] {t.x + t.width - d.x, t.x - (d.x + d.width), t.x - d.x, t.x + t.width - (d.x + d.width)})
+				{
+					if (abs(dx) <= withinX && dx >= left && dx <= right)
+						fx.add(dx);
+				}
+			}
+			if (gapX <= withinX)
+			{
+				for (int dy : new int[] {t.y + t.height - d.y, t.y - (d.y + d.height), t.y - d.y, t.y + t.height - (d.y + d.height)})
+				{
+					if (abs(dy) <= withinY && dy >= top && dy <= bottom)
+						fy.add(dy);
+				}
+			}
+		}
+		var xs = axis(left, right, withinX, fx);
+		var ys = axis(top, bottom, withinY, fy);
+		int bx = xs.get(0);
+		int by = ys.get(0);
+		long best = Long.MIN_VALUE;
+		for (int dx : xs)
+		{
+			for (int dy : ys)
+			{
+				long score = score(new Rectangle(d.x + dx, d.y + dy, d.width, d.height), targets, withinX, withinY) - abs(dx) - abs(dy);
+				if (score > best)
+				{
+					best = score;
+					bx = dx;
+					by = dy;
+				}
+			}
+		}
+		return new Point(c.x + bx, c.y + by);
+	}
+
+	/**
+	 * The moves tried on one axis: the canvas edge alone when it is within reach, unless the drop already lines up
+	 * exactly with a near face on this axis (it stays lined up); otherwise staying put and every face snap.
+	 */
+	private static List<Integer> axis(int low, int high, int within, List<Integer> faces)
+	{
+		List<Integer> out = new ArrayList<>();
+		if ((-low <= within || high <= within) && !faces.contains(0))
+		{
+			out.add(-low <= high ? low : high);
+			return out;
+		}
+		out.add(0);
+		out.addAll(faces);
+		return out;
+	}
+
+	/** Overlapping no face first, then faces touched, then edges lined up with near faces (each worth more than any move). */
+	private static long score(Rectangle r, List<Rectangle> targets, int withinX, int withinY)
+	{
+		int overlaps = 0;
+		int touches = 0;
+		int lined = 0;
+		for (Rectangle t : targets)
+		{
+			int ox = min(r.x + r.width, t.x + t.width) - max(r.x, t.x);
+			int oy = min(r.y + r.height, t.y + t.height) - max(r.y, t.y);
+			if (ox > 0 && oy > 0)
+			{
+				overlaps++;
+				continue;
+			}
+			if ((ox == 0 && oy > 0) || (oy == 0 && ox > 0))
+				touches++;
+			if (ox >= -withinX && oy >= -withinY)
+			{
+				lined += (r.x == t.x ? 1 : 0) + (r.x + r.width == t.x + t.width ? 1 : 0) + (r.y == t.y ? 1 : 0) + (r.y + r.height == t.y + t.height ? 1 : 0);
+			}
+		}
+		long step = 4L * max(withinX, withinY) + 1;
+		return ((-overlaps * 64L + touches) * 64L + lined) * step;
+	}
+
 	/**
 	 * Owner, live 2026-12-12: a dragged bar within {@code within} pixels of another face (or a side panel edge) snaps
 	 * flush beside it, and the matching edge lines up (tops, bottoms, sides). Each axis snaps on its own, nearest first.
@@ -196,18 +331,18 @@ public final class SingleSettle
 			feet.put(o, footprint.apply(o));
 		}
 		Orb dragged = drag == null ? null : drag.overlay.anchorOrb();
-		Point pointer = drag == null ? null : SingleSpots.clamp(drag.centre,
-			feet.containsKey(dragged) ? feet.get(dragged) : footprint.apply(dragged), below.applyAsInt(dragged), cw, ch);
+		var pointer = drag == null ? null : SingleSpots.clamp(drag.centre, feet.containsKey(dragged) ? feet.get(dragged) : footprint.apply(dragged), below.applyAsInt(dragged), cw, ch);
+		Orb lastDropped = null;
 		if (drag != null && drag.dropped)
 		{
+			lastDropped = dragged;
 			forget(dragged);
-			order.remove(dragged);
-			order.add(dragged);
 		}
 		Map<Orb, Point> wantCentre = new EnumMap<>(Orb.class);
 		Map<Orb, Point> nowCentre = new EnumMap<>(Orb.class);
 		Map<Orb, Point> prefs = new EnumMap<>(Orb.class);
-		java.util.Set<Orb> anchored = java.util.EnumSet.noneOf(Orb.class);
+		Set<Orb> anchored = EnumSet.noneOf(Orb.class);
+		Set<Orb> legacyBars = EnumSet.noneOf(Orb.class);
 		boolean ready = true;
 		long canvas = ((long) cw << 32) | (ch & 0xFFFFFFFFL);
 		if (canvas != expectCanvas)
@@ -253,10 +388,12 @@ public final class SingleSettle
 			var saved = s.savedLocation(cw, ch);
 			if (saved != null)
 			{
-				int x = f.clampBoxX(saved.x, cw);
-				int y = f.clampBoxY(saved.y, ch, below.applyAsInt(o));
+				if (f.bar() && s.hasLegacyDrag())
+					legacyBars.add(o);
+				int x = f.clampFaceX(saved.x, cw, true);
+				int y = f.clampFaceY(saved.y, ch, below.applyAsInt(o), true);
 				anchored.add(o);
-				wantCentre.put(o, new Point(x + f.centreX, y + f.centreY));
+				wantCentre.put(o, new Point(x + f.faceWidth / 2, y + f.faceHeight / 2));
 				continue;
 			}
 			var r = s.rendered();
@@ -289,33 +426,13 @@ public final class SingleSettle
 				mine.remove(o);
 				expect.remove(o);
 				s.setPreferredLocation(new Point(w));
-				moves.put(o, new Point(r[1].x + w.x - pref.x + f.centreX, r[1].y + w.y - pref.y + f.centreY));
+				moves.put(o, new Point(r[1].x + w.x - pref.x + f.faceWidth / 2, r[1].y + w.y - pref.y + f.faceHeight / 2));
 				ready = false;
 				continue;
 			}
 			prefs.put(o, pref);
-			nowCentre.put(o, new Point(r[1].x + f.centreX, r[1].y + f.centreY));
-			wantCentre.put(o, new Point(r[1].x + (w.x - pref.x) + f.centreX, r[1].y + (w.y - pref.y) + f.centreY));
-		}
-		if (drag != null && pointer != null)
-		{
-			Footprint df = feet.containsKey(dragged) ? feet.get(dragged) : footprint.apply(dragged);
-			if (df.bar())
-			{
-				List<Rectangle> targets = new ArrayList<>(snapTo);
-				for (Map.Entry<Orb, Point> e : wantCentre.entrySet())
-				{
-					if (e.getKey() != dragged && feet.containsKey(e.getKey()))
-					{
-						targets.add(feet.get(e.getKey()).face(e.getValue()));
-					}
-				}
-				pointer = snap(pointer, df, targets, Math.max(6, 3 * df.clear), cw, ch);
-				if (drag.dropped)
-				{
-					wantCentre.put(dragged, pointer);
-				}
-			}
+			nowCentre.put(o, new Point(r[1].x + f.faceWidth / 2, r[1].y + f.faceHeight / 2));
+			wantCentre.put(o, new Point(r[1].x + (w.x - pref.x) + f.faceWidth / 2, r[1].y + (w.y - pref.y) + f.faceHeight / 2));
 		}
 		if ((!ready && drag == null) || wantCentre.isEmpty())
 		{
@@ -329,8 +446,7 @@ public final class SingleSettle
 			strips.put(o, below.applyAsInt(o));
 		}
 		List<Object> key = Arrays.asList(new ArrayList<>(order), new EnumMap<>(stuck), wantCentre, sizes, strips,
-			feet, cw, ch, shape, gap, compass, controls, barsAvoid, java.util.EnumSet.copyOf(anchored.isEmpty()
-				? java.util.EnumSet.noneOf(Orb.class) : anchored), autoAvoid);
+										 feet, cw, ch, shape, gap, compass, controls, barsAvoid, EnumSet.copyOf(anchored.isEmpty() ? EnumSet.noneOf(Orb.class) : anchored), autoAvoid, legacyBars, lastDropped, snapTo, snapX, snapY);
 		Map<Orb, Point> settled;
 		if (key.equals(lastKey))
 		{
@@ -348,14 +464,20 @@ public final class SingleSettle
 			}
 			for (Orb o : order)
 			{
-				if (!stuck.containsKey(o))
-				{
+				if (!stuck.containsKey(o) && anchored.contains(o) && o != lastDropped)
 					first.add(o);
-				}
+			}
+			for (Orb o : order)
+			{
+				if (!first.contains(o) && o != lastDropped)
+					first.add(o);
 			}
 			// the latest drop gives way to everything (it settles beside what it was dropped on)
+			if (lastDropped != null && order.contains(lastDropped) && !first.contains(lastDropped))
+				first.add(lastDropped);
 			settled = SingleSpots.settleFootprints(first, wantCentre, sizes, feet, strips, cw, ch, shape, gap, compass,
-				controls, barsAvoid, anchored, autoAvoid);
+												   controls, barsAvoid, anchored, autoAvoid, legacyBars, lastDropped,
+												   rings -> snapDragged(dragged, pointer, feet.get(dragged), rings, cw, ch));
 			lastKey = key;
 			lastResult = settled;
 		}
@@ -384,7 +506,7 @@ public final class SingleSettle
 			else
 			{
 				mine.put(o, next);
-				expect.put(o, new Point(at.x - f.centreX, at.y - f.centreY));
+				expect.put(o, new Point(at.x - f.faceWidth / 2, at.y - f.faceHeight / 2));
 			}
 			if (!next.equals(pref))
 			{
@@ -394,8 +516,61 @@ public final class SingleSettle
 		}
 		if (drag != null && !drag.dropped)
 		{
-			moves.put(dragged, pointer);
+			List<Rectangle> visible = new ArrayList<>();
+			for (Map.Entry<Orb, Point> entry : settled.entrySet())
+			{
+				if (entry.getKey() != dragged)
+					visible.add(feet.get(entry.getKey()).face(entry.getValue()));
+			}
+			moves.put(dragged, snapDragged(dragged, pointer, feet.get(dragged), visible, cw, ch));
 		}
 		return !moves.isEmpty();
+	}
+
+	private int joined = -1;
+	private Orb placed;
+	/** The player just dropped or resized this face: its new spot is saved. */
+	public void placed(Orb o)
+	{
+		placed = o;
+	}
+
+	/** {@link SingleOrbOverlay#dragEdge} of a face that snaps flush (a bar or a map control); -1 for a ring. */
+	private static int edge(SingleOrbOverlay s, Function<Orb, Footprint> feet, boolean v)
+	{
+		Orb o = s.anchorOrb();
+		return feet.apply(o).bar() || o.isMapControl() ? s.dragEdge(v) : -1;
+	}
+
+	private static Rectangle face(SingleOrbOverlay s, Function<Orb, Footprint> feet, int w, int h)
+	{
+		var at = s.savedLocation(w, h);
+		var f = feet.apply(s.anchorOrb());
+		// kept on the canvas as it is drawn (his run bar, made longer since, is saved 5 pixels past the right edge)
+		return f.faceAt(f.clampFaceX(at.x, w, true), f.clampFaceY(at.y, h, 0, true));
+	}
+
+	// Touching bars also share the other anchor when both edges of their row or column match.
+	private static boolean joins(SingleOrbOverlay b, SingleOrbOverlay f, Function<Orb, Footprint> feet, int w, int h, boolean v)
+	{
+		var a = face(b, feet, w, h);
+		var r = face(f, feet, w, h);
+		return flush(a, r, v) || (feet.apply(b.anchorOrb()).bar() && feet.apply(f.anchorOrb()).bar() && flush(a, r, !v) && (v ? a.y == r.y && a.height == r.height : a.x == r.x && a.width == r.width));
+	}
+
+	/** Edge to edge along the axis, side by side for at least a pixel across it. */
+	private static boolean flush(Rectangle a, Rectangle b, boolean v)
+	{
+		return v ? (a.y + a.height == b.y || b.y + b.height == a.y) && min(a.x + a.width, b.x + b.width) > max(a.x, b.x)
+				 : (a.x + a.width == b.x || b.x + b.width == a.x) && min(a.y + a.height, b.y + b.height) > max(a.y, b.y);
+	}
+
+	private Point snapDragged(Orb orb, Point pointer, Footprint f, List<Rectangle> faces, int cw, int ch)
+	{
+		if (f == null || (!f.bar() && !orb.isMapControl()))
+			return pointer;
+		List<Rectangle> targets = new ArrayList<>(snapTo);
+		targets.addAll(faces);
+		return snap(pointer, f, targets, snapX, snapY, cw, ch);
 	}
 }

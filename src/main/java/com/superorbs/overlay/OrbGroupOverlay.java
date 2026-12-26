@@ -13,25 +13,6 @@ import net.runelite.client.ui.overlay.*;
 import static com.superorbs.render.OrbPainter.*;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
-import com.superorbs.layout.Arrangement;
-import com.superorbs.layout.CanvasPlacement;
-import com.superorbs.layout.LayoutMath;
-import com.superorbs.model.Orb;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.Dimension;
-import java.awt.Graphics2D;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.Collections;
-import java.util.EnumMap;
-import java.util.EnumSet;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
 
 /** All enabled orbs as one movable group in the chosen arrangement. */
 public class OrbGroupOverlay extends Overlay implements OrbBounds
@@ -41,8 +22,8 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 	private final SuperOrbsConfig config;
 	private final OrbStateSource source;
 	private volatile Map<Orb, Rectangle> lastBounds = emptyMap();
-
-	private final java.util.function.LongSupplier clock;	private volatile Map<Orb, Rectangle> planned = emptyMap();
+	private final LongSupplier clock;
+	private volatile Map<Orb, Rectangle> planned = emptyMap();
 	private final PreparedOrb[] pixels = new PreparedOrb[ORBS.length];
 
 	/** M9: client thread, after this overlay is removed. */

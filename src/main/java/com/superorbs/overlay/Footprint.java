@@ -2,11 +2,6 @@ package com.superorbs.overlay;
 
 import com.superorbs.render.*;
 import java.awt.*;
-import com.superorbs.render.BarGeometry;
-import com.superorbs.render.OrbPainter;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
 
 /**
  * What one orb takes up: its face (the rectangle placement, clicks and hover use), its overlay box (the face with its
@@ -55,6 +50,12 @@ public final class Footprint
 		return new Footprint(2 * radius, 2 * radius, pad, pad, 2 * pad, 2 * pad);
 	}
 
+	/** A plain box (the minimap block's visible parts): face and box are the same rectangle. */
+	public static Footprint box(int width, int height)
+	{
+		return new Footprint(width, height, width / 2, height / 2, width, height);
+	}
+
 	/** A bar with this face at this scale. */
 	public static Footprint bar(Dimension face, double scale)
 	{
@@ -70,10 +71,39 @@ public final class Footprint
 		return new Rectangle(centre.x - faceWidth / 2, centre.y - faceHeight / 2, faceWidth, faceHeight);
 	}
 
-	/** The face when the box's top-left corner is at this point. */
-	public Rectangle faceAtBox(int x, int y)
+	/**
+	 * Where the face's top-left corner lies inside the painted box. Owner live 2026-12-12: RuneLite's overlay box is
+	 * the FACE (it clamps and aligns by it); the painted margin (rim, halo) is drawn outside it.
+	 */
+	public Point inset()
 	{
-		return face(new Point(x + centreX, y + centreY));
+		return new Point(centreX - faceWidth / 2, centreY - faceHeight / 2);
+	}
+
+	/** The face at this top-left corner (RuneLite's box). */
+	public Rectangle faceAt(int x, int y)
+	{
+		return new Rectangle(x, y, faceWidth, faceHeight);
+	}
+
+	/** Pixels the painted box reaches below the face (above a label strip). */
+	public int marginBelow()
+	{
+		return boxHeight - centreY - (faceHeight - faceHeight / 2);
+	}
+
+	/** As {@link #clampBoxX} for the face's own left edge. */
+	public int clampFaceX(int x, int span, boolean manual)
+	{
+		int in = centreX - faceWidth / 2;
+		return clampBoxX(x - in, span, manual) + in;
+	}
+
+	/** As {@link #clampBoxY} for the face's own top edge. */
+	public int clampFaceY(int y, int span, int below, boolean manual)
+	{
+		int in = centreY - faceHeight / 2;
+		return clampBoxY(y - in, span, below, manual) + in;
 	}
 
 	/** A bar (the Bars look): placed by its face, which may sit flush against the canvas edges (owner, live 2026-12-12). */

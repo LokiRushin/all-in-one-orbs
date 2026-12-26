@@ -64,6 +64,11 @@ public final class SingleSettle
 		want.remove(o);
 		mine.remove(o);
 		expect.remove(o);
+		unstick(o);
+	}
+
+	private void unstick(Orb o)
+	{
 		stuck.remove(o);
 		stuckAt.remove(o);
 	}
@@ -223,13 +228,13 @@ public final class SingleSettle
 	 */
 	static Point snap(Point centre, Footprint f, List<Rectangle> targets, int withinX, int withinY, int cw, int ch)
 	{
-		var c = SingleSpots.clamp(centre, f, 0, cw, ch);
+		var c = SingleSpots.clamp(centre, f, 0, cw, ch, true);
 		var d = f.face(c);
 		int far = 1 << 20;
-		int left = cw <= 0 ? -far : SingleSpots.clamp(new Point(-far, c.y), f, 0, cw, ch).x - c.x;
-		int right = cw <= 0 ? far : SingleSpots.clamp(new Point(far, c.y), f, 0, cw, ch).x - c.x;
-		int top = ch <= 0 ? -far : SingleSpots.clamp(new Point(c.x, -far), f, 0, cw, ch).y - c.y;
-		int bottom = ch <= 0 ? far : SingleSpots.clamp(new Point(c.x, far), f, 0, cw, ch).y - c.y;
+		int left = cw <= 0 ? -far : f.clampFaceX(-far, cw, true) - d.x;
+		int right = cw <= 0 ? far : f.clampFaceX(far, cw, true) - d.x;
+		int top = ch <= 0 ? -far : f.clampFaceY(-far, ch, 0, true) - d.y;
+		int bottom = ch <= 0 ? far : f.clampFaceY(far, ch, 0, true) - d.y;
 		List<Integer> fx = new ArrayList<>();
 		List<Integer> fy = new ArrayList<>();
 		for (Rectangle t : targets)
@@ -237,21 +242,9 @@ public final class SingleSettle
 			int gapY = max(0, max(t.y - (d.y + d.height), d.y - (t.y + t.height)));
 			int gapX = max(0, max(t.x - (d.x + d.width), d.x - (t.x + t.width)));
 			if (gapY <= withinY)
-			{
-				for (int dx : new int[] {t.x + t.width - d.x, t.x - (d.x + d.width), t.x - d.x, t.x + t.width - (d.x + d.width)})
-				{
-					if (abs(dx) <= withinX && dx >= left && dx <= right)
-						fx.add(dx);
-				}
-			}
+				offer(fx, d.x, d.width, t.x, t.width, withinX, left, right);
 			if (gapX <= withinX)
-			{
-				for (int dy : new int[] {t.y + t.height - d.y, t.y - (d.y + d.height), t.y - d.y, t.y + t.height - (d.y + d.height)})
-				{
-					if (abs(dy) <= withinY && dy >= top && dy <= bottom)
-						fy.add(dy);
-				}
-			}
+				offer(fy, d.y, d.height, t.y, t.height, withinY, top, bottom);
 		}
 		var xs = axis(left, right, withinX, fx);
 		var ys = axis(top, bottom, withinY, fy);
@@ -272,6 +265,16 @@ public final class SingleSettle
 			}
 		}
 		return new Point(c.x + bx, c.y + by);
+	}
+
+	/** The moves within reach on one axis that put the face flush beside the target or line up one of their edges. */
+	private static void offer(List<Integer> out, int at, int size, int target, int targetSize, int within, int low, int high)
+	{
+		for (int move : new int[] {target + targetSize - at, target - at - size, target - at, target + targetSize - at - size})
+		{
+			if (abs(move) <= within && move >= low && move <= high)
+				out.add(move);
+		}
 	}
 
 	/**
@@ -330,13 +333,10 @@ public final class SingleSettle
 			feet.put(o, footprint.apply(o));
 		}
 		Orb dragged = drag == null ? null : drag.overlay.anchorOrb();
-		var pointer = drag == null ? null : SingleSpots.clamp(drag.centre, feet.containsKey(dragged) ? feet.get(dragged) : footprint.apply(dragged), below.applyAsInt(dragged), cw, ch);
-		Orb lastDropped = null;
-		if (drag != null && drag.dropped)
-		{
-			lastDropped = dragged;
-			forget(dragged);
-		}
+		var pointer = drag == null ? null : SingleSpots.clamp(drag.centre, feet.containsKey(dragged) ? feet.get(dragged) : footprint.apply(dragged), below.applyAsInt(dragged), cw, ch, true);
+		Orb lastDropped = drag != null && drag.dropped ? dragged : null;
+		if (lastDropped != null)
+			forget(lastDropped);
 		Map<Orb, Point> wantCentre = new EnumMap<>(Orb.class);
 		Map<Orb, Point> nowCentre = new EnumMap<>(Orb.class);
 		Map<Orb, Point> prefs = new EnumMap<>(Orb.class);
@@ -353,7 +353,7 @@ public final class SingleSettle
 		{
 			Orb o = s.anchorOrb();
 			var f = feet.get(o);
-			if (o == dragged && drag.dropped)
+			if (o == lastDropped)
 			{
 				anchored.add(o);
 				wantCentre.put(o, pointer);
@@ -379,10 +379,7 @@ public final class SingleSettle
 				mine.remove(o);
 				expect.remove(o);
 				if (!pref.equals(stuck.get(o)))
-				{
-					stuck.remove(o);
-					stuckAt.remove(o);
-				}
+					unstick(o);
 			}
 			var saved = s.savedLocation(cw, ch);
 			if (saved != null)
@@ -404,16 +401,9 @@ public final class SingleSettle
 			}
 			if (pref.equals(stuck.get(o)))
 			{
-				var at = stuckAt.get(o);
-				if (at == null)
-				{
-					stuckAt.put(o, new Point(r[1]));
-				}
-				else if (!at.equals(r[1]))
-				{
-					stuck.remove(o);
-					stuckAt.remove(o);
-				}
+				var at = stuckAt.putIfAbsent(o, new Point(r[1]));
+				if (at != null && !at.equals(r[1]))
+					unstick(o);
 			}
 			var w = want.get(o);
 			var e = expect.get(o);
@@ -465,25 +455,9 @@ public final class SingleSettle
 		{
 			// a ring whose move did not take keeps its spot: placed first, then the ones the player placed (owner, live
 			// 2026-12-12: never moved to make room for another), then ours, which make room round them
-			List<Orb> first = new ArrayList<>();
-			for (Orb o : order)
-			{
-				if (stuck.containsKey(o))
-					first.add(o);
-			}
-			for (Orb o : order)
-			{
-				if (!stuck.containsKey(o) && anchored.contains(o) && o != lastDropped)
-					first.add(o);
-			}
-			for (Orb o : order)
-			{
-				if (!first.contains(o) && o != lastDropped)
-					first.add(o);
-			}
 			// the latest drop gives way to everything (it settles beside what it was dropped on)
-			if (lastDropped != null && order.contains(lastDropped) && !first.contains(lastDropped))
-				first.add(lastDropped);
+			List<Orb> first = new ArrayList<>(order);
+			first.sort(Comparator.comparingInt(o -> stuck.containsKey(o) ? 0 : o == lastDropped ? 3 : anchored.contains(o) ? 1 : 2));
 			settled = SingleSpots.settleFootprints(first, wantCentre, sizes, feet, strips, cw, ch, shape, gap, compass,
 												   controls, barsAvoid, anchored, autoAvoid, rescue, legacyBars, lastDropped,
 												   rings -> snapDragged(dragged, pointer, feet.get(dragged), rings, cw, ch));

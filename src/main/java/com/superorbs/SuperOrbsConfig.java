@@ -36,6 +36,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	String LENGTH_HELP = " bar in Bars, 30 to 400 pixels at normal scale (default 100). Alt-drag a bar's edge to resize it.";
+	String TURN_HELP = " in Bars. Length stays the long side; a rail on its default side turns with it.";
 	String WIDTH_HELP = " bar in Bars, 6 to 80 pixels at normal scale ";
 	String RAIL_HELP = " bar's timer rail and the bar in Bars, 0 to 10 pixels at normal scale (default 1); 0 = flush.";
 	String VERTICAL_HELP = " bar's timer rail in Bars: Left and Right run along it, Top and Bottom across its ends (default Left).";
@@ -416,7 +417,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "dimWhenOff", name = "Dim when switched off",
-				description = "Dims inactive prayer and run orbs, including their numbers (default on). In Classic, only the numbers dim.", position = 9, section = S_LOOK)
+				description = "Dims inactive prayer and run orbs, including their numbers (default on). In Classic, only the numbers dim.", position = 11, section = S_LOOK)
 	default boolean
 	dimWhenOff()
 	{
@@ -440,7 +441,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "showNumber_RUN", name = "Number in run orb",
-				description = "Shows the run energy number inside the orb (default on).", position = 6, section = S_LOOK)
+				description = "Shows the run energy number inside the orb (default on).", position = 5, section = S_LOOK)
 	default boolean
 	showNumber_RUN()
 	{
@@ -448,7 +449,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "showNumber_SPEC", name = "Number in special attack orb",
-				description = "Shows special attack energy and lets the stacks or charges number appear (default on).", position = 7, section = S_LOOK)
+				description = "Shows special attack energy and lets the stacks or charges number appear (default on).", position = 6, section = S_LOOK)
 	default boolean
 	showNumber_SPEC()
 	{
@@ -456,15 +457,40 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "showPercent", name = "Show percent instead of number",
-				description = "Adds a % sign to the run and special attack energy numbers (default off).", position = 8, section = S_LOOK)
+				description = "Adds a % sign to the run and special attack energy numbers (default off).", position = 7, section = S_LOOK)
 	default boolean
 	showPercent()
 	{
 		return false;
 	}
 
+	@ConfigItem(keyName = "opacity", name = "Opacity",
+				description = "How solid orbs, bars and our compass are, 20 to 100% (default 100%). Numbers and orbs low, poisoned, armed or pointed at stay solid.", position = 10, section = S_LOOK)
+	@Units(PERCENT)
+	@Range(min = 20, max = 100)
+	default int opacity()
+	{
+		return 100;
+	}
+
+	@ConfigItem(keyName = "numberSize", name = "Number size",
+				description = "Small, Normal (default) or Large. Small needs an orb size of 200%; a Large number that does not fit gets less large.", position = 8, section = S_LOOK)
+	default NumberSize
+	numberSize()
+	{
+		return NumberSize.NORMAL;
+	}
+
+	@ConfigItem(keyName = "numberPlace", name = "Number place",
+				description = "Inside (default), or Above, Below, Left or Right of the orb or bar. Without room there the number stays inside; nothing moves.", position = 9, section = S_LOOK)
+	default NumberPlace
+	numberPlace()
+	{
+		return NumberPlace.INSIDE;
+	}
+
 	@ConfigItem(keyName = "restorePreview", name = "Restore preview",
-				description = "Hover food or a potion in the inventory and the orb or bar shows, in a lighter colour, how far it would fill you (default off).", position = 34, section = S_LOOK)
+				description = "Hover food or a potion in the inventory and the orb or bar shows, in a lighter colour, how far it would fill you (default off).", position = 40, section = S_LOOK)
 	default boolean
 	restorePreview()
 	{
@@ -472,7 +498,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "look", name = "Look",
-				description = "Choose Rings (default), Classic with the game's orb artwork, Square, Rounded Square or Bars.", position = 12, section = S_LOOK)
+				description = "Choose Rings (default), Classic with the game's orb artwork, Square, Rounded Square or Bars.", position = 14, section = S_LOOK)
 	default OrbLook
 	look()
 	{
@@ -480,7 +506,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "ringThickness", name = "Ring thickness",
-				description = "Thin, Normal (default) or Thick for Rings, Square and Rounded Square; the orb size stays. Bars use their width settings.", position = 13, section = S_LOOK)
+				description = "Thin, Normal (default) or Thick for Rings, Square and Rounded Square; the orb size stays. Bars use their width settings.", position = 15, section = S_LOOK)
 	default RingThickness
 	ringThickness()
 	{
@@ -488,7 +514,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "rim", name = "Rim",
-				description = "Dark (default), Silver or None for Rings, both square looks, and the compass in every look.", position = 14, section = S_LOOK)
+				description = "Dark (default), Silver or None for Rings, both square looks, and the compass in every look.", position = 16, section = S_LOOK)
 	default RimStyle
 	rim()
 	{
@@ -496,15 +522,23 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "compassFace", name = "Compass face",
-				description = "Needle (default), Letters ring or Game image in the square looks. Game's own shows the real one, packs too, in every look at one size.", position = 15, section = S_LOOK)
+				description = "Needle (default), Letters ring or Game image in the square looks. Game's own shows the real one, packs too, in every look at one size.", position = 17, section = S_LOOK)
 	default CompassFace
 	compassFace()
 	{
 		return CompassFace.NEEDLE;
 	}
 
+	@ConfigItem(keyName = "barDirection_HP", name = "Hitpoints bar direction",
+				description = "Default (default) stands the hitpoints bar up" + TURN_HELP, position = 18, section = S_LOOK)
+	default BarDirection
+	barDirection_HP()
+	{
+		return BarDirection.DEFAULT;
+	}
+
 	@ConfigItem(keyName = "barLength_HP", name = "Hitpoints bar length",
-				description = "Length of the hitpoints" + LENGTH_HELP, position = 16, section = S_LOOK)
+				description = "Length of the hitpoints" + LENGTH_HELP, position = 19, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 30, max = 400)
 	default int barLength_HP()
@@ -513,7 +547,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barWidth_HP", name = "Hitpoints bar width",
-				description = "Thickness of the hitpoints" + WIDTH_HELP + "(default 20).", position = 17, section = S_LOOK)
+				description = "Thickness of the hitpoints" + WIDTH_HELP + "(default 20).", position = 20, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 6, max = 80)
 	default int barWidth_HP()
@@ -521,8 +555,16 @@ public interface SuperOrbsConfig extends Config {
 		return 20;
 	}
 
+	@ConfigItem(keyName = "barDirection_PRAYER", name = "Prayer bar direction",
+				description = "Default (default) stands the prayer bar up" + TURN_HELP, position = 21, section = S_LOOK)
+	default BarDirection
+	barDirection_PRAYER()
+	{
+		return BarDirection.DEFAULT;
+	}
+
 	@ConfigItem(keyName = "barLength_PRAYER", name = "Prayer bar length",
-				description = "Length of the prayer" + LENGTH_HELP, position = 18, section = S_LOOK)
+				description = "Length of the prayer" + LENGTH_HELP, position = 22, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 30, max = 400)
 	default int barLength_PRAYER()
@@ -531,7 +573,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barWidth_PRAYER", name = "Prayer bar width",
-				description = "Thickness of the prayer" + WIDTH_HELP + "(default 20).", position = 19, section = S_LOOK)
+				description = "Thickness of the prayer" + WIDTH_HELP + "(default 20).", position = 23, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 6, max = 80)
 	default int barWidth_PRAYER()
@@ -539,8 +581,16 @@ public interface SuperOrbsConfig extends Config {
 		return 20;
 	}
 
+	@ConfigItem(keyName = "barDirection_RUN", name = "Run bar direction",
+				description = "Default (default) lays the run bar flat" + TURN_HELP, position = 24, section = S_LOOK)
+	default BarDirection
+	barDirection_RUN()
+	{
+		return BarDirection.DEFAULT;
+	}
+
 	@ConfigItem(keyName = "barLength_RUN", name = "Run bar length",
-				description = "Length of the run" + LENGTH_HELP, position = 20, section = S_LOOK)
+				description = "Length of the run" + LENGTH_HELP, position = 25, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 30, max = 400)
 	default int barLength_RUN()
@@ -549,7 +599,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barWidth_RUN", name = "Run bar width",
-				description = "Thickness of the run" + WIDTH_HELP + "(default 16).", position = 21, section = S_LOOK)
+				description = "Thickness of the run" + WIDTH_HELP + "(default 16).", position = 26, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 6, max = 80)
 	default int barWidth_RUN()
@@ -557,8 +607,16 @@ public interface SuperOrbsConfig extends Config {
 		return 16;
 	}
 
+	@ConfigItem(keyName = "barDirection_SPEC", name = "Special attack bar direction",
+				description = "Default (default) lays the special attack bar flat" + TURN_HELP, position = 27, section = S_LOOK)
+	default BarDirection
+	barDirection_SPEC()
+	{
+		return BarDirection.DEFAULT;
+	}
+
 	@ConfigItem(keyName = "barLength_SPEC", name = "Special attack bar length",
-				description = "Length of the special attack" + LENGTH_HELP, position = 22, section = S_LOOK)
+				description = "Length of the special attack" + LENGTH_HELP, position = 28, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 30, max = 400)
 	default int barLength_SPEC()
@@ -567,7 +625,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "barWidth_SPEC", name = "Special attack bar width",
-				description = "Thickness of the special attack" + WIDTH_HELP + "(default 16).", position = 23, section = S_LOOK)
+				description = "Thickness of the special attack" + WIDTH_HELP + "(default 16).", position = 29, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 6, max = 80)
 	default int barWidth_SPEC()
@@ -576,7 +634,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "railSide_HP", name = "Hitpoints bar rail side",
-				description = "Side of the hitpoints" + VERTICAL_HELP, position = 24, section = S_LOOK)
+				description = "Side of the hitpoints" + VERTICAL_HELP, position = 30, section = S_LOOK)
 	default RailSide
 	railSide_HP()
 	{
@@ -584,7 +642,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "railGap_HP", name = "Hitpoints bar rail gap",
-				description = "Clear space between the hitpoints" + RAIL_HELP, position = 25, section = S_LOOK)
+				description = "Clear space between the hitpoints" + RAIL_HELP, position = 31, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 0, max = 10)
 	default int
@@ -594,7 +652,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "railSide_PRAYER", name = "Prayer bar rail side",
-				description = "Side of the prayer" + VERTICAL_HELP, position = 26, section = S_LOOK)
+				description = "Side of the prayer" + VERTICAL_HELP, position = 32, section = S_LOOK)
 	default RailSide
 	railSide_PRAYER()
 	{
@@ -602,7 +660,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "railGap_PRAYER", name = "Prayer bar rail gap",
-				description = "Clear space between the prayer" + RAIL_HELP, position = 27, section = S_LOOK)
+				description = "Clear space between the prayer" + RAIL_HELP, position = 33, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 0, max = 10)
 	default int
@@ -612,7 +670,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "railSide_RUN", name = "Run bar rail side",
-				description = "Side of the run" + HORIZONTAL_HELP, position = 28, section = S_LOOK)
+				description = "Side of the run" + HORIZONTAL_HELP, position = 34, section = S_LOOK)
 	default RailSide
 	railSide_RUN()
 	{
@@ -620,7 +678,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "railGap_RUN", name = "Run bar rail gap",
-				description = "Clear space between the run" + RAIL_HELP, position = 29, section = S_LOOK)
+				description = "Clear space between the run" + RAIL_HELP, position = 35, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 0, max = 10)
 	default int
@@ -630,7 +688,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "railSide_SPEC", name = "Special attack bar rail side",
-				description = "Side of the special attack" + HORIZONTAL_HELP, position = 30, section = S_LOOK)
+				description = "Side of the special attack" + HORIZONTAL_HELP, position = 36, section = S_LOOK)
 	default RailSide
 	railSide_SPEC()
 	{
@@ -638,7 +696,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "railGap_SPEC", name = "Special attack bar rail gap",
-				description = "Clear space between the special attack" + RAIL_HELP, position = 31, section = S_LOOK)
+				description = "Clear space between the special attack" + RAIL_HELP, position = 37, section = S_LOOK)
 	@Units(PIXELS)
 	@Range(min = 0, max = 10)
 	default int
@@ -648,7 +706,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "hoverGlow", name = "Hover glow",
-				description = "Glows around status orbs and bars under the mouse (default on). The covered shade stays when off.", position = 32, section = S_LOOK)
+				description = "Glows around status orbs and bars under the mouse (default on). The covered shade stays when off.", position = 38, section = S_LOOK)
 	default boolean
 	hoverGlow()
 	{
@@ -656,7 +714,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "overheadIcons", name = "Overhead prayer icons",
-				description = "Game (default) or Clean: the same symbol over every player's head without the round badge. Other players see no change.", position = 33, section = S_LOOK)
+				description = "Game (default) or Clean: the same symbol over every player's head without the round badge. Other players see no change.", position = 39, section = S_LOOK)
 	default OverheadStyle
 	overheadIcons()
 	{
@@ -665,7 +723,7 @@ public interface SuperOrbsConfig extends Config {
 
 	@ConfigItem(keyName = "iconPlace", // was the tick box "showIcons" (moved once, see SuperOrbsPlugin.migrateShowIcons)
 				name = "Show orb icons",
-				description = "Draws the game's icons in orbs and bars, in the middle or at the top (default off). Not on flat bars under 17 wide; always in Classic.", position = 11, section = S_LOOK)
+				description = "Draws the game's icons in orbs and bars, in the middle or at the top (default off). Not on flat bars under 17 wide; always in Classic.", position = 13, section = S_LOOK)
 	default IconPlace iconPlace()
 	{
 		return IconPlace.OFF;
@@ -704,7 +762,7 @@ public interface SuperOrbsConfig extends Config {
 	}
 
 	@ConfigItem(keyName = "reducedMotion", name = "Reduced motion",
-				description = "Keeps low warnings and reminder pulses steady (default off).", position = 10, section = S_LOOK)
+				description = "Keeps low warnings and reminder pulses steady (default off).", position = 12, section = S_LOOK)
 	default boolean
 	reducedMotion()
 	{

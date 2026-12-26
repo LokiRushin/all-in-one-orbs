@@ -13,30 +13,6 @@ import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.VarPlayerID;
 import static net.runelite.api.Prayer.*;
 import static net.runelite.api.gameval.VarbitID.*;
-import com.superorbs.prayer.DoseGhost;
-import com.superorbs.prayer.ReminderRegions;
-import com.superorbs.timer.Countdown;
-import com.superorbs.timer.PoisonTimer;
-import com.superorbs.timer.PrayerDrain;
-import com.superorbs.timer.PrayerDrainTable;
-import com.superorbs.timer.RegenTimer;
-import java.util.Collections;
-import java.util.EnumSet;
-import java.util.OptionalInt;
-import java.util.Set;
-import net.runelite.api.Client;
-import net.runelite.api.EquipmentInventorySlot;
-import net.runelite.api.GameState;
-import net.runelite.api.HitsplatID;
-import net.runelite.api.Item;
-import net.runelite.api.ItemContainer;
-import net.runelite.api.Prayer;
-import net.runelite.api.Skill;
-import net.runelite.api.events.ActorDeath;
-import net.runelite.api.events.HitsplatApplied;
-import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.VarbitChanged;
-import net.runelite.api.gameval.VarbitID;
 
 /**
  * Reads the game for the orbs and runs the timers. Everything here runs on the client thread (game events and
@@ -133,22 +109,6 @@ public final class VitalsCollector
 	public Vitals snapshot()
 	{
 		return snapshot;
-	}
-
-	/**
-	 * Prayer Drain Timer's flick rule: prayers turned on this tick do not drain unless a prayer that was already on
-	 * last tick is still on; then every active prayer drains.
-	 */
-	static int drainEffect(Set<Prayer> now, Set<Prayer> lastTick)
-	{
-		for (Prayer p : now)
-		{
-			if (lastTick.contains(p))
-			{
-				return PrayerDrainTable.sum(now);
-			}
-		}
-		return 0;
 	}
 
 	/**

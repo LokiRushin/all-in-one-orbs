@@ -1,105 +1,42 @@
 package com.superorbs;
 
-import com.google.inject.Provides;
-import com.superorbs.data.OrbColours;
-import com.superorbs.data.StateBuilder;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.data.Vitals;
-import com.superorbs.data.VitalsCollector;
-import com.superorbs.layout.CanvasPlacement;
-import com.superorbs.model.Orb;
-import com.superorbs.nativeorbs.DetachedMinimap;
-import com.superorbs.nativeorbs.ClickGuard;
-import com.superorbs.model.OrbLook;
-import com.superorbs.model.PrayerTextMode;
-import com.superorbs.render.OrbShape;
-import com.superorbs.render.OrbState;
-import com.superorbs.nativeorbs.GameParts;
-import com.superorbs.nativeorbs.NativeOrbs;
-import com.superorbs.nativeorbs.OrbScripts;
-import com.superorbs.nativeorbs.WidgetWrites;
-import com.superorbs.nativeorbs.OrbWatchdog;
-import com.superorbs.overlay.MinimapBlockOverlay;
-import com.superorbs.overlay.OrbBounds;
-import com.superorbs.overlay.OrbGroupOverlay;
-import com.superorbs.overlay.OrbStateSource;
-import com.superorbs.overlay.SingleOrbOverlay;
-import com.superorbs.overlay.SingleOrbDrag;
-import com.superorbs.overlay.SingleSpots;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.Optional;
-import javax.inject.Inject;
-import net.runelite.api.Client;
-import net.runelite.api.GameState;
-import net.runelite.api.gameval.VarClientID;
-import net.runelite.api.gameval.VarbitID;
-import net.runelite.api.events.ActorDeath;
-import net.runelite.api.events.BeforeRender;
-import net.runelite.api.events.GameStateChanged;
-import net.runelite.api.events.GameTick;
-import com.superorbs.prayer.FlickClock;
-import net.runelite.api.Skill;
-import net.runelite.api.events.HitsplatApplied;
-import net.runelite.api.events.ItemContainerChanged;
-import net.runelite.api.events.ClientTick;
-import net.runelite.api.events.MenuOpened;
-import net.runelite.api.events.PostMenuSort;
-import net.runelite.api.events.ScriptPostFired;
-import net.runelite.api.events.ScriptPreFired;
-import net.runelite.api.events.VarbitChanged;
-import net.runelite.api.events.WidgetClosed;
-import net.runelite.api.events.WidgetLoaded;
-import net.runelite.api.gameval.InterfaceID;
-import net.runelite.client.callback.ClientThread;
-import net.runelite.client.Notifier;
-import net.runelite.client.config.ConfigManager;
-import com.superorbs.prayer.LowPrayerNotice;
-import net.runelite.client.eventbus.Subscribe;
-import net.runelite.client.game.ItemManager;
-import net.runelite.client.game.ItemStats;
-import net.runelite.client.events.ConfigChanged;
-import net.runelite.client.events.PluginChanged;
-import net.runelite.client.events.ProfileChanged;
-import net.runelite.client.input.KeyManager;
-import net.runelite.client.plugins.Plugin;
-import net.runelite.client.plugins.PluginDescriptor;
-import net.runelite.client.ui.DrawManager;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
-import net.runelite.client.ui.overlay.OverlayManager;
 import static com.superorbs.SuperOrbsConfig.GROUP;
 import static com.superorbs.Failsafe.*;
+import com.google.inject.Provides;
 import com.superorbs.data.*;
 import com.superorbs.layout.*;
 import com.superorbs.model.*;
 import com.superorbs.nativeorbs.*;
+import com.superorbs.overhead.OverheadIcons;
 import com.superorbs.overlay.*;
 import com.superorbs.prayer.*;
 import com.superorbs.render.*;
 import java.awt.*;
 import java.util.*;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.*;
+import javax.inject.Inject;
 import net.runelite.api.*;
 import net.runelite.api.events.*;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.widgets.Widget;
+import net.runelite.client.Notifier;
+import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.*;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.*;
+import net.runelite.client.game.ItemManager;
+import net.runelite.client.input.KeyManager;
 import net.runelite.client.plugins.*;
 import net.runelite.client.plugins.prayer.PrayerPlugin;
+import net.runelite.client.ui.DrawManager;
 import net.runelite.client.ui.overlay.*;
 import java.util.Collection;
 import net.runelite.api.gameval.InterfaceID.*;
+import java.awt.Point;
 import static com.superorbs.model.Orb.*;
 import static com.superorbs.render.OrbPainter.*;
 import static java.lang.Math.*;
@@ -110,7 +47,7 @@ import static net.runelite.api.gameval.VarbitID.*;
 @PluginDescriptor(
 	name = "All-in-One Orbs",
 	description = "Movable hitpoints, prayer, run, special, compass and world map orbs with ring timers, flick help, warnings and custom colours",
-	tags = {"orbs", "hitpoints", "prayer", "run", "special", "compass", "minimap", "timer", "flick", "interface"},
+	tags = {"orbs", "hitpoints", "prayer", "run", "special", "compass", "minimap", "timer", "flick", "interface", "overhead"},
 	conflicts = {SuperOrbsPlugin.COMPACT_ORBS, SuperOrbsPlugin.INTERFACE_LAYOUT, SuperOrbsPlugin.ORB_HIDER,
 		SuperOrbsPlugin.MOVABLE_ORBS, SuperOrbsPlugin.ORB_ONLY, SuperOrbsPlugin.ORB_MOVER,
 		SuperOrbsPlugin.CLICK_MINIMAP_ORBS}
@@ -131,52 +68,43 @@ public class SuperOrbsPlugin extends Plugin
 	@Inject
 	DrawManager drawManager;
 	private final Runnable drawComplete = this::onDrawComplete;
-	private final Overlay ringPresentation = new RingPresentation(false);
-	private final Overlay tipPresentation = new RingPresentation(true);
-
-	/** Present moved rings before RuneLite's tooltips when any are pending, otherwise above later widgets. */
-	private final class RingPresentation extends Overlay
+	private final Overlay ringPresentation = presenter(false), tipPresentation = presenter(true);
+	/**
+	 * Draws the rings the normal pass left (moved single orbs: above later widgets) on top of everything; owner
+	 * 2026-12-13: while RuneLite has a tooltip they are drawn just before it instead (the last dynamic overlay).
+	 */
+	private Overlay presenter(boolean tips)
 	{
-		private final boolean tips;
-
-		RingPresentation(boolean tips)
-		{
-			this.tips = tips;
-			setPosition(OverlayPosition.DYNAMIC);
-			setLayer(tips ? OverlayLayer.ABOVE_WIDGETS : OverlayLayer.ALWAYS_ON_TOP);
-			if (tips)
+		return new Overlay() {
 			{
-				setPriority(Float.MAX_VALUE);
+				setPosition(OverlayPosition.DYNAMIC);
+				setLayer(tips ? OverlayLayer.ABOVE_WIDGETS : OverlayLayer.ALWAYS_ON_TOP);
+				if (tips)
+					setPriority(Float.MAX_VALUE);
 			}
-		}
 
-		@Override
-		public String getName()
-		{
-			return tips ? "SuperOrbsTipPresentation" : "SuperOrbsPresentation";
-		}
+			@Override
+			public String getName()
+			{
+				return tips ? "SuperOrbsTipPresentation" : "SuperOrbsPresentation";
+			}
 
-		@Override
-		public java.awt.Dimension render(java.awt.Graphics2D graphics)
-		{
-			if (tips ? tooltipManager == null || tooltipManager.getTooltips().isEmpty() : menuOpenNow())
+			@Override
+			public Dimension render(java.awt.Graphics2D graphics)
 			{
 				// C1: never paint above the game's open menu; the normal pass presented the rings under it
+				if (tips ? tooltipManager == null || tooltipManager.getTooltips().isEmpty() : menuOpenNow())
+					return null;
+				for (Overlay overlay : overlayView)
+				{
+					if (overlay != previewOverlay)
+						((OrbBounds) overlay).presentMissed(graphics);
+				}
+				if (!tips && previewOverlay != null)
+					previewOverlay.presentMissed(graphics);
 				return null;
 			}
-			for (Overlay overlay : overlayView)
-			{
-				if (overlay != previewOverlay)
-				{
-					((OrbBounds) overlay).presentMissed(graphics);
-				}
-			}
-			if (!tips && previewOverlay != null)
-			{
-				previewOverlay.presentMissed(graphics);
-			}
-			return null;
-		}
+		};
 	}
 
 	private boolean menuOpenNow()
@@ -206,15 +134,12 @@ public class SuperOrbsPlugin extends Plugin
 	{
 		var core = configManager == null ? null
 										 : configManager.getConfig(RuneLiteConfig.class);
-		return core == null ? new net.runelite.client.config.Keybind(java.awt.event.KeyEvent.VK_ALT, 0) : core.dragHotkey();
+		return core == null ? Keybind.ALT : core.dragHotkey();
 	}
 
 	/** Lies over RuneLite's own minimap overlay while we have grown it (see {@link CoreMinimapShield}). */
 	private final CoreMinimapShield coreShield = new CoreMinimapShield();
 	private boolean coreShieldAdded;
-
-	/** Canvas size (RuneLite's logical one) and the visible minimap's bounds, kept by the client thread for the guard. */
-	private volatile java.awt.Dimension guardCanvas;
 	/** The visible minimap's bounds (client thread writes), for the Detached minimap hint on an Alt-press there. */
 	private volatile List<Rectangle> visibleMinimap = emptyList();
 	/** Client thread, each frame (no allocation while nothing changed). */
@@ -382,6 +307,48 @@ public class SuperOrbsPlugin extends Plugin
 		outlined.clear();
 	}
 
+	private void outline(Overlay o, Rectangle r)
+	{
+		outlined.add(o);
+		o.setBounds(new MapOutline(o.getBounds(), r));
+	}
+
+	private void outlineMap(MapHit hit)
+	{
+		// RuneLite calls onMouseOver on every overlapping snap corner, even if the eye wins.
+		if (singleDrag.eyeDrag())
+			overlayManager.anyMatch(o -> {
+				if (o.getName().startsWith("CornerOverlay_"))
+					outline(o, new Rectangle());
+				return false;
+			});
+		boolean hidden = config.hideMinimap();
+		if (minimapHandle == null || overlayManager == null || !hidden && (!minimapMovable || hit.mask == null || hit.block == null))
+			return;
+		if (!hidden && !singleDrag.modifierHeld() && !client.isKeyPressed(net.runelite.api.KeyCode.KC_ALT))
+			return;
+		var visible = hidden ? new Rectangle() : new Rectangle(hit.mask);
+		if (!hidden && DetachedMinimap.CORE_OVERLAYS[0].equals(hit.coreName))
+		{
+			var logout = client.getWidget(InterfaceID.ToplevelPreEoc.STONE10);
+			if (logout != null && !logout.isHidden())
+			{
+				var x = logout.getBounds();
+				if (x != null && x.width <= 64 && x.height <= 64 && hit.block.intersects(x))
+					visible.add(x);
+			}
+		}
+		outline(minimapHandle, visible);
+		if (hidden)
+			outline(coreShield, visible);
+		overlayManager.anyMatch(o -> {
+			if (!o.isMovable() || !o.getName().equals(hit.coreName))
+				return false;
+			outline(o, visible);
+			return true;
+		});
+	}
+
 	private volatile MapHit mapHit;
 	/** Last successful pick, retained across widget rebuilds until the next pick or shutdown. */
 	private volatile MapHit capturedMap;
@@ -459,6 +426,107 @@ public class SuperOrbsPlugin extends Plugin
 		return start;
 	}
 
+	/**
+	 * The minimap drag on the client thread, before the block is laid out: a drag in progress moves the block live, a
+	 * drop snaps it (canvas edges win, then our faces, 0 px) and saves its spot. A right press resets it immediately to the
+	 * game's place. Owner 2026-12-13.
+	 */
+	private void minimapDragFrame(DetachedMinimap block, boolean movable)
+	{
+		var m = singleDrag.minimapMotion();
+		if (m == null || !movable)
+		{
+			block.setLiveTarget(null);
+			if (m != null && m.dropped)
+				singleDrag.completeMinimap(m);
+			return;
+		}
+		if (block.runeLiteSpotSaved())
+		{
+			// RuneLite's own minimap overlay has a spot for this layout (moved before, or caught in the old bug at the
+			// top-left corner): it would force the container back every frame. The player is moving the minimap now, so
+			// that spot is reset, as RuneLite's own Alt + right-click does, and the block takes over from where it is.
+			resetCoreMinimapSpot(block.coreOverlayNow());
+			block.setWanted(!block.runeLiteSpotSaved());
+		}
+		if (!m.dropped)
+		{
+			// a press that has not moved yet changes nothing (no jump on an Alt-click)
+			block.setLiveTarget(m.click() ? null : m.topLeft);
+			return;
+		}
+		if (m.click())
+		{
+			block.setLiveTarget(null);
+			singleDrag.completeMinimap(m);
+			return;
+		}
+		var layout = block.shownAt() == null ? capturedMap : new MapHit(block);
+		var shown = layout == null ? null : layout.block;
+		var real = client.getRealDimensions();
+		var canvas = real != null ? real : new Dimension(client.getCanvasWidth(), client.getCanvasHeight());
+		var at = new Point(m.topLeft);
+		if (shown != null)
+		{
+			at = snapMinimap(layout, at, canvas);
+			var spot = MinimapSpot.of(at, shown.getSize(), canvas);
+			// Serialize the final write with a reset press. A frame can still hold an obsolete drop.
+			synchronized (singleDrag)
+			{
+				if (!singleDrag.completeMinimap(m))
+					return;
+				block.setSpot(spot);
+				if (configManager != null)
+					configManager.setConfiguration(GROUP, MAP_KEY, spot.encode());
+			}
+			log.debug("Minimap dropped at {} (spot {})", at, spot);
+		}
+		else
+		{
+			singleDrag.completeMinimap(m);
+		}
+		block.setLiveTarget(null);
+		invalidateLayout();
+	}
+
+	/** Where the dropped block's container goes: its visible parts snapped as a dragged face is. */
+	private Point snapMinimap(MapHit layout, Point topLeft, Dimension canvas)
+	{
+		var shown = layout.block;
+		Rectangle visible = null;
+		for (Rectangle r : layout.parts)
+		{
+			if (visible == null)
+			{
+				visible = new Rectangle(r);
+			}
+			else
+			{
+				visible.add(r);
+			}
+		}
+		if (visible == null)
+			visible = new Rectangle(shown);
+		var dropped = new Rectangle(topLeft.x + visible.x - shown.x, topLeft.y + visible.y - shown.y,
+									visible.width, visible.height);
+		// each face with its painted bands (rim, halo): a ring whose bands reach the minimap is given back to the game,
+		// so "flush" is flush with what is painted
+		List<Rectangle> faces = new ArrayList<>();
+		for (Rectangle face : plannedFaces.values())
+		{
+			var painted = new Rectangle(face);
+			int margin = outerMargin(face);
+			painted.grow(margin, margin);
+			faces.add(painted);
+		}
+		var panel = sidePanel();
+		if (panel != null)
+			faces.add(panel);
+		updateSnapScale();
+		var snapped = singleSettle.snapBox(dropped, faces, canvas.width, canvas.height);
+		return new Point(topLeft.x + snapped.x - dropped.x, topLeft.y + snapped.y - dropped.y);
+	}
+
 	/** Alt + right-click on the minimap: back to the game's own place, every saved spot of it forgotten. */
 	private void resetMinimapSpot(DetachedMinimap block, String coreName)
 	{
@@ -528,43 +596,6 @@ public class SuperOrbsPlugin extends Plugin
 		// the same arithmetic as TranslateMouseListener
 		return new Point((int) (p.x / (stretched.width / real.getWidth())),
 						 (int) (p.y / (stretched.height / real.getHeight())));
-	}
-
-	boolean coreMinimapTakes(java.awt.Point p)
-	{
-		OverlayManager om = overlayManager;
-		java.awt.Dimension canvas = guardCanvas;
-		if (!started || om == null || canvas == null)
-		{
-			return false;
-		}
-		for (Rectangle r : visibleMinimap)
-		{
-			if (r.contains(p))
-			{
-				return false;
-			}
-		}
-		Overlay[] best = {null};
-		long[] area = {Long.MAX_VALUE};
-		om.anyMatch(o ->
-		{
-			Rectangle b = o.getBounds();
-			if (o.isMovable() && b != null && !b.isEmpty() && b.contains(p))
-			{
-				long a = (long) b.width * b.height;
-				if (a <= area[0])
-				{
-					area[0] = a;
-					best[0] = o;
-				}
-			}
-			return false;
-		});
-		Overlay o = best[0];
-		// only while grown by us (a quarter of the canvas or more; the minimap block itself is far smaller)
-		return o != null && java.util.Arrays.asList(DetachedMinimap.CORE_OVERLAYS).contains(o.getName())
-			&& area[0] >= (long) canvas.width * canvas.height / 4;
 	}
 
 	private void registerSingleDrag()
@@ -711,7 +742,7 @@ public class SuperOrbsPlugin extends Plugin
 	private MinimapBlockOverlay minimapHandle;
 	/** last logged state of the detached-minimap gate (debug log only) */
 	private int lastMinimapGate = -1;
-	private boolean handleRegistered;
+	private volatile boolean handleRegistered;
 	/** RuneLite's own minimap overlays, taken out while the block is detached (Compact Orbs does the same) */
 	/**
 	 * Plugins that draw their own ring where the game's orb used to be (it floats beside our ring once the orb moved);
@@ -754,7 +785,6 @@ public class SuperOrbsPlugin extends Plugin
 	private volatile long holdOffUntil;
 	private volatile StateBuilder builder;
 	private volatile MinimapToggle minimapToggle;
-	private volatile com.superorbs.overlay.MinimapEyeOverlay minimapEye;
 	/** True while "Hide orbs with the side panel" has the orbs away (set on the client thread, read by the overlays). */
 	private volatile boolean hiddenWithSidePanel;
 	private volatile boolean vanillaFixed;
@@ -799,7 +829,7 @@ public class SuperOrbsPlugin extends Plugin
 	/** What the overlays ask: the live source, but nothing while the side panel has the orbs away. */
 	private final OrbStateSource overlaySource = (o, nowMs) ->
 	{
-		if (hiddenWithSidePanel || conflicting != null || frameNo < holdOffUntil || ringBlocked.contains(o))
+		if (vanillaFixed || hiddenWithSidePanel || conflicting != null || frameNo < holdOffUntil || ringBlocked.contains(o))
 		{
 			return Optional.empty();
 		}
@@ -880,6 +910,50 @@ public class SuperOrbsPlugin extends Plugin
 								 config.compassWedgeShadeColour(), north, other, config.compassNorthMarkColour(), custom);
 	}
 
+	/**
+	 * Tester 2026-12-12 ("nothing outside the face is the orb"): a status orb's button is its face's whole box, so on a
+	 * round or rounded face the box corners lie off the face. A left press there is already taken by the click guard;
+	 * here the game's own entries of that orb's button leave the menu (no orb option on a right-click there either).
+	 * Only while the menu is closed, only the game's widget options of that button; client thread, after the sort.
+	 */
+	private void dropOffFaceOrbEntries()
+	{
+		var n = nativeOrbs;
+		if (n == null || client.isMenuOpen())
+			return;
+		var m = client.getMouseCanvasPosition();
+		if (m == null)
+			return;
+		Orb off = null;
+		for (Orb o : STATUS_ORBS)
+		{
+			var face = appliedRings.get(o);
+			if (face != null && face.contains(m.getX(), m.getY()) && n.coversWholeFace(o) && !appliedShape.containsPixel(face, m.getX(), m.getY(), face.width / 2.0))
+			{
+				off = o;
+				break;
+			}
+		}
+		if (off == null)
+			return;
+		var menu = client.getMenu();
+		var entries = menu == null ? null : menu.getMenuEntries();
+		if (entries == null || entries.length == 0)
+			return;
+		var own = ownButton(off);
+		List<MenuEntry> kept = new ArrayList<>(entries.length);
+		for (MenuEntry e : entries)
+		{
+			var t = e.getType();
+			if (!((t == CC_OP || t == CC_OP_LOW_PRIORITY) && own.test(e.getParam1())))
+			{
+				kept.add(e);
+			}
+		}
+		if (kept.size() != entries.length)
+			menu.setMenuEntries(kept.toArray(new MenuEntry[0]));
+	}
+
 	/** The compass wedge under the pointer while its left click faces that way (client thread), or -1. */
 	private volatile int wedgeHover = -1;
 
@@ -947,7 +1021,7 @@ public class SuperOrbsPlugin extends Plugin
 	 * being rebuilt, so a rebuild cannot throw inside a click (final review, drawnNow thread clash).
 	 */
 	private volatile List<Overlay> overlayView = emptyList();
-	private boolean started;
+	private volatile boolean started;
 	/** True while this plugin writes a preset's values, so its own writes never flip the preset to Custom. */
 	private boolean writingPreset;
 
@@ -966,6 +1040,7 @@ public class SuperOrbsPlugin extends Plugin
 		migrateShowIcons();
 		cornerCanvas = null;
 		cornerChecked = false;
+		migrateMinimapOption();
 		if (config != null && config.resetColours())
 			resetColours();
 		pendingProfile.set(null);
@@ -1051,6 +1126,7 @@ public class SuperOrbsPlugin extends Plugin
 		handleRegistered = false;
 		syncMinimapHandle();
 		readRuneLiteMinimapSpots();
+		readMinimapSpot();
 		hiddenWithSidePanel = false;
 		graceTicks = 0;
 		needGrace = false;
@@ -1083,6 +1159,7 @@ public class SuperOrbsPlugin extends Plugin
 		if (drawManager != null)
 			drawManager.registerEveryFrameListener(drawComplete);
 		syncMinimapEye();
+		syncOverheads();
 		syncScreenCuesSafely();
 		startFlickTools();
 	}
@@ -1133,6 +1210,7 @@ public class SuperOrbsPlugin extends Plugin
 	@Override
 	protected synchronized void shutDown()
 	{
+		hpReady = runReady = resting = false;
 		started = false;
 		// the game's own orbs first (spec R2): nothing below may stand between the player and them. The events are
 		// already unregistered, so this and the queued copy are the last chance.
@@ -1164,8 +1242,9 @@ public class SuperOrbsPlugin extends Plugin
 			if (mouseManager != null)
 				quietly(() -> mouseManager.unregisterMouseListener(tips.presses()));
 		}
-		Failsafe.quietly(this::syncMinimapEye);
-		MinimapToggle t = minimapToggle;
+		quietly(this::syncMinimapEye);
+		quietly(this::syncOverheads);
+		var t = minimapToggle;
 		minimapToggle = null;
 		if (t != null && keyManager != null)
 			quietly(() -> keyManager.unregisterKeyListener(t.hotkey()));
@@ -1197,17 +1276,17 @@ public class SuperOrbsPlugin extends Plugin
 		stateSource = NOTHING;
 		quietly(this::removeOverlays);
 		if (client != null)
-		{
-			Failsafe.quietly(() -> overlayManager.remove(ringPresentation));
-			Failsafe.quietly(() -> overlayManager.remove(tipPresentation));
-		}
+			for (var o : new Overlay[] {ringPresentation, tipPresentation})
+				quietly(() -> overlayManager.remove(o));
 		if (drawManager != null)
 			quietly(() -> drawManager.unregisterEveryFrameListener(drawComplete));
 		for (Overlay o : screenCues)
 			quietly(() -> overlayManager.remove(o));
 		screenCues.clear();
-		Failsafe.quietly(this::stopFlickTools);
-		Failsafe.quietly(this::syncMinimapHandle);
+		quietly(this::stopFlickTools);
+		quietly(this::syncMinimapHandle);
+		mapHit = null;
+		capturedMap = null;
 		minimapBlock = null;
 		quietly(OrbPainter::clearCaches);
 	}
@@ -1393,16 +1472,6 @@ public class SuperOrbsPlugin extends Plugin
 		}
 	}
 
-	/** The optional "Low prayer notification": once when prayer falls low (the flash's rule), again after a re-arm. */
-	private void notifyLowPrayer(Vitals v)
-	{
-		boolean low = v != null && v.loggedIn && StateBuilder.lowPrayer(v.prayer, v.prayerMax, config.lowPrayerAt());
-		if (lowPrayerNotice.crossed(config.lowPrayerNotify(), low) && notifier != null)
-		{
-			notifier.notify("Your prayer points are low (" + v.prayer + ").");
-		}
-	}
-
 	/**
 	 * Equipment prayer bonus of one item, as core Prayer and Prayer Drain Timer read it; {@link
 	 * VitalsCollector#UNKNOWN_BONUS} when RuneLite has no stats for it (the drain counts it as 0, the hover box says so).
@@ -1562,11 +1631,18 @@ public class SuperOrbsPlugin extends Plugin
 			try
 			{
 				updateHover();
+			}
+			catch (RuntimeException | LinkageError ex)
+			{
+				report(log, "the hover cue", ex);
+			}
+			try
+			{
 				dropOffFaceOrbEntries();
 			}
 			catch (RuntimeException | LinkageError ex)
 			{
-				Failsafe.report(log, "the hover cue", ex);
+				report(log, "the off-face menu", ex);
 			}
 		}
 		if (!client.isMenuOpen())
@@ -1592,13 +1668,14 @@ public class SuperOrbsPlugin extends Plugin
 	/** Builds the report on the client thread, copies it on the Swing thread, then says so in chat. */
 	private void copyBugReport()
 	{
-		java.util.List<String> details = new java.util.ArrayList<>();
+		List<String> details = new ArrayList<>();
+		details.add(overheadStatus());
 		details.add("Plugin version=" + BugReport.PLUGIN_VERSION + " | RuneLite=" + net.runelite.client.RuneLiteProperties.getVersion());
 		details.add("OS=" + System.getProperty("os.name") + " " + System.getProperty("os.version") + " | Java=" + System.getProperty("java.version"));
 		var mode = !client.isResized()										 ? "fixed"
-			: client.getVarbitValue(net.runelite.api.gameval.VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? "resizable classic" : "resizable modern";
-		details.add("Client mode=" + mode + " | Stretched=" + (client.isStretchedEnabled() ? "on" : "off")
-			+ " | Canvas=" + client.getCanvasWidth() + "x" + client.getCanvasHeight() + " | Game state=" + client.getGameState());
+				   : client.getVarbitValue(RESIZABLE_STONE_ARRANGEMENT) == 0 ? "resizable classic"
+																			 : "resizable modern";
+		details.add("Client mode=" + mode + " | Stretched=" + (client.isStretchedEnabled() ? "on" : "off") + " | Canvas=" + client.getCanvasWidth() + "x" + client.getCanvasHeight() + " | Game state=" + client.getGameState());
 		List<String> plugins = new ArrayList<>();
 		for (Plugin plugin : pluginManager.getPlugins())
 		{
@@ -1703,32 +1780,52 @@ public class SuperOrbsPlugin extends Plugin
 		}
 	}
 
+	private OverheadIcons overheads;
+	synchronized String overheadStatus()
+	{
+		return "Overheads=" + (overheads == null ? "Game" : overheads.status());
+	}
+
+	private synchronized void syncOverheads()
+	{
+		boolean want = started && conflicting == null && client != null && config.overheadIcons() == OverheadStyle.CLEAN;
+		if (want && overheads == null)
+		{
+			overheads = new OverheadIcons(client, () -> frameNo);
+			overlayManager.add(overheads.capture);
+			overlayManager.add(overheads.apply);
+		}
+		else if (!want && overheads != null)
+		{
+			overheads.stop(overlayManager);
+			overheads = null;
+		}
+	}
+
 	private synchronized void syncMinimapEye()
 	{
+		var eye = singleDrag.eye;
 		boolean want = started && conflicting == null && client != null && config.minimapToggleButton();
-		if (want && minimapEye == null)
+		if (want && eye == null)
 		{
-			minimapEye = new com.superorbs.overlay.MinimapEyeOverlay(client, config, this::drawnNow, () ->
-			{
-				MinimapToggle toggle = minimapToggle;
+			eye = new MinimapEyeOverlay(client, config, this::drawnNow, () -> {
+				var toggle = minimapToggle;
 				if (toggle != null)
 					toggle.onHotkey();
 			}, gameSprites, () -> appliedShape);
-			overlayManager.add(minimapEye);
+			eye.save = overlayManager::saveOverlay;
+			singleDrag.eye = eye;
+			overlayManager.add(eye);
 			if (mouseManager != null)
-			{
-				mouseManager.registerMouseListener(minimapEye.mouse());
-			}
+				mouseManager.registerMouseListener(eye.mouse());
 		}
-		else if (!want && minimapEye != null)
+		else if (!want && eye != null)
 		{
-			minimapEye.invalidateHit();
+			eye.invalidateHit();
 			if (mouseManager != null)
-			{
-				mouseManager.unregisterMouseListener(minimapEye.mouse());
-			}
-			overlayManager.remove(minimapEye);
-			minimapEye = null;
+				mouseManager.unregisterMouseListener(eye.mouse());
+			overlayManager.remove(eye);
+			singleDrag.eye = null;
 		}
 	}
 
@@ -1887,12 +1984,16 @@ public class SuperOrbsPlugin extends Plugin
 	@Subscribe
 	public void onGameStateChanged(GameStateChanged e)
 	{
+		if (e.getGameState() != GameState.LOADING && e.getGameState() != GameState.LOGGED_IN)
+			hpReady = runReady = resting = false;
+		cornerCanvas = null;
 		invalidateLayout();
 		var v = vitals;
 		if (e.getGameState() == GameState.LOGGED_IN)
 		{
 			// Startup order can put Stretched Mode first before we receive plugin events.
 			// Restore the raw input order before the first in-game drag.
+			registerSingleDrag();
 			guardCollector(v, e);
 			if (needGrace)
 			{
@@ -1901,8 +2002,7 @@ public class SuperOrbsPlugin extends Plugin
 			}
 			return;
 		}
-		cornerCanvas = null;
-		com.superorbs.overlay.MinimapEyeOverlay eye = minimapEye;
+		var eye = singleDrag.eye;
 		if (eye != null)
 			eye.invalidateHit();
 		layoutDepth = 0;
@@ -1936,7 +2036,7 @@ public class SuperOrbsPlugin extends Plugin
 			// only here, so a scene load (LOADING) keeps the combo, the armed sounds and the once-per-login notes
 			coveredNoted.clear();
 			coreFlickNoteDue = true;
-			coreMinimapNoteDue = true;
+			// the minimap note: once per session (Detached minimap is on by default), again only when RuneLite's spot changes
 			hiddenNoteCheck = true;
 			quietly(flickTrainer::reset);
 			quietly(flickClock::reset);
@@ -2028,6 +2128,7 @@ public class SuperOrbsPlugin extends Plugin
 		{
 			syncMinimapHandle();
 			syncMinimapEye();
+			syncOverheads();
 		}
 		if (client != null && client.getGameState() == GameState.LOGGED_IN)
 		{
@@ -2053,6 +2154,8 @@ public class SuperOrbsPlugin extends Plugin
 	 */
 	private synchronized void updateNativeWidgets(boolean frame)
 	{
+		if (frame)
+			restoreMapOutlines();
 		if (checkConflictsSoon)
 			checkConflicts();
 		if (conflicting != null)
@@ -2067,6 +2170,14 @@ public class SuperOrbsPlugin extends Plugin
 			// Fable review O3: each orb's size is read from the settings once per pass, not once per use
 			passSizes = orbSizesNow();
 			doUpdateNativeWidgets(frame);
+			var map = minimapBlock;
+			if (frame && map != null)
+			{
+				var previous = mapHit;
+				if (previous == null || previous.parts != map.shownParts())
+					mapHit = new MapHit(map);
+				outlineMap(mapHit);
+			}
 		}
 		catch (RuntimeException | LinkageError ex)
 		{
@@ -2091,13 +2202,9 @@ public class SuperOrbsPlugin extends Plugin
 		if (n != null)
 			quietly(n::restoreAll);
 		if (g != null)
-		{
-			Failsafe.quietly(g::restoreAll);
-		}
-		if (n != null && preserveDraggedPositions)
-		{
-			Failsafe.quietly(() -> n.retainFallbacks(fallbackPositions()));
-		}
+			quietly(g::restoreAll);
+		if (n != null && preserveDraggedPositions && client.isResized())
+			quietly(() -> n.retainFallbacks(fallbackPositions()));
 	}
 
 	private Map<Orb, Rectangle> fallbackPositions()
@@ -2160,6 +2267,15 @@ public class SuperOrbsPlugin extends Plugin
 	}
 
 	@Subscribe
+	public synchronized void onResizeableChanged(ResizeableChanged event)
+	{
+		if (!started)
+			return;
+		vanillaFixed = !event.isResized();
+		releaseLayout();
+	}
+
+	@Subscribe
 	public void onWidgetClosed(WidgetClosed event)
 	{
 		invalidateLayout();
@@ -2170,6 +2286,13 @@ public class SuperOrbsPlugin extends Plugin
 	public synchronized void onWidgetLoaded(WidgetLoaded event)
 	{
 		invalidateLayout();
+		if (started && (event.getGroupId() == InterfaceID.ORBS || event.getGroupId() == InterfaceID.TOPLEVEL || event.getGroupId() == InterfaceID.TOPLEVEL_PRE_EOC || event.getGroupId() == InterfaceID.TOPLEVEL_OSRS_STRETCH))
+		{
+			settlingLayout = true;
+			forgetPlacementFailures();
+			if (nativeOrbs != null)
+				nativeOrbs.forgetWidgetTrees();
+		}
 		if (started && event.getGroupId() == InterfaceID.WELCOME_SCREEN)
 			releaseOrbInterface();
 	}
@@ -2266,12 +2389,10 @@ public class SuperOrbsPlugin extends Plugin
 			var layer = client.getWidget(id);
 			var mounted = layer == null || layer.isHidden() ? null : layer.getNestedChildren();
 			if (mounted == null)
-			{
 				continue;
-			}
-			for (net.runelite.api.widgets.Widget w : mounted)
+			for (Widget w : mounted)
 			{
-				Rectangle b = w == null || w.isHidden() ? null : openBounds(w);
+				var b = w == null || w.isHidden() ? null : openBounds(w);
 				if (b != null && b.width > 0 && b.height > 0)
 				{
 					if (out == null)
@@ -2348,78 +2469,20 @@ public class SuperOrbsPlugin extends Plugin
 				return true;
 		}
 		if (entries == null || entries.length == 0)
-		{
 			return false;
-		}
 		int widget = entries[entries.length - 1].getParam1();
-		for (Orb o : Orb.STATUS_ORBS)
+		for (Orb o : STATUS_ORBS)
 		{
-			if (com.superorbs.nativeorbs.OrbWidgets.isButton(o, widget))
-			{
+			if (OrbWidgets.isButton(o, widget))
 				return true;
-			}
 		}
-		NativeOrbs n = nativeOrbs;
-		for (Orb o : Orb.MAP_CONTROLS)
+		var n = nativeOrbs;
+		for (Orb o : MAP_CONTROLS)
 		{
 			if (n != null && n.isMapButton(o, widget))
 				return true;
 		}
 		return false;
-	}
-
-	/**
-	 * Tester 2026-12-12 ("nothing outside the face is the orb"): a status orb's button is its face's whole box, so on a
-	 * round or rounded face the box corners lie off the face. A left press there is already taken by the click guard;
-	 * here the game's own entries of that orb's button leave the menu (no orb option on a right-click there either).
-	 * Only while the menu is closed, only the game's widget options of that button; client thread, after the sort.
-	 */
-	private void dropOffFaceOrbEntries()
-	{
-		var n = nativeOrbs;
-		if (n == null || client.isMenuOpen())
-		{
-			return;
-		}
-		net.runelite.api.Point m = client.getMouseCanvasPosition();
-		if (m == null)
-		{
-			return;
-		}
-		Orb off = null;
-		for (Orb o : Orb.STATUS_ORBS)
-		{
-			Rectangle face = appliedRings.get(o);
-			if (face != null && face.contains(m.getX(), m.getY()) && n.coversWholeFace(o)
-				&& !appliedShape.containsPixel(face, m.getX(), m.getY(), face.width / 2.0))
-			{
-				off = o;
-				break;
-			}
-		}
-		if (off == null)
-		{
-			return;
-		}
-		net.runelite.api.Menu menu = client.getMenu();
-		net.runelite.api.MenuEntry[] entries = menu == null ? null : menu.getMenuEntries();
-		if (entries == null || entries.length == 0)
-		{
-			return;
-		}
-		java.util.function.IntPredicate own = ownButton(off);
-		List<net.runelite.api.MenuEntry> kept = new ArrayList<>(entries.length);
-		for (net.runelite.api.MenuEntry e : entries)
-		{
-			net.runelite.api.MenuAction t = e.getType();
-			if (!((t == net.runelite.api.MenuAction.CC_OP || t == net.runelite.api.MenuAction.CC_OP_LOW_PRIORITY)
-				&& own.test(e.getParam1())))
-			{
-				kept.add(e);
-			}
-		}
-		if (kept.size() != entries.length)
-			menu.setMenuEntries(kept.toArray(new MenuEntry[0]));
 	}
 
 	/**
@@ -2590,11 +2653,13 @@ public class SuperOrbsPlugin extends Plugin
 		if (client.getTopLevelInterfaceId() == InterfaceID.TOPLEVEL || (!client.isResized() && (vanillaFixed || client.getWidget(InterfaceID.Toplevel.MAPCONTAINER) != null)))
 		{
 			if (!vanillaFixed)
+				releaseLayout();
 			vanillaFixed = true;
 			return;
 		}
 		if (vanillaFixed)
 		{
+			releaseLayout();
 			vanillaFixed = false;
 		}
 		if (welcomeScreenVisible())
@@ -2647,6 +2712,10 @@ public class SuperOrbsPlugin extends Plugin
 		if (block != null)
 		{
 			block.setWanted(detach);
+			boolean movable = optionOn && DetachedMinimap.wantedFor(client, true);
+			minimapMovable = movable;
+			if (frame)
+				minimapDragFrame(block, movable);
 		}
 		if (block != null && optionOn && block.runeLiteSpotSaved())
 			noteCoreMinimap();
@@ -2688,7 +2757,8 @@ public class SuperOrbsPlugin extends Plugin
 			// sizes in the expander. Re-read them on every script pass and frame.
 			if (settlingLayout && doubt != null && n.hasStaleBox(orb))
 			{
-				widgetDoubts.put(orb, doubt);
+				releaseLayout();
+				return;
 			}
 		}
 		if (!shown.isEmpty())
@@ -2826,9 +2896,7 @@ public class SuperOrbsPlugin extends Plugin
 			}
 		}
 		if (frame && freeSingles)
-		{
-			saveBarResizes();
-		}
+			saveBarResizes(width, height);
 		SingleOrbDrag.Motion drag = null;
 		if (frame)
 		{
@@ -3087,13 +3155,17 @@ public class SuperOrbsPlugin extends Plugin
 		pendingXpRecovery.removeAll(verified.keySet());
 		if (release != null)
 		{
-			noteFaults(faultedNow, verified.keySet(), shown);
-		}
-		pendingXpRecovery.removeAll(verified.keySet());
-		if (drag != null && drag.dropped && verified.containsKey(drag.overlay.anchorOrb()))
-		{
-			Rectangle drop = verified.get(drag.overlay.anchorOrb());
-			drag.overlay.saveDrag(new java.awt.Point((int) drop.getCenterX(), (int) drop.getCenterY()), width, height);
+			var drop = verified.get(release);
+			if (drop == null)
+			{
+				log.debug("Release of {} rejected by {}", release, n.unreachable().contains(release) ? "native widget placement" : blocked.contains(release) ? "layout clearance"
+																																							 : "missing ring");
+			}
+			else if (!profileLoading() && singleDrag.complete(drag))
+			{
+				drag.overlay.saveDrag(new Point((int) drop.getCenterX(), (int) drop.getCenterY()), width, height);
+				singleSettle.placed(release);
+			}
 		}
 		if (frame && freeSingles)
 		{
@@ -3129,17 +3201,16 @@ public class SuperOrbsPlugin extends Plugin
 	 * holds still; RuneLite's stored box size is then dropped, so the settings stay the one place the size lives and
 	 * either way of setting it works.
 	 */
-	private void saveBarResizes()
+	private void saveBarResizes(int width, int height)
 	{
 		for (Overlay overlay : overlays)
 		{
 			if (!(overlay instanceof SingleOrbOverlay))
-			{
 				continue;
-			}
-			SingleOrbOverlay single = (SingleOrbOverlay) overlay;
+			var single = (SingleOrbOverlay) overlay;
 			Orb o = single.anchorOrb();
-			int[] asked = single.resizedSettings();
+			single.updateResize(appliedRings.get(o), width, height, singleSettle, appliedRings);
+			var asked = single.resizedSettings();
 			if (asked == null)
 			{
 				resizing.remove(o);
@@ -3152,30 +3223,30 @@ public class SuperOrbsPlugin extends Plugin
 				}
 				continue;
 			}
-			if (!java.util.Arrays.equals(asked, resizing.put(o, asked)))
+			if (!Arrays.equals(asked, resizing.put(o, asked)))
 			{
 				resizeSteady.put(o, 0);
 				continue;
 			}
 			if (resizeSteady.merge(o, 1, Integer::sum) < RESIZE_SETTLE_FRAMES)
-			{
 				continue;
-			}
 			resizing.remove(o);
 			resizeSteady.remove(o);
 			if (configManager != null)
 			{
-				if (asked[0] != com.superorbs.BarSizes.length(config, o))
+				if (asked[0] != BarSizes.length(config, o))
 				{
-					configManager.setConfiguration(SuperOrbsConfig.GROUP, com.superorbs.BarSizes.key(o, true),
-						String.valueOf(asked[0]));
+					configManager.setConfiguration(GROUP, BarSizes.key(o, true),
+												   String.valueOf(asked[0]));
 				}
-				if (asked[1] != com.superorbs.BarSizes.width(config, o))
+				if (asked[1] != BarSizes.width(config, o))
 				{
-					configManager.setConfiguration(SuperOrbsConfig.GROUP, com.superorbs.BarSizes.key(o, false),
-						String.valueOf(asked[1]));
+					configManager.setConfiguration(GROUP, BarSizes.key(o, false),
+												   String.valueOf(asked[1]));
 				}
 			}
+			single.finishResize(width, height);
+			singleSettle.placed(o);
 			single.setPreferredSize(null);
 			overlayManager.saveOverlay(single);
 		}
@@ -3289,8 +3360,8 @@ public class SuperOrbsPlugin extends Plugin
 
 	static final String CORE_FLICK_NOTE = "All-in-One Orbs: RuneLite's Prayer plugin draws its flick marker where the"
 										  + " game's prayer orb used to be. Set its \"Pray flick location\" to Prayer bar or None.";
-	static final String CORE_MINIMAP_NOTE = "All-in-One Orbs: RuneLite's own minimap has a saved spot, so Detached"
-		+ " minimap waits. Alt + right-click the minimap and reset it, or switch Detached minimap off.";
+	static final String CORE_MINIMAP_NOTE = "All-in-One Orbs: the minimap stays where RuneLite's own minimap spot puts"
+											+ " it. Alt-drag it to move it, or Alt + right-click it for the game's place.";
 	private volatile boolean coreFlickNoteDue = true;
 	private volatile boolean coreMinimapNoteDue = true;
 
@@ -3357,6 +3428,58 @@ public class SuperOrbsPlugin extends Plugin
 				givenBack.add(orb);
 		}
 		return givenBack;
+	}
+
+	/**
+	 * Fable review N1: the game's boxes of these orbs at home (where a faulted one goes once it is handed back, so the key
+	 * stays steady), and for the group the game's world map globe (the dry run gives up a ring whose band reaches it, so
+	 * the default spot keeps clear of it up front rather than holding that ring back; a hold has no effect on the
+	 * layout) and the round minimap (owner 2026-12-12: a column from the hitpoints orb's home ran down over it). When
+	 * they differ from the last pass every default spot is computed again. No home box is read while none is given
+	 * back; the globe is the same read the dry run makes this pass, the minimap the same lookup that hides game parts.
+	 */
+	/** The round minimap's cover the last time it was shown, and the canvas width then (see steadyMinimapCover). */
+	private List<Rectangle> shownMinimapCover;
+	private int shownMinimapCanvasWidth;
+	private int shownMinimapMode;
+	/**
+	 * The round minimap's cover for the bars' default spots. While Hide minimap hides it, the spot it was last shown
+	 * at, so hiding or showing it (the eye button, the key, the menu entry) never moves the orbs (tester 2026-12-12:
+	 * "clicking the eye moves my orbs"). Hidden since the start of the session: nothing, as before.
+	 */
+	private List<Rectangle> steadyMinimapCover(GameParts g)
+	{
+		var now = NativeOrbs.minimapCover(g.minimaps());
+		int width = client.getRealDimensions() != null ? client.getRealDimensions().width : client.getCanvasWidth();
+		int mode = !client.isResized() ? 0 : client.getVarbitValue(RESIZABLE_STONE_ARRANGEMENT) == 0 ? 1
+																									 : 2;
+		if (!now.isEmpty())
+		{
+			if (!now.equals(shownMinimapCover))
+				shownMinimapCover = now;
+			shownMinimapCanvasWidth = width;
+			shownMinimapMode = mode;
+			return now;
+		}
+		var was = shownMinimapCover;
+		// another window mode or layout: that minimap was never shown here
+		if (was == null || mode != shownMinimapMode || config == null || !config.hideMinimap())
+			return now;
+		if (width != shownMinimapCanvasWidth)
+		{
+			// the window changed while hidden: the minimap keeps to the right edge (as the eye does, Fable m5)
+			List<Rectangle> moved = new ArrayList<>(was.size());
+			for (Rectangle r : was)
+			{
+				var m = new Rectangle(r);
+				m.translate(width - shownMinimapCanvasWidth, 0);
+				moved.add(m);
+			}
+			shownMinimapCover = moved;
+			shownMinimapCanvasWidth = width;
+			return moved;
+		}
+		return was;
 	}
 
 	private List<Rectangle> keepClearOf(NativeOrbs n, Set<Orb> givenBack, Set<Orb> shown, boolean group, int width,
@@ -3549,58 +3672,6 @@ public class SuperOrbsPlugin extends Plugin
 		faceBoxChecked.add(name);
 	}
 
-	/**
-	 * Fable review N1: the game's boxes of these orbs at home (where a faulted one goes once it is handed back, so the key
-	 * stays steady), and for the group the game's world map globe (the dry run gives up a ring whose band reaches it, so
-	 * the default spot keeps clear of it up front rather than holding that ring back; a hold has no effect on the
-	 * layout) and the round minimap (owner 2026-12-12: a column from the hitpoints orb's home ran down over it). When
-	 * they differ from the last pass every default spot is computed again. No home box is read while none is given
-	 * back; the globe is the same read the dry run makes this pass, the minimap the same lookup that hides game parts.
-	 */
-	/** The round minimap's cover the last time it was shown, and the canvas width then (see steadyMinimapCover). */
-	private List<Rectangle> shownMinimapCover;
-	private int shownMinimapCanvasWidth;
-	private int shownMinimapMode;
-
-	/**
-	 * The round minimap's cover for the bars' default spots. While Hide minimap hides it, the spot it was last shown
-	 * at, so hiding or showing it (the eye button, the key, the menu entry) never moves the orbs (tester 2026-12-12:
-	 * "clicking the eye moves my orbs"). Hidden since the start of the session: nothing, as before.
-	 */
-	private List<Rectangle> steadyMinimapCover(GameParts g, int width)
-	{
-		List<Rectangle> now = NativeOrbs.minimapCover(g.minimaps());
-		int mode = !client.isResized() ? 0 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? 1 : 2;
-		if (!now.isEmpty())
-		{
-			shownMinimapCover = now;
-			shownMinimapCanvasWidth = width;
-			shownMinimapMode = mode;
-			return now;
-		}
-		List<Rectangle> was = shownMinimapCover;
-		// another window mode or layout: that minimap was never shown here
-		if (was == null || mode != shownMinimapMode || !config.hideMinimap())
-		{
-			return now;
-		}
-		if (width != shownMinimapCanvasWidth)
-		{
-			// the window changed while hidden: the minimap keeps to the right edge (as the eye does, Fable m5)
-			List<Rectangle> moved = new ArrayList<>(was.size());
-			for (Rectangle r : was)
-			{
-				Rectangle m = new Rectangle(r);
-				m.translate(width - shownMinimapCanvasWidth, 0);
-				moved.add(m);
-			}
-			shownMinimapCover = moved;
-			shownMinimapCanvasWidth = width;
-			return moved;
-		}
-		return was;
-	}
-
 	private boolean settleSingles(NativeOrbs n, Set<Orb> shown, Set<Orb> givenBack, int width, int height,
 		SingleOrbDrag.Motion drag)
 	{
@@ -3659,12 +3730,15 @@ public class SuperOrbsPlugin extends Plugin
 		if (!barsNow)
 			shownMinimapCover = null;
 		// bars keep off the visible minimap as well (read only in Bars: the rings' frames are unchanged)
-		singleSettle.barsAvoid(barsNow && gameParts != null ? steadyMinimapCover(gameParts, width)
+		singleSettle.barsAvoid(barsNow && gameParts != null ? steadyMinimapCover(gameParts)
 															: emptyList());
 		var panel = sidePanel();
 		List<Rectangle> panelList = panel == null ? emptyList() : List.of(panel);
 		singleSettle.autoAvoid(panelList);
 		singleSettle.snapTo(panelList);
+		updateSnapScale();
+		if (!profileLoading())
+			singleSettle.join(singles, this::footprint, width, height);
 		boolean moved = singleSettle.settleFootprints(singles,
 													  o -> n.buttonSizes(o, footprint(o).face(new Point())), o -> (!barsNow || o.isMapControl()) && StateBuilder.maySecondLine(config, o) ? labelStrip(scaleOf(percent.applyAsInt(o))) : 0, this::footprint, width, height, shape, gap, n.mapObstacles(GameParts.Part.COMPASS, shown), controls, drag);
 		if (moved)
@@ -3672,6 +3746,28 @@ public class SuperOrbsPlugin extends Plugin
 			log.debug("Single rings moved apart (order {})", singleSettle.order());
 		}
 		return moved;
+	}
+
+	/**
+	 * On-screen pixels per game pixel: RuneLite's Stretched Mode draws the game larger (owner: "Resizable scaling" 50 %
+	 * shows each game pixel as 1.5 on screen); 1 otherwise.
+	 */
+	private void updateSnapScale()
+	{
+		singleSettle.snapping(config == null || config.snapWhenDragging());
+		if (client == null || !client.isStretchedEnabled())
+		{
+			singleSettle.screenScale(1);
+			return;
+		}
+		var shown = client.getStretchedDimensions();
+		var real = client.getRealDimensions();
+		if (shown == null || real == null || real.width <= 0 || shown.width <= 0 || real.height <= 0 || shown.height <= 0)
+		{
+			singleSettle.screenScale(1);
+			return;
+		}
+		singleSettle.screenScale((double) shown.width / real.width, (double) shown.height / real.height);
 	}
 
 	private final OrbWatchdog watchdog = new OrbWatchdog();
@@ -3884,18 +3980,7 @@ public class SuperOrbsPlugin extends Plugin
 		builtFixed = client != null && client.getGameState() == GameState.LOGGED_IN && !client.isResized();
 		boolean grouped = config.groupOrbs();
 		ringBlocked = EnumSet.noneOf(Orb.class);
-		if (builtFixed)
-		{
-			// Fixed mode always uses singles, pinned when grouping is selected.
-			for (Orb o : Orb.values())
-			{
-				if (orbEnabled(o) && (!o.isMapControl() || mapControls.contains(o)))
-				{
-					overlays.add(new SingleOrbOverlay(o, config, overlaySource, () -> clock.getAsLong()).menuOpen(this::menuOpenNow).fixed(!grouped));
-				}
-			}
-		}
-		else if (grouped)
+		if (grouped && !builtFixed)
 		{
 			overlays.add(new OrbGroupOverlay(config, overlaySource, () -> clock.getAsLong()));
 		}
@@ -3905,7 +3990,9 @@ public class SuperOrbsPlugin extends Plugin
 			{
 				if (orbEnabled(o) && (!o.isMapControl() || mapControls.contains(o)))
 				{
-					overlays.add(new SingleOrbOverlay(o, config, overlaySource, () -> clock.getAsLong()).menuOpen(this::menuOpenNow));
+					SingleOrbOverlay single = new SingleOrbOverlay(o, config, overlaySource, () -> clock.getAsLong()).menuOpen(this::menuOpenNow);
+					// Fixed mode always uses singles, pinned when grouping is selected.
+					overlays.add(builtFixed ? single.fixed(!grouped) : single);
 				}
 			}
 		}
@@ -4097,22 +4184,21 @@ public class SuperOrbsPlugin extends Plugin
 		var modern = savedSpot(DetachedMinimap.CORE_OVERLAYS[0]);
 		log.debug("RuneLite's own minimap spots: classic {}, modern {}", classic, modern);
 		b.setRuneLiteSpots(classic, modern);
+		Point offset = null;
 		try
 		{
-			Point offset = configManager.getConfiguration(RUNELITE_GROUP, CORNER_KEY, Point.class);
-			if (offset == null && configManager.getConfiguration(RUNELITE_GROUP, CORNER_KEY) != null)
-			{
-				return false;
-			}
-			cornerOffset = offset == null || (offset.x == 0 && offset.y == 0) ? null : offset;
-			b.setCorner(cornerOffset);
-			return true;
+			offset = configManager.getConfiguration(RUNELITE_GROUP, CORNER_KEY, Point.class);
 		}
 		catch (RuntimeException ex)
 		{
 			log.debug("Unreadable minimap corner", ex);
 			return false;
 		}
+		if (offset == null && rlSetting(CORNER_KEY) != null)
+			return false;
+		cornerOffset = offset == null || (offset.x == 0 && offset.y == 0) ? null : offset;
+		b.setCorner(cornerOffset);
+		return true;
 	}
 
 	/**
@@ -4133,6 +4219,26 @@ public class SuperOrbsPlugin extends Plugin
 		{
 			reportAlone(log, "the minimap note", ex);
 		}
+	}
+
+	/** The player's own minimap spot (this plugin's Alt-drag), read at start, on a profile switch and on its change. */
+	private void readMinimapSpot()
+	{
+		var b = minimapBlock;
+		if (b == null || configManager == null)
+			return;
+		String stored;
+		try
+		{
+			stored = configManager.getConfiguration(GROUP, MAP_KEY);
+		}
+		catch (RuntimeException e)
+		{
+			log.debug("Unreadable minimap spot", e);
+			stored = null;
+		}
+		var spot = MinimapSpot.parse(stored);
+		b.setSpot(spot);
 	}
 
 	private static final String MAP_KEY = MinimapSpot.KEY;
@@ -4160,32 +4266,26 @@ public class SuperOrbsPlugin extends Plugin
 		// marked first: a bad saved value or a failed overlay reload must not repeat on every frame
 		cornerChecked = true;
 		if (!readRuneLiteMinimapSpots())
+			return;
+		var offset = cornerOffset;
+		String checked = configManager.getConfiguration(GROUP, CORNER_CHECKED);
 		// "4": the stale-handle cleanup below already ran once for this profile; later manual moves are the player's
-		{
-			return;
-		}
-		String checked = configManager.getConfiguration(SuperOrbsConfig.GROUP, CORNER_CHECKED);
 		if ("4".equals(checked))
-		{
 			return;
-		}
-		Point offset = cornerOffset;
-		boolean manual = "MANUAL".equals(configManager.getConfiguration(RUNELITE_GROUP, CORNER_HANDLE + "_origin"))
-			&& "RIGHT".equals(configManager.getConfiguration(RUNELITE_GROUP, CORNER_HANDLE + "_originX"))
-			&& "TOP".equals(configManager.getConfiguration(RUNELITE_GROUP, CORNER_HANDLE + "_originY"));
-		String key = CORNER_HANDLE + "_preferredLocation";
+		String handle = rlSetting(CORNER_HANDLE + "_preferredLocation");
+		String origin = rlSetting(CORNER_HANDLE + "_origin");
+		String x = rlSetting(CORNER_HANDLE + "_originX");
+		String y = rlSetting(CORNER_HANDLE + "_originY");
+		boolean manual = "MANUAL".equals(origin) && "RIGHT".equals(x) && "TOP".equals(y);
 		if ("3".equals(checked))
 		{
-			configManager.setConfiguration(SuperOrbsConfig.GROUP, CORNER_CHECKED, "4");
-			String handle = configManager.getConfiguration(RUNELITE_GROUP, key);
+			configManager.setConfiguration(GROUP, CORNER_CHECKED, "4");
 			if (offset == null && manual && handle != null && handle.matches("-[0-9]+:0") && !"-90:0".equals(handle))
-			{
 				clearCornerHandle();
-			}
 			return;
 		}
-		// The 90 px handle stores its left edge. Either saved position can be stale.
-		Point location = manual ? configManager.getConfiguration(RUNELITE_GROUP, key, Point.class) : null;
+		// The 90px handle stores its left edge. Either saved position can be stale.
+		Point location = manual ? configManager.getConfiguration(RUNELITE_GROUP, CORNER_HANDLE + "_preferredLocation", Point.class) : null;
 		int middle = -canvas.width / 2;
 		// saved before the repair: a reload that throws is never tried again
 		configManager.setConfiguration(GROUP, CORNER_CHECKED, "3");
@@ -4199,6 +4299,8 @@ public class SuperOrbsPlugin extends Plugin
 
 	private void resetCorner()
 	{
+		if (overlayManager == null || configManager == null)
+			return;
 		Overlay[] handle = {null};
 		overlayManager.anyMatch(o ->
 		{
@@ -4250,9 +4352,9 @@ public class SuperOrbsPlugin extends Plugin
 		if (saved == null && rlSetting(overlay + "_preferredPosition") != null)
 			return DetachedMinimap.SavedSpot.of(new Point(), "SNAPPED", "", "");
 		return DetachedMinimap.SavedSpot.of(saved,
-			configManager.getConfiguration(RUNELITE_GROUP, overlay + "_origin"),
-			configManager.getConfiguration(RUNELITE_GROUP, overlay + "_originX"),
-			configManager.getConfiguration(RUNELITE_GROUP, overlay + "_originY"));
+											rlSetting(overlay + "_origin"),
+											rlSetting(overlay + "_originX"),
+											rlSetting(overlay + "_originY"));
 	}
 
 	@Subscribe
@@ -4269,11 +4371,13 @@ public class SuperOrbsPlugin extends Plugin
 		migrateShowIcons();
 		cornerCanvas = null;
 		cornerChecked = false;
-		shownMinimapCover = null;
+		migrateMinimapOption();
 		canvasPositions.values().forEach(CanvasPlacement::profileChanged);
 		readRuneLiteMinimapSpots();
+		readMinimapSpot();
 		syncMinimapHandle();
 		syncMinimapEye();
+		syncOverheads();
 		// RuneLite also posts a ConfigChanged for every key that differs between the two profiles (ConfigManager.switchProfile,
 		// client 1.13.9); this rebuild is a cheap safety net in case the group / single mode or the orb choice changed
 		if (started && client != null && clientThread != null)
@@ -4422,32 +4526,17 @@ public class SuperOrbsPlugin extends Plugin
 
 	private boolean orbEnabled(Orb o)
 	{
-		switch (o)
-		{
-			case HP:
-				return config.orbEnabled_HP();
-			case PRAYER:
-				return config.orbEnabled_PRAYER();
-			case RUN:
-				return config.orbEnabled_RUN();
-			case SPEC:
-				return config.orbEnabled_SPEC();
-			case COMPASS:
-				return config.orbEnabled_COMPASS();
-			case WORLD_MAP:
-				return config.orbEnabled_WORLD_MAP();
-			case XP_ORB:
-				return config.orbEnabled_XP_ORB();
-			default:
-				return false;
-		}
+		return SuperOrbsConfig.enabled(config, o);
 	}
 
 	@Subscribe
 	public void onConfigChanged(ConfigChanged e)
 	{
-		if (SuperOrbsConfig.GROUP.equals(e.getGroup()) && ("hideMinimap".equals(e.getKey())
-			|| "hideWorldMap".equals(e.getKey()) || "minimapToggleMenu".equals(e.getKey())))
+		if (GROUP.equals(e.getGroup()) && "hoverGlow".equals(e.getKey()))
+		{
+			hoverGlow = !"false".equals(e.getNewValue());
+		}
+		if (GROUP.equals(e.getGroup()) && ("hideMinimap".equals(e.getKey()) || "hideWorldMap".equals(e.getKey()) || "minimapToggleMenu".equals(e.getKey())))
 		{
 			hiddenNoteCheck = true;
 		}
@@ -4475,9 +4564,15 @@ public class SuperOrbsPlugin extends Plugin
 		if (!GROUP.equals(e.getGroup()))
 			return;
 		invalidateLayout();
-		String key = e.getKey();
-		// A delayed redraw can still own the native boxes several frames after a setting change.
-		// Ignore the anchors we save ourselves so the retry window always expires.
+		var key = e.getKey();
+		if ("lowHpPercent".equals(key) || "lowHpNotify".equals(key))
+			hpDirty = true;
+		if ("lowRunAt".equals(key) || "lowRunNotify".equals(key))
+			runDirty = true;
+		// A redraw after a change of any setting can still own the native boxes at script post. Retry each frame for a
+		// while (one frame is under a client tick, the game's script step, at high frame rates: live 2026-12-13, 237 fps),
+		// even if two changes cancel out before hiddenParts is sampled. Not for the spots the plugin stores itself
+		// (SuperOrbs...Anchor): a write of ours must never keep the retry going.
 		if (key != null && !key.startsWith("SuperOrbs") && !CORNER_CHECKED.equals(key))
 			settingChangeThrough = frameNo + RETRY_AFTER_FRAMES;
 		if ("resetColours".equals(key) && Boolean.parseBoolean(e.getNewValue()))
@@ -4485,12 +4580,21 @@ public class SuperOrbsPlugin extends Plugin
 			resetColours();
 			return;
 		}
+		if ("overheadIcons".equals(key))
+			syncOverheads();
 		if ("minimapToggleButton".equals(key))
 			syncMinimapEye();
 		if ("detachedMinimap".equals(key))
 		{
 			syncMinimapHandle();
+			if ("false".equals(e.getNewValue()) && !profileLoading() && configManager != null && started && configManager.getConfiguration(GROUP, MINIMAP_OPTION_MIGRATED) == null)
+			{
+				// switched off by the player on this build: kept off (migrateMinimapOption leaves a marked profile alone)
+				configManager.setConfiguration(GROUP, MINIMAP_OPTION_MIGRATED, "1");
+			}
 		}
+		if (MAP_KEY.equals(key))
+			readMinimapSpot();
 		if (started && ("reminderTint".equals(key) || "regenPotionBanner".equals(key)))
 			syncScreenCuesSafely();
 		if (started && ("prayerBar".equals(key) || "flickTrainer".equals(key)))
@@ -4561,6 +4665,51 @@ public class SuperOrbsPlugin extends Plugin
 	 */
 	/** Set once per profile when {@link #migrateMinimapOption} has run. */
 	static final String MINIMAP_OPTION_MIGRATED = "minimapMoveMigrated";
+	/**
+	 * Lubyx 2026-12-13: "Detached minimap" (Alt-drag the minimap) is on by default now, but RuneLite wrote the old
+	 * default (off) into every profile that ran an older build (ConfigManager.setDefaultConfiguration writes each unset
+	 * default at plugin start, client 1.13.9), so a new default alone would never reach them. Once per profile the stored
+	 * "off" becomes "on". A spot of the old handle saved while the option was off was never shown (the handle was not
+	 * there); it is forgotten first, so the minimap stays at the same pixels (characterized in
+	 * MinimapMoveGameToScreenTest). The profile is then marked, as it is when a player switches the option off on this
+	 * build, so an "off" chosen after the update stays off. Nothing is written when there is nothing to change.
+	 */
+	private synchronized void migrateMinimapOption()
+	{
+		if (configManager == null)
+			return;
+		var group = GROUP;
+		if (configManager.getConfiguration(group, MINIMAP_OPTION_MIGRATED) != null)
+			return;
+		boolean wasWritingPreset = writingPreset;
+		writingPreset = true;
+		try
+		{
+			String old = configManager.getConfiguration(group, "detachedMinimap");
+			if (old == null || !"false".equalsIgnoreCase(old.trim()))
+				return;
+			var handle = "SuperOrbsMinimap";
+			for (String field : new String[] {"_preferredLocation", "_preferredPosition", "_preferredSize", "_origin",
+											  "_originX", "_originY"})
+			{
+				if (rlSetting(handle + field) != null)
+				{
+					configManager.unsetConfiguration(RUNELITE_GROUP, handle + field);
+				}
+			}
+			for (String key : new String[] {handle + "CanvasAnchor", handle + "DragAnchor"})
+			{
+				if (configManager.getConfiguration(group, key) != null)
+					configManager.unsetConfiguration(group, key);
+			}
+			configManager.setConfiguration(group, MINIMAP_OPTION_MIGRATED, "1");
+			configManager.setConfiguration(group, "detachedMinimap", true);
+		}
+		finally
+		{
+			writingPreset = wasWritingPreset;
+		}
+	}
 
 	private synchronized void migrateShowIcons()
 	{
@@ -4757,25 +4906,19 @@ public class SuperOrbsPlugin extends Plugin
 		{
 			int due = metronome.poll(clock.getAsLong());
 			if (due == 0 || client == null)
-			{
 				return;
-			}
-			Failsafe.force("metronome");
-			if ((due & com.superorbs.prayer.Metronome.TICK) != 0 && config.metronomeTick())
+			force("metronome");
+			if ((due & Metronome.TICK) != 0 && config.metronomeTick())
 			{
-				int vol = com.superorbs.prayer.Metronome.volume(config.tickVolume());
+				int vol = Metronome.volume(config.tickVolume());
 				if (vol > 0)
-				{
-					client.playSoundEffect(com.superorbs.prayer.Metronome.TICK_SOUND, vol);
-				}
+					client.playSoundEffect(Metronome.TICK_SOUND, vol);
 			}
-			if ((due & com.superorbs.prayer.Metronome.TOCK) != 0 && config.metronomeTock())
+			if ((due & Metronome.TOCK) != 0 && config.metronomeTock())
 			{
-				int vol = com.superorbs.prayer.Metronome.volume(config.tockVolume());
+				int vol = Metronome.volume(config.tockVolume());
 				if (vol > 0)
-				{
-					client.playSoundEffect(com.superorbs.prayer.Metronome.TOCK_SOUND, vol);
-				}
+					client.playSoundEffect(Metronome.TOCK_SOUND, vol);
 			}
 		}
 		catch (RuntimeException | LinkageError ex)

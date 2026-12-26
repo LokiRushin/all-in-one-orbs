@@ -9,17 +9,6 @@ import java.util.function.*;
 import static com.superorbs.model.Orb.*;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
-import com.superorbs.layout.CanvasPlacement;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.Dimension;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.function.Function;
 
 /**
  * Keeps the single rings apart, frame by frame ({@link SingleSpots}). A ring that would lie on another one is moved
@@ -169,8 +158,66 @@ public final class SingleSettle
 		snapping = on;
 	}
 
+	/**
+	 * Owner 2026-12-13: the dropped minimap block snaps as a dragged face does ({@link #snap}): flush to a canvas edge
+	 * within reach (edges win), else flush beside or lined up with a face within reach, at 0 px.
+	 *
+	 * @param box the visible block where it was dropped
+	 * @param faces this plugin's faces shown now
+	 * @return the box's new top-left (kept on the canvas)
+	 */
+	public Point snapBox(Rectangle box, List<Rectangle> faces, int cw, int ch)
+	{
+		var f = Footprint.box(box.width, box.height);
+		var centre = new Point(box.x + f.centreX, box.y + f.centreY);
+		var c = snap(centre, f, faces, snapX, snapY, cw, ch);
+		return new Point(c.x - f.centreX, c.y - f.centreY);
+	}
+
 	// Automatic neighbours can make room. Only manually placed faces constrain a resize.
 	private Set<Orb> placedFaces = emptySet();
+	/** Snap only the moving end, keeping the other end fixed even at the canvas boundary. */
+	int resizeSpan(Orb orb, Rectangle face, Map<Orb, Rectangle> faces, boolean horizontal,
+				   boolean start, int requested, int extent)
+	{
+		int low = horizontal ? face.x : face.y;
+		int fixed = start ? low + (horizontal ? face.width : face.height) : low;
+		int available = start ? fixed : extent - fixed;
+		int reach = horizontal ? snapX : snapY;
+		List<Rectangle> targets = new ArrayList<>(snapTo);
+		for (Map.Entry<Orb, Rectangle> entry : faces.entrySet())
+		{
+			if (entry.getKey() != orb && placedFaces.contains(entry.getKey()))
+				targets.add(entry.getValue());
+		}
+		int result = requested;
+		int best = reach + 1;
+		int limit = available;
+		for (Rectangle r : targets)
+		{
+			int gap = horizontal ? max(r.y - face.y - face.height, face.y - r.y - r.height)
+								 : max(r.x - face.x - face.width, face.x - r.x - r.width);
+			if (gap > (horizontal ? snapY : snapX))
+				continue;
+			int near = horizontal ? r.x : r.y;
+			int far = near + (horizontal ? r.width : r.height);
+			// Stop before an overlapping neighbour would force the whole face to move.
+			int clearance = start ? fixed - far : near - fixed;
+			if (gap < 0 && clearance >= (horizontal ? face.width : face.height))
+				limit = min(limit, clearance);
+			for (int edge : new int[] {near, far})
+			{
+				int span = start ? fixed - edge : edge - fixed;
+				int distance = abs(span - requested);
+				if (span > 0 && span <= available && distance < best)
+				{
+					best = distance;
+					result = span;
+				}
+			}
+		}
+		return requested >= available - reach ? limit : min(limit, result);
+	}
 
 	/**
 	 * Owner, live 2026-12-12: a dragged bar or map control within {@code within} pixels of another face (or a side
@@ -278,44 +325,6 @@ public final class SingleSettle
 		}
 		long step = 4L * max(withinX, withinY) + 1;
 		return ((-overlaps * 64L + touches) * 64L + lined) * step;
-	}
-
-	/**
-	 * Owner, live 2026-12-12: a dragged bar within {@code within} pixels of another face (or a side panel edge) snaps
-	 * flush beside it, and the matching edge lines up (tops, bottoms, sides). Each axis snaps on its own, nearest first.
-	 */
-	static Point snap(Point centre, Footprint f, List<Rectangle> targets, int within, int cw, int ch)
-	{
-		Rectangle d = f.face(centre);
-		int bestX = within + 1;
-		int bestY = within + 1;
-		for (Rectangle t : targets)
-		{
-			int gapY = Math.max(0, Math.max(t.y - (d.y + d.height), d.y - (t.y + t.height)));
-			int gapX = Math.max(0, Math.max(t.x - (d.x + d.width), d.x - (t.x + t.width)));
-			if (gapY <= within)
-			{
-				for (int dx : new int[] {t.x + t.width - d.x, t.x - (d.x + d.width), t.x - d.x, t.x + t.width - (d.x + d.width)})
-				{
-					if (Math.abs(dx) < Math.abs(bestX))
-					{
-						bestX = dx;
-					}
-				}
-			}
-			if (gapX <= within)
-			{
-				for (int dy : new int[] {t.y + t.height - d.y, t.y - (d.y + d.height), t.y - d.y, t.y + t.height - (d.y + d.height)})
-				{
-					if (Math.abs(dy) < Math.abs(bestY))
-					{
-						bestY = dy;
-					}
-				}
-			}
-		}
-		Point out = new Point(centre.x + (Math.abs(bestX) <= within ? bestX : 0), centre.y + (Math.abs(bestY) <= within ? bestY : 0));
-		return SingleSpots.clamp(out, f, 0, cw, ch);
 	}
 
 	public boolean settleFootprints(List<SingleOrbOverlay> singles, Function<Orb, List<Dimension>> buttons,
@@ -435,9 +444,9 @@ public final class SingleSettle
 			wantCentre.put(o, new Point(r[1].x + (w.x - pref.x) + f.faceWidth / 2, r[1].y + (w.y - pref.y) + f.faceHeight / 2));
 		}
 		if ((!ready && drag == null) || wantCentre.isEmpty())
-		{
 			return !moves.isEmpty();
-		}
+		placedFaces = anchored;
+		fitLegacyColumn(wantCentre, feet, legacyBars, ch);
 		Map<Orb, List<Dimension>> sizes = new EnumMap<>(Orb.class);
 		Map<Orb, Integer> strips = new EnumMap<>(Orb.class);
 		for (Orb o : wantCentre.keySet())
@@ -527,12 +536,95 @@ public final class SingleSettle
 		return !moves.isEmpty();
 	}
 
+	/**
+	 * Old drags saved the painted box. On a shorter canvas the centre-anchored HP bar can run a few
+	 * pixels into bottom-anchored prayer. Reserve that space before the nearest-free search would
+	 * push prayer a whole column sideways. Leave larger conflicts and fresh drops to normal settling.
+	 */
+	private static void fitLegacyColumn(Map<Orb, Point> centres, Map<Orb, Footprint> feet,
+										Set<Orb> legacy, int height)
+	{
+		if (!legacy.contains(HP) || !legacy.contains(PRAYER))
+			return;
+		var top = feet.get(HP);
+		var hp = top.face(centres.get(HP));
+		var prayer = feet.get(PRAYER).face(centres.get(PRAYER));
+		int overlap = hp.y + hp.height - prayer.y;
+		if (hp.x != prayer.x || hp.width != prayer.width || prayer.y + prayer.height != height || overlap < 0 || overlap > top.inset().y || hp.y < overlap)
+		{
+			return;
+		}
+		// An odd legacy button was centred one pixel to the right of its face.
+		if (legacy.contains(SPEC))
+		{
+			var spec = feet.get(SPEC).face(centres.get(SPEC));
+			if (spec.x == hp.x + hp.width + 1 && spec.y + spec.height == hp.y && hp.width % 2 == 1)
+			{
+				centres.get(HP).translate(1, 0);
+				centres.get(PRAYER).translate(1, 0);
+			}
+		}
+		centres.get(HP).translate(0, -overlap);
+	}
+
 	private int joined = -1;
 	private Orb placed;
 	/** The player just dropped or resized this face: its new spot is saved. */
 	public void placed(Orb o)
 	{
 		placed = o;
+	}
+
+	/**
+	 * Owner live 2026-12-13: his window came back 6 pixels shorter and the prayer bar jumped a column left of the HP
+	 * bar it was placed under. Each saved spot hangs on the canvas edge (or centre) nearest to its own middle, so HP
+	 * hung on the centre and prayer on the bottom: flush on the canvas they were placed on, into each other on a
+	 * shorter one (where only a sideways spot is free at the edge) and apart on a taller one.
+	 *
+	 * <p>Faces placed flush stay together: when a face hanging on the centre along an axis lies flush against one
+	 * hanging on an edge, it is hung on that edge too, with every centre-hung face touching it (his compass, spec
+	 * and run bars against HP), each keeping its spot. Only where the player put them flush: a face just dropped or
+	 * resized, on this canvas; saved spots of a loaded profile, on a canvas size RuneLite's saved spot of either face
+	 * shows it was saved on. Faces that merely touch at some size in passing are left alone.
+	 */
+	public void join(List<SingleOrbOverlay> singles, Function<Orb, Footprint> feet, int cw, int ch)
+	{
+		Orb now = placed;
+		placed = null;
+		boolean loaded = joined != com.superorbs.layout.CanvasPlacement.loads;
+		joined = com.superorbs.layout.CanvasPlacement.loads;
+		if (now == null && !loaded)
+			return;
+		for (int axis = 0; axis < 2; axis++)
+		{
+			boolean v = axis == 1;
+			for (SingleOrbOverlay b : singles)
+			{
+				int edge = edge(b, feet, v);
+				if (edge != 0 && edge != 2)
+					continue;
+				for (SingleOrbOverlay f : singles)
+				{
+					if (edge(f, feet, v) != 1)
+						continue;
+					if ((b.anchorOrb() == now || f.anchorOrb() == now) && joins(b, f, feet, cw, ch, v))
+					{
+						hang(singles, feet, f, v, edge, cw, ch);
+						continue;
+					}
+					for (int s = 300; loaded && s < 4400; s++)
+					{
+						int w = v ? cw : s;
+						int h = v ? s : ch;
+						if ((f.savedAt(s, v) || b.savedAt(s, v)) && joins(b, f, feet, w, h, v))
+						{
+							hang(singles, feet, f, v, edge, w, h);
+							break;
+						}
+					}
+				}
+			}
+		}
 	}
 
 	/** {@link SingleOrbOverlay#dragEdge} of a face that snaps flush (a bar or a map control); -1 for a ring. */
@@ -563,6 +655,26 @@ public final class SingleSettle
 	{
 		return v ? (a.y + a.height == b.y || b.y + b.height == a.y) && min(a.x + a.width, b.x + b.width) > max(a.x, b.x)
 				 : (a.x + a.width == b.x || b.x + b.width == a.x) && min(a.y + a.height, b.y + b.height) > max(a.y, b.y);
+	}
+
+	private static void hang(List<SingleOrbOverlay> singles, Function<Orb, Footprint> feet, SingleOrbOverlay first,
+							 boolean v, int edge, int w, int h)
+	{
+		List<SingleOrbOverlay> group = new ArrayList<>(List.of(first));
+		for (int i = 0; i < group.size(); i++)
+		{
+			var a = face(group.get(i), feet, w, h);
+			for (SingleOrbOverlay s : singles)
+			{
+				if (group.contains(s) || edge(s, feet, v) != 1)
+					continue;
+				var r = face(s, feet, w, h);
+				if (flush(a, r, true) || flush(a, r, false))
+					group.add(s);
+			}
+		}
+		for (SingleOrbOverlay s : group)
+			s.reanchor(v, edge, w, h);
 	}
 
 	private Point snapDragged(Orb orb, Point pointer, Footprint f, List<Rectangle> faces, int cw, int ch)

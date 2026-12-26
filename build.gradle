@@ -33,6 +33,9 @@ tasks.withType(JavaCompile).configureEach {
 	options.release.set(11)
 }
 
+// the current tests are on the main branch; this release branch only carries the plugin's code
+sourceSets.test.java.srcDirs = []
+
 test {
 	systemProperty 'java.awt.headless', 'true'
 	systemProperty 'superorbs.testHooks', 'true'

@@ -4000,6 +4000,9 @@ public class SuperOrbsPlugin extends Plugin
 			log.debug("Unreadable spot for {}", overlay, e);
 			return null;
 		}
+		// dropped into one of RuneLite's snap corners: no canvas spot of its own, but RuneLite places it every frame
+		if (saved == null && rlSetting(overlay + "_preferredPosition") != null)
+			return DetachedMinimap.SavedSpot.of(new Point(), "SNAPPED", "", "");
 		return DetachedMinimap.SavedSpot.of(saved,
 			configManager.getConfiguration(RUNELITE_GROUP, overlay + "_origin"),
 			configManager.getConfiguration(RUNELITE_GROUP, overlay + "_originX"),

@@ -154,7 +154,7 @@ public final class SingleSpots
 	static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
 											Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
 											OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
-											Set<Orb> manual, List<Rectangle> autoAvoid,
+											List<Rectangle> placedAvoid, Set<Orb> manual, List<Rectangle> autoAvoid,
 											Set<Orb> legacyBars, Orb dropped,
 											java.util.function.Function<List<Rectangle>, Point> snap)
 	{
@@ -176,7 +176,8 @@ public final class SingleSpots
 				w = snap.apply(rings);
 			w = clamp(w, f, extra, cw, ch, byHand);
 			Near near = placed.near(o, f, byHand, legacyBars);
-			var at = free(w, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand,
+			var avoid = byHand ? placedAvoid : barsAvoid;
+			var at = free(w, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, avoid, byHand,
 						  near)
 						 ? w
 						 : null;
@@ -186,7 +187,7 @@ public final class SingleSpots
 				for (int i = 0; i < offs.length && at == null; i += 2)
 				{
 					var c = new Point(w.x + offs[i], w.y + offs[i + 1]);
-					if (free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, barsAvoid, byHand,
+					if (free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, avoid, byHand,
 							 near))
 					{
 						at = c;

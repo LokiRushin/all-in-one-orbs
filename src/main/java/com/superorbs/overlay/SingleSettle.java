@@ -125,10 +125,12 @@ public final class SingleSettle
 
 	/** @param footprint per orb, what it takes up: a round orb at its own size, or a bar (the Bars look) */
 	private List<Rectangle> barsAvoid = emptyList();
-	/** What bars (not orbs) also keep clear of in the next settles: the visible minimap. */
-	public void barsAvoid(List<Rectangle> parts)
+	private List<Rectangle> placedAvoid = emptyList();
+	/** What bars (not orbs) also keep clear of in the next settles: the minimap, for one the player placed only while it is shown. */
+	public void barsAvoid(List<Rectangle> parts, List<Rectangle> shown)
 	{
 		barsAvoid = parts;
+		placedAvoid = shown;
 	}
 
 	/** What the orbs we place (not the player) keep clear of: the open side panel (owner, live 2026-12-12). */
@@ -446,7 +448,7 @@ public final class SingleSettle
 			strips.put(o, below.applyAsInt(o));
 		}
 		List<Object> key = Arrays.asList(new ArrayList<>(order), new EnumMap<>(stuck), wantCentre, sizes, strips,
-										 feet, cw, ch, shape, gap, compass, controls, barsAvoid, EnumSet.copyOf(anchored.isEmpty() ? EnumSet.noneOf(Orb.class) : anchored), autoAvoid, legacyBars, lastDropped, snapTo, snapX, snapY);
+										 feet, cw, ch, shape, gap, compass, controls, barsAvoid, placedAvoid, EnumSet.copyOf(anchored.isEmpty() ? EnumSet.noneOf(Orb.class) : anchored), autoAvoid, legacyBars, lastDropped, snapTo, snapX, snapY);
 		Map<Orb, Point> settled;
 		if (key.equals(lastKey))
 		{
@@ -476,7 +478,7 @@ public final class SingleSettle
 			if (lastDropped != null && order.contains(lastDropped) && !first.contains(lastDropped))
 				first.add(lastDropped);
 			settled = SingleSpots.settleFootprints(first, wantCentre, sizes, feet, strips, cw, ch, shape, gap, compass,
-												   controls, barsAvoid, anchored, autoAvoid, legacyBars, lastDropped,
+												   controls, barsAvoid, placedAvoid, anchored, autoAvoid, legacyBars, lastDropped,
 												   rings -> snapDragged(dragged, pointer, feet.get(dragged), rings, cw, ch));
 			lastKey = key;
 			lastResult = settled;

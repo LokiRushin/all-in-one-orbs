@@ -3559,6 +3559,8 @@ public class SuperOrbsPlugin extends Plugin
 	 */
 	/** The round minimap's cover the last time it was shown, and the canvas width then (see steadyMinimapCover). */
 	private List<Rectangle> shownMinimapCover;
+	/** The minimap is there now: the cover is not a remembered one. */
+	private boolean minimapCovers;
 	private int shownMinimapCanvasWidth;
 	private int shownMinimapMode;
 
@@ -3570,6 +3572,7 @@ public class SuperOrbsPlugin extends Plugin
 	private List<Rectangle> steadyMinimapCover(GameParts g, int width)
 	{
 		List<Rectangle> now = NativeOrbs.minimapCover(g.minimaps());
+		minimapCovers = !now.isEmpty();
 		int mode = !client.isResized() ? 0 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0 ? 1 : 2;
 		if (!now.isEmpty())
 		{
@@ -3658,9 +3661,10 @@ public class SuperOrbsPlugin extends Plugin
 		// hidden starts from that layout's own defaults
 		if (!barsNow)
 			shownMinimapCover = null;
-		// bars keep off the visible minimap as well (read only in Bars: the rings' frames are unchanged)
-		singleSettle.barsAvoid(barsNow && gameParts != null ? steadyMinimapCover(gameParts, width)
-															: emptyList());
+		// bars keep off the visible minimap as well (read only in Bars: the rings' frames are unchanged); once it is
+		// hidden only the default spots still do, a bar the player placed goes back to its own place
+		var cover = barsNow && gameParts != null ? steadyMinimapCover(gameParts, width) : Collections.<Rectangle>emptyList();
+		singleSettle.barsAvoid(cover, minimapCovers ? cover : Collections.emptyList());
 		var panel = sidePanel();
 		List<Rectangle> panelList = panel == null ? emptyList() : List.of(panel);
 		singleSettle.autoAvoid(panelList);

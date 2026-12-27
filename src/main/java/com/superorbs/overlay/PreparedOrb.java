@@ -84,7 +84,10 @@ final class PreparedOrb
 		var disc = plan.get(orb);
 		if (disc == null)
 			return false;
+		var was = cuts;
 		cuts = cuts(disc, plan);
+		if (!java.util.Arrays.equals(was, cuts))
+			lastState = null; // the picture holds the old cuts
 		boolean painting = false;
 		try
 		{
@@ -99,7 +102,7 @@ final class PreparedOrb
 			boolean markSpot = true;
 			try
 			{
-				hoverLevel = hover.level(orb);
+				hoverLevel = st.hidden ? 0 : hover.level(orb);
 				markSpot = hover.marksLiveSpot(orb);
 				glows = hover.glows();
 				keepOut = hover.keepOut();
@@ -146,7 +149,11 @@ final class PreparedOrb
 			y = disc.y + disc.height / 2 - pad;
 			this.plan = plan;
 			shape = st.shape;
-			if (bar != null)
+			if (st.hidden)
+			{
+				// the picture stays empty
+			}
+			else if (bar != null)
 			{
 				// the whole bar clicks (the game's button follows the pointer on it): no spot to mark, the halo says live
 				var face = new Rectangle(barInset.x, barInset.y, bar.width, bar.height);
@@ -159,7 +166,7 @@ final class PreparedOrb
 			}
 			try
 			{
-				if (bar != null)
+				if (bar != null || st.hidden)
 				{
 					// drawn with the bar above
 				}
@@ -178,6 +185,12 @@ final class PreparedOrb
 			{
 				report(LOG, "the hover cue", failure);
 			}
+			// the neighbours' side of the gap is cleared here once, not clipped away again in every frame
+			pixels.setComposite(AlphaComposite.Clear);
+			int left = bar != null ? barInset.x : pad - disc.width / 2;
+			int top = bar != null ? barInset.y : pad - disc.height / 2;
+			for (var c : cuts)
+				pixels.fillRect(c.x + left, c.y + top, c.width, c.height);
 			preparedState = st;
 			lastState = !forcing() ? st : null;
 			lastScale = scale;
@@ -266,10 +279,10 @@ final class PreparedOrb
 		return new int[] {-B, B};
 	}
 
-	/** The graphics without the cuts and the game's tooltips (none: as given). */
+	/** The graphics without the cuts (the picture has them already, the hover glow not) and the game's tooltips. */
 	private Graphics2D clip(Graphics2D g, int fx, int fy, int ox, int oy)
 	{
-		if (cuts.length + keepOut.length == 0)
+		if ((glowLevel() == 0 ? 0 : cuts.length) + keepOut.length == 0)
 			return g;
 		var a = new java.awt.geom.Area(new Rectangle(-B, -B, 2 * B, 2 * B));
 		for (var c : cuts)

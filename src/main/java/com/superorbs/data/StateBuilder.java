@@ -11,26 +11,6 @@ import java.util.*;
 import java.util.function.Supplier;
 import static com.superorbs.Failsafe.*;
 import static java.lang.Math.*;
-import com.superorbs.Failsafe;
-import com.superorbs.model.CentreText;
-import com.superorbs.model.Fractions;
-import com.superorbs.model.HpCondition;
-import com.superorbs.model.Lane;
-import com.superorbs.model.NumberColour;
-import com.superorbs.model.Orb;
-import com.superorbs.model.OrbLook;
-import com.superorbs.model.OuterLane;
-import com.superorbs.model.Palette;
-import com.superorbs.model.PrayerTextMode;
-import com.superorbs.model.RunRingMode;
-import com.superorbs.prayer.DoseGhost;
-import com.superorbs.prayer.FlickClock;
-import com.superorbs.prayer.FlickLineRule;
-import com.superorbs.prayer.FlickTrainer;
-import com.superorbs.prayer.PrayerAlerts;
-import com.superorbs.prayer.ReminderRegions;
-import java.util.Optional;
-import java.util.OptionalDouble;
 
 /**
  * Turns a {@link Vitals} reading and the settings into what each orb shows (spec section 4, "How states show
@@ -250,36 +230,6 @@ public final class StateBuilder implements OrbStateSource
 			break;
 		default:
 			return 0;
-		}
-		// HP flashes again on every further drop; prayer too once it is down to 3 points or fewer (I3)
-		boolean refire = o == Orb.HP || (o == Orb.PRAYER && value <= PRAYER_LAST_POINTS);
-		return flashes[o.ordinal()].update(nowMs, on, low, value, config.reducedMotion(), refire);
-	}
-
-	private int flashPhase(Orb o, Vitals v, long nowMs)
-	{
-		boolean on;
-		boolean low;
-		int value;
-		switch (o)
-		{
-			case HP:
-				on = config.lowHpFlash();
-				low = lowHp(v.hp, v.hpMax, config.lowHpPercent());
-				value = v.hp;
-				break;
-			case PRAYER:
-				on = config.lowPrayerFlash();
-				low = lowPrayer(v.prayer, v.prayerMax, config.lowPrayerAt());
-				value = v.prayer;
-				break;
-			case RUN:
-				on = config.lowRunFlash();
-				low = lowRun(v.runEnergy, config.lowRunAt());
-				value = v.runEnergy;
-				break;
-			default:
-				return 0;
 		}
 		// HP flashes again on every further drop; prayer too once it is down to 3 points or fewer (I3)
 		boolean refire = o == Orb.HP || (o == Orb.PRAYER && value <= PRAYER_LAST_POINTS);

@@ -10,17 +10,6 @@ import java.util.Map;
 import java.util.function.*;
 import net.runelite.client.ui.overlay.*;
 import static java.util.Collections.*;
-import com.superorbs.SuperOrbsConfig;
-import com.superorbs.model.Orb;
-import com.superorbs.render.OrbPainter;
-import java.awt.Dimension;
-import java.awt.Graphics2D;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.Collections;
-import net.runelite.client.ui.overlay.Overlay;
-import net.runelite.client.ui.overlay.OverlayLayer;
-import net.runelite.client.ui.overlay.OverlayPosition;
 
 /** One orb as its own movable overlay (used when grouping is off). */
 public class SingleOrbOverlay extends Overlay implements OrbBounds
@@ -124,6 +113,48 @@ public class SingleOrbOverlay extends Overlay implements OrbBounds
 	private Rectangle resizeFace;
 	private Dimension lastRequest;
 	private boolean left, top;
+	public void updateResize(Rectangle previous, int width, int height, SingleSettle settle,
+							 Map<Orb, Rectangle> faces)
+	{
+		var request = getPreferredSize();
+		var pref = getPreferredLocation();
+		var last = rendered;
+		if (request == null || !bars() || pref == null || last == null || previous == null)
+		{
+			resizeFace = null;
+			lastRequest = null;
+			return;
+		}
+		if (request.equals(lastRequest) && last[0].equals(pref))
+			return;
+		if (lastRequest == null || request.width != lastRequest.width)
+			left = pref.x != last[0].x;
+		if (lastRequest == null || request.height != lastRequest.height)
+			top = pref.y != last[0].y;
+		lastRequest = new Dimension(request);
+		var size = new Dimension(request);
+		if (size.width != previous.width)
+		{
+			size.width = settle.resizeSpan(orb, previous, faces, true, left, size.width, width);
+		}
+		if (size.height != previous.height)
+		{
+			size.height = settle.resizeSpan(orb, previous, faces, false, top, size.height, height);
+		}
+		var values = settings(size);
+		var actual = BarGeometry.face(orb, values[0], values[1],
+									  BarSizes.scale(config));
+		resizeFace = new Rectangle(previous.x + (left ? previous.width - actual.width : 0),
+								   previous.y + (top ? previous.height - actual.height : 0), actual.width, actual.height);
+	}
+
+	public void finishResize(int width, int height)
+	{
+		if (resizeFace != null && canvasPlacement != null)
+			canvasPlacement.saveResize(resizeFace, width, height);
+		resizeFace = null;
+		lastRequest = null;
+	}
 
 	/** What this orb takes up now: an orb at its own size, or the bar (its resize while one is under way). */
 	private Footprint footprint(boolean asBar, double scale)

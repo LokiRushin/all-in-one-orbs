@@ -46,6 +46,7 @@ public enum Feature
 	LOW_PRAYER_RIM("lowPrayerRim", "prayer", "---"),
 	LOW_HP_NOTIFY("lowHpNotify", "alerts", "---"),
 	LOW_RUN_NOTIFY("lowRunNotify", "alerts", "---"),
+	PRAYER_DOSE_PREVIEW("prayerDosePreview", "prayer", "---"),
 	LOW_PRAYER_NOTIFY("lowPrayerNotify", "alerts", "--x"),
 	QUICK_PRAYER_REMINDER("quickPrayerReminder", "alerts", "--x"),
 	REMINDER_TINT("reminderTint", "alerts", "---"),

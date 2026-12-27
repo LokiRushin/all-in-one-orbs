@@ -1,10 +1,11 @@
 package com.superorbs.overlay;
 
-import com.superorbs.model.Orb;
+import com.superorbs.model.*;
 import com.superorbs.render.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.util.Map;
+import java.util.*;
+import java.util.List;
 import java.util.function.Predicate;
 import static com.superorbs.Failsafe.*;
 import static com.superorbs.render.OrbPainter.*;
@@ -56,6 +57,9 @@ final class PreparedOrb
 	/** How many times the picture was painted (tests check that an unchanged orb reuses it). */
 	int repaints;
 
+	/** One of the orbs that stand and move as a group. */
+	boolean group;
+
 	PreparedOrb(Orb orb)
 	{
 		this.orb = orb;
@@ -68,10 +72,10 @@ final class PreparedOrb
 
 	Rectangle labelBounds(Rectangle disc, long frame)
 	{
-		if (drawnFrame != frame || disc == null || label == null || barFace != null)
+		if (drawnFrame != frame || disc == null || label == null)
 			return null;
 		var bounds = new Rectangle(label);
-		bounds.translate(disc.x + disc.width / 2 - pad, disc.y + disc.height / 2 - pad);
+		bounds.translate(disc.x - faceNow.x, disc.y - faceNow.y);
 		return bounds;
 	}
 
@@ -112,10 +116,12 @@ final class PreparedOrb
 				report(LOG, "the hover cue", failure);
 			}
 			var bar = st.shape == OrbShape.BAR && !orb.isMapControl() ? disc.getSize() : null;
-			var labelPlan = st.secondLine.isEmpty() || bar != null ? null : plan;
+			boolean beside = st.numberPlace != NumberPlace.INSIDE && !st.hidden && !st.text.isEmpty();
+			var labelPlan = !beside && (st.secondLine.isEmpty() || bar != null) ? null : plan;
+			var room = beside ? hover.numberRoom() : null;
 			// Fable review O6: with reduced motion the rim does not breathe (its alpha is fixed), so the picture is still
 			boolean still = st.breathing == OrbState.Breathing.NONE || reducedMotion;
-			if (still && lastScale == scale && lastHover == hoverLevel && lastMarkSpot == markSpot && lastReducedMotion == reducedMotion && lastLabelStrip == labelStrip && st.sameVisuals(lastState) && java.util.Objects.equals(labelPlan, lastLabelPlan) && java.util.Objects.equals(bar, lastBarFace) && !forcing())
+			if (still && lastScale == scale && lastHover == hoverLevel && lastMarkSpot == markSpot && lastReducedMotion == reducedMotion && lastLabelStrip == labelStrip && st.sameVisuals(lastState) && java.util.Objects.equals(labelPlan, lastLabelPlan) && java.util.Objects.equals(bar, lastBarFace) && java.util.Objects.equals(room, lastRoom) && !forcing())
 			{
 				readyFrame = frame;
 				return true;
@@ -126,13 +132,19 @@ final class PreparedOrb
 			pad = pad(scale);
 			int width = 2 * pad;
 			int height = width + (labelStrip ? labelStrip(scale) : 0);
+			// room in the picture for a number beside the face; the face stays its middle
+			int more = beside ? besideRoom(st, scale) : 0;
+			pad += more;
+			width += 2 * more;
+			height += 2 * more;
 			barFace = bar;
 			if (bar != null)
 			{
 				var box = BarGeometry.box(bar, scale);
 				barInset = BarGeometry.inset(bar, scale);
-				width = box.width;
-				height = box.height;
+				barInset.translate(more, more);
+				width = box.width + 2 * more;
+				height = box.height + 2 * more;
 			}
 			if (image == null || image.getWidth() != width || image.getHeight() != height)
 			{
@@ -149,6 +161,13 @@ final class PreparedOrb
 			y = disc.y + disc.height / 2 - pad;
 			this.plan = plan;
 			shape = st.shape;
+			faceNow = bar != null ? new Rectangle(barInset.x, barInset.y, bar.width, bar.height) : new Rectangle(pad - disc.width / 2, pad - disc.height / 2, disc.width, disc.height);
+			// measured first (a place without room keeps the number inside), painted last: over the cuts, and never faded
+			int font = beside ? besideFont(st, room, scale) : -1;
+			var number = font < 0 ? null : numberBoxes(st, orb, faceNow, scale)[font];
+			var all = st;
+			if (number != null)
+				st = numberGone(st, bar, scale);
 			if (st.hidden)
 			{
 				// the picture stays empty
@@ -156,8 +175,7 @@ final class PreparedOrb
 			else if (bar != null)
 			{
 				// the whole bar clicks (the game's button follows the pointer on it): no spot to mark, the halo says live
-				var face = new Rectangle(barInset.x, barInset.y, bar.width, bar.height);
-				BarPainter.paint(pixels, st, face, scale, now, reducedMotion, hoverLevel == 3);
+				BarPainter.paint(pixels, st, faceNow, scale, now, reducedMotion, hoverLevel == 3);
 			}
 			else
 			{
@@ -191,8 +209,15 @@ final class PreparedOrb
 			int top = bar != null ? barInset.y : pad - disc.height / 2;
 			for (var c : cuts)
 				pixels.fillRect(c.x + left, c.y + top, c.width, c.height);
-			preparedState = st;
-			lastState = !forcing() ? st : null;
+			if (number != null)
+			{
+				pixels.setComposite(AlphaComposite.SrcOver);
+				paintBeside(pixels, all, number, font, scale);
+				label = label == null ? number : label.union(number);
+			}
+			preparedState = all;
+			lastState = !forcing() ? all : null;
+			lastRoom = room;
 			lastScale = scale;
 			lastReducedMotion = reducedMotion;
 			lastLabelStrip = labelStrip;
@@ -214,6 +239,55 @@ final class PreparedOrb
 		{
 			this.plan = null;
 		}
+	}
+
+	private List<Rectangle> lastRoom;
+	private Rectangle faceNow;
+
+	/**
+	 * The font for a number beside the face, the biggest with room for it; -1: inside. The orbs of a group do it together:
+	 * all their numbers are outside in one size, or all inside; of a group of bars, those with room for the smallest.
+	 */
+	private int besideFont(OrbState s, List<Rectangle> room, double scale)
+	{
+		Map<Orb, Rectangle[]> boxes = new java.util.EnumMap<>(Orb.class);
+		plan.forEach((o, face) -> boxes.put(o, numberBoxes(s, o, face, scale)));
+		int last = boxes.get(orb).length - 1;
+		for (int i = 0; i <= last; i++)
+		{
+			boolean all = besideFits(orb, boxes, i, room, scale);
+			for (Orb o : boxes.keySet())
+				all = all && (!group || o == orb || o.isMapControl() || besideFits(o, boxes, i, room, scale) || barFace != null && !besideFits(o, boxes, last, room, scale));
+			if (all)
+				return i;
+		}
+		return -1;
+	}
+
+	/** That orb's number in this font: on the canvas, off open interfaces and every other orb, and off where a number stands beside them. */
+	private boolean besideFits(Orb o, Map<Orb, Rectangle[]> boxes, int font, List<Rectangle> room, double scale)
+	{
+		var at = boxes.get(o)[font];
+		for (int i = 0; i < room.size(); i++)
+		{
+			if (i == 0 ? !room.get(0).contains(at) : room.get(i).intersects(at))
+				return false;
+		}
+		for (var e : plan.entrySet())
+		{
+			if (e.getKey() == o)
+				continue;
+			var reach = new Rectangle(e.getValue());
+			boolean isBar = barFace != null && !e.getKey().isMapControl();
+			// beside a bar there is only its warning glow; a ring has its lanes there, and its time may stand under it
+			int margin = isBar ? 2 : outerMargin(reach);
+			reach.grow(margin, margin);
+			if (barFace == null && !e.getKey().isMapControl())
+				reach.height += pad(scale) + labelStrip(scale) - rimEnd(scale);
+			if (reach.intersects(at) || boxes.get(e.getKey())[font].intersects(at))
+				return false;
+		}
+		return true;
 	}
 
 	private boolean labelFits(Rectangle label)
@@ -279,10 +353,10 @@ final class PreparedOrb
 		return new int[] {-B, B};
 	}
 
-	/** The graphics without the cuts (the picture has them already, the hover glow not) and the game's tooltips. */
-	private Graphics2D clip(Graphics2D g, int fx, int fy, int ox, int oy)
+	/** The graphics without the game's tooltips and, for the hover glow, the cuts (the picture has them already, but for its number). */
+	private Graphics2D clip(Graphics2D g, Rectangle[] cuts, int fx, int fy, int ox, int oy)
 	{
-		if ((glowLevel() == 0 ? 0 : cuts.length) + keepOut.length == 0)
+		if (cuts.length + keepOut.length == 0)
 			return g;
 		var a = new java.awt.geom.Area(new Rectangle(-B, -B, 2 * B, 2 * B));
 		for (var c : cuts)
@@ -298,7 +372,8 @@ final class PreparedOrb
 	{
 		if (target == null || readyFrame != frame)
 			return false;
-		var graphics = clip(g0, target.x - originX, target.y - originY, originX, originY);
+		var graphics = clip(g0, new Rectangle[0], target.x - originX, target.y - originY, originX, originY);
+		var glow = glowLevel() == 0 ? graphics : clip(graphics, cuts, target.x - originX, target.y - originY, originX, originY);
 		try
 		{
 			if (barFace != null)
@@ -306,7 +381,7 @@ final class PreparedOrb
 				var face = new Rectangle(target.x - originX, target.y - originY, target.width, target.height);
 				try
 				{
-					BarPainter.paintHoverGlow(graphics, preparedState, face, lastScale, glowLevel());
+					BarPainter.paintHoverGlow(glow, preparedState, face, lastScale, glowLevel());
 				}
 				catch (RuntimeException | LinkageError failure)
 				{
@@ -323,7 +398,7 @@ final class PreparedOrb
 			int cy = target.y + target.height / 2 - originY;
 			try
 			{
-				paintHoverGlow(graphics, preparedState, cx, cy, lastScale, glowLevel());
+				paintHoverGlow(glow, preparedState, cx, cy, lastScale, glowLevel());
 			}
 			catch (RuntimeException | LinkageError failure)
 			{
@@ -341,6 +416,8 @@ final class PreparedOrb
 		}
 		finally
 		{
+			if (glow != graphics)
+				glow.dispose();
 			if (graphics != g0)
 				graphics.dispose();
 		}

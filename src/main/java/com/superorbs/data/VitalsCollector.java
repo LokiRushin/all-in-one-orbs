@@ -214,20 +214,12 @@ public final class VitalsCollector
 
 		// special attack: the clock holds at 0 while full
 		int spec = client.getVarpValue(VarPlayerID.SA_ENERGY);
-		if (spec >= SPEC_FULL)
-		{
-			specRegen.zero(lightbearer);
-		}
-		else
-		{
+		if (spec < SPEC_FULL)
 			specRegen.tick(lightbearer, true);
-		}
 		if (lastSpec >= 0 && spec - lastSpec == SPEC_STEP)
-		{
 			specRegen.observedRegen();
-			if (spec >= SPEC_FULL)
-				specRegen.zero(lightbearer);
-		}
+		if (spec >= SPEC_FULL)
+			specRegen.zero(lightbearer);
 		lastSpec = spec;
 
 		// poison: tick first, then the hit seen this tick resyncs it
@@ -378,10 +370,7 @@ public final class VitalsCollector
 	{
 		if (e.getContainerId() == InventoryID.WORN)
 		{
-			var worn = e.getItemContainer();
-			equipmentDue = worn == null;
-			if (worn != null)
-				readEquipment(worn);
+			sampleEquipment(e.getItemContainer());
 		}
 		else if (e.getContainerId() == InventoryID.INV)
 		{
@@ -467,7 +456,11 @@ public final class VitalsCollector
 	 */
 	public void sampleEquipment()
 	{
-		var worn = client.getItemContainer(InventoryID.WORN);
+		sampleEquipment(client.getItemContainer(InventoryID.WORN));
+	}
+
+	private void sampleEquipment(ItemContainer worn)
+	{
 		equipmentDue = worn == null;
 		if (worn != null)
 			readEquipment(worn);
@@ -674,7 +667,7 @@ public final class VitalsCollector
 		int energy = client.getEnergy();
 		int spec = client.getVarpValue(VarPlayerID.SA_ENERGY) / 10;
 		var b = Vitals.builder().frame(frame).hp(hp, hpMax).prayer(points, pointsMax).run(energy / 100, false).runRaw(energy).spec(spec, false);
-		b.warming = validTicks < 2;
+		b.v.warming = validTicks < 2;
 		b.capeHeals(healingCape && !Boolean.TRUE.equals(lastRapidHeal));
 		guard("the equipment read", () -> {
 			if (equipmentDue)
@@ -701,7 +694,7 @@ public final class VitalsCollector
 		guard("the stamina", () -> {
 			boolean stamina = client.getVarbitValue(STAMINA_ACTIVE) == 1;
 			b.stamina(stamina, stamina ? staminaProgress() : 0);
-			b.runTicksLeft = runTicksLeft;
+			b.v.runTicksLeft = runTicksLeft;
 		});
 		guard("the soulreaper stacks", () -> b.soulreaper(soulreaper, client.getVarpValue(VarPlayerID.SOULREAPER_STACKS)));
 		guard("the rondache charges", () -> b.rondache(rondache, client.getVarbitValue(RONDACHE_CHARGES)));
@@ -730,7 +723,7 @@ public final class VitalsCollector
 			if (dose > 0)
 			{
 				boolean w = wrenchWorn || (inventoryFlags & DoseGhost.WRENCH) != 0;
-				b.doseName = dose == DoseGhost.restorePerDose(pointsMax, inventoryFlags & DoseGhost.SANFEW, w) ? "Sanfew serum" : (inventoryFlags & DoseGhost.HAS_BLIGHTED) != 0 ? "Blighted super restore"
+				b.v.doseName = dose == DoseGhost.restorePerDose(pointsMax, inventoryFlags & DoseGhost.SANFEW, w) ? "Sanfew serum" : (inventoryFlags & DoseGhost.HAS_BLIGHTED) != 0 ? "Blighted super restore"
 																															  : (inventoryFlags & DoseGhost.SUPER_RESTORE) != 0	 ? "Super restore"
 																															  : (inventoryFlags & DoseGhost.HAS_EGNIOL) != 0	 ? "Egniol potion"
 																																												 : "Prayer potion";

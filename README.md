@@ -51,7 +51,7 @@ Every setting has a tooltip that says what it does and its default. The sections
 | Section | What is in it |
 | --- | --- |
 | Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel**, **Hide orbs when idle**, **Detached minimap** and **Snap when dragging**. |
-| Look | Choose Rings, Classic, Square, Rounded Square or Bars. Each bar has a length, width, rail side and rail gap setting (**Hitpoints bar length**, **Hitpoints bar width**, **Hitpoints bar rail side**, **Hitpoints bar rail gap** and the same for prayer, run and special attack). Rings and both square looks support **Ring thickness** and **Rim** (Dark, Silver or None). The square looks draw their own compass, chosen with **Compass face** (Needle, Letters ring, or Game image: the game's or your resource pack's compass art). **Full colour**, **Low colour** and **Smooth fade** for the numbers. **Show percent instead of number**, **Dim when switched off**, **Show orb icons** (Off, Inside or Inside at the top; for orbs and bars), **Hover glow** (status orbs and bars only) and **Reduced motion**. |
+| Look | Choose Rings, Classic, Square, Rounded Square or Bars. Each bar has a direction, length, width, rail side and rail gap setting (**Hitpoints bar direction**, **Hitpoints bar length**, **Hitpoints bar width**, **Hitpoints bar rail side**, **Hitpoints bar rail gap** and the same for prayer, run and special attack). Rings and both square looks support **Ring thickness** and **Rim** (Dark, Silver or None). The square looks draw their own compass, chosen with **Compass face** (Needle, Letters ring, or Game image: the game's or your resource pack's compass art). **Full colour**, **Low colour** and **Smooth fade** for the numbers. **Show percent instead of number**, **Dim when switched off**, **Show orb icons** (Off, Inside or Inside at the top; for orbs and bars), **Hover glow** (status orbs and bars only) and **Reduced motion**. |
 | Compass | **Click a wedge to face it** (left-click a quarter of the compass ring), **Wedges follow the compass** (off: north stays at the top, a rim mark shows true north), **Wedge lines** (Always, On hover, Never), **Shade the hovered wedge**, their colours, **All four letters** and the letter colours. |
 | Hitpoints | **Hitpoint regen ring**, **Low hitpoints flash** with **Low hitpoints at**, an optional pulse, the **Next poison/venom hit line**, poison, venom and disease colours, **Colour by health** and the **Hitpoints hover tooltip**. |
 | Prayer | **Drain progress ring**, **Steady highlight while flicking**, **Flick line** (colour, always on), **Flick dot**, **Dose ghost line**, **Regen-potion interval line**, **Prayer time line**, **Low prayer flash** with **Low prayer at**, an optional pulse, the **Prayer hover tooltip**, the **Quick prayer preview** with **Quick prayer preview position**, the **Flick trainer** and the **Prayer bar above player**. |
@@ -78,10 +78,20 @@ An icon more than about 40% covered may keep its badge. Overlapping icons can le
 one behind. Where a badge covered a health bar, hitsplat or a later scene overlay, the scene can show through
 instead. The two narrow arrows can be hard to see against dark ground.
 
+### See-through orbs
+
+**Opacity** (under **Look**, 100% by default) lets the scene show through the orbs, the bars and the compass this plugin
+draws, down to 20%. Numbers stay solid. An orb shows at full strength while it is low, poisoned, diseased or armed (special
+attack), for a reminder or a restore preview, under the mouse or its own menu, and while you hold Alt. The world map and XP buttons are the game's own and stay as they are.
+
 ### Prayer helpers
 
 - **Flick line**: a line sweeps across the prayer orb once per game tick while you pray. **Flick dot**: a dot at the
   top of the ring lights at the start of each tick.
+- **Number size** (under **Look**): *Small*, *Normal* or *Large*, always in the game's own sharp font. *Large* takes the
+  biggest size that fits; *Small* only differs at an orb size of 200%.
+- **Number place** (under **Look**): *Inside* the orb or bar, or *Above*, *Below*, *Left* or *Right* of it. Nothing moves to make
+  room: at the window's edge, or with another orb or an open window in the way, the number stays inside. With the number below, a time stands inside. Grouped orbs do this together in one size; of grouped bars, those with room for it.
 - **Restore preview** (under **Look**, off by default): hover food or a potion in the inventory and the matching orb or bar shows
   in a lighter colour how far it would fill you. On a full orb an over-heal shows as a band of its size at the top. The
   numbers are RuneLite's own food and potion table, whether its Item Stats plugin is on or off.
@@ -108,7 +118,10 @@ instead. The two narrow arrows can be hard to see against dark ground.
 ### Bars
 
 **Look** set to *Bars* turns the status orbs into bars: hitpoints and prayer stand upright, run and special attack
-lie flat. The fill moves continuously, the number sits in the middle, and a slim rail (left of the upright bars, under the flat ones) carries the
+lie flat. A bar's direction setting, such as **Hitpoints bar direction**, stands it up or lays it down: a standing bar fills
+upwards, a lying one to the right, and its length stays the long side. A dragged bar turns on its top-left corner, others
+round their place at the game's orb; switching back puts it exactly where it was. A rail on its default side turns along (left of a
+standing bar, under a lying one); any other side you pick stays that side. The fill moves continuously, the number sits in the middle, and a slim rail (left of the upright bars, under the flat ones) carries the
 ring's timer (hitpoint regen, prayer drain, the run and spec timers). Each bar's rail can go on any side with its
 rail side setting, such as **Hitpoints bar rail side** (on the bar's long sides it runs along the bar, on its ends
 across it), and **Hitpoints bar rail gap** sets the space between rail and bar (0 to 10 pixels, 0 makes them touch).
@@ -118,8 +131,8 @@ while one is on. The compass keeps the Square look; the world map and XP buttons
 
 Each bar's size comes from its length and width settings, such as **Prayer bar length** and **Prayer bar width**
 (times **UI scale**). With **Move orbs as a group** off, each bar is its own overlay: hold Alt and drag a bar's edge to resize it, and the new size is saved
-to those settings. In the group, the upright bars stand side by side with the compass and world map, and the flat
-bars are stacked below; **Order** applies within each part.
+to those settings. In the group, the bars that stand are side by side with the compass and world map, and those that
+lie are stacked below; **Order** applies within each part.
 
 Clicks work as on the orbs, on the whole bar: the game's own orb button is sized to the bar, so a click anywhere on
 a bar toggles quick prayers, run or the special attack, or offers Cure for hitpoints, from the first click. The

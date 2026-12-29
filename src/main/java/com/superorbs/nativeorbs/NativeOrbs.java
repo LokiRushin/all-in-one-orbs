@@ -1147,21 +1147,34 @@ public class NativeOrbs
 		return failing;
 	}
 
+	/** @param exact the XP and world map buttons at their own size, as the check after placing finds them */
+	public List<Dimension> buttonSizes(Orb o, Rectangle ring, boolean exact)
+	{
+		return exact && (o == Orb.XP_ORB || o == Orb.WORLD_MAP) ? mapOrbs.ownSize(o) : buttonSizes(o, ring);
+	}
+
 	/** Where the buttons of these sizes sit when centred on the ring (made no bigger than its bounding square). */
 	public static List<Rectangle> clickBoxesAt(Rectangle ring, List<Dimension> sizes)
 	{
+		List<Dimension> fitted = new ArrayList<>();
+		if (sizes != null)
+			sizes.forEach(d -> fitted.add(new Dimension(min(d.width, ring.width), min(d.height, ring.height))));
+		return buttonsAt(ring, fitted);
+	}
+
+	/** Centred on the ring and kept inside it (as the game's button is placed); one bigger than the ring reaches past every side. */
+	public static List<Rectangle> buttonsAt(Rectangle ring, List<Dimension> sizes)
+	{
 		List<Rectangle> out = new ArrayList<>();
-		if (sizes == null)
-			return out;
 		for (Dimension d : sizes)
 		{
-			// the button is made no bigger than the ring's bounding square when it is placed
-			int w = min(d.width, ring.width);
-			int h = min(d.height, ring.height);
-			// centred, kept inside the ring (as the game's button is placed)
-			int x = max(ring.x, min(ring.x + ring.width - w, (int) round(ring.getCenterX()) - w / 2));
-			int y = max(ring.y, min(ring.y + ring.height - h, (int) round(ring.getCenterY()) - h / 2));
-			out.add(new Rectangle(x, y, w, h));
+			int x = (int) round(ring.getCenterX()) - d.width / 2;
+			int y = (int) round(ring.getCenterY()) - d.height / 2;
+			if (d.width <= ring.width)
+				x = max(ring.x, min(ring.x + ring.width - d.width, x));
+			if (d.height <= ring.height)
+				y = max(ring.y, min(ring.y + ring.height - d.height, y));
+			out.add(new Rectangle(x, y, d.width, d.height));
 		}
 		return out;
 	}

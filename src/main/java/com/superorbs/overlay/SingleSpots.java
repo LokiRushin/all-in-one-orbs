@@ -152,7 +152,7 @@ public final class SingleSpots
 			}
 			out.put(o, at);
 			var ring = f.face(at);
-			var own = NativeOrbs.clickBoxesAt(ring, sizes);
+			var own = NativeOrbs.buttonsAt(ring, sizes);
 			placed.add(o, f, ring, own);
 			rings.add(ring);
 			clicks.addAll(own);
@@ -294,7 +294,7 @@ public final class SingleSpots
 				}
 			}
 			// the same rule as the check after placing (its dry run), so a spot taken here is never given up there
-			if (!NativeOrbs.fitsBeside(shape, face, NativeOrbs.clickBoxesAt(face, sizes), near.faces, near.clicks))
+			if (!NativeOrbs.fitsBeside(shape, face, NativeOrbs.buttonsAt(face, sizes), near.faces, near.clicks))
 			{
 				return false;
 			}
@@ -370,7 +370,7 @@ public final class SingleSpots
 				return false;
 			}
 		}
-		var buttons = NativeOrbs.clickBoxesAt(ring, sizes);
+		var buttons = NativeOrbs.buttonsAt(ring, sizes);
 		for (Rectangle control : compass)
 		{
 			if (shape.overlapsCompass(ring, radius, control))

@@ -211,6 +211,13 @@ final class MapOrbWidgets
 		return Collections.singletonList(new Dimension(side, side));
 	}
 
+	/** The XP or world map button's own size, which it keeps when it is placed: more than a small ring. */
+	List<Dimension> ownSize(Orb orb)
+	{
+		var c = controls.get(orb);
+		return c == null ? Collections.emptyList() : Collections.singletonList(new Dimension(c.button.getWidth(), c.button.getHeight()));
+	}
+
 	Set<Integer> replacedIds(Set<Orb> orbs)
 	{
 		Set<Integer> ids = Collections.emptySet();

@@ -3744,7 +3744,7 @@ public class SuperOrbsPlugin extends Plugin
 		if (!profileLoading())
 			singleSettle.join(singles, this::footprint, width, height);
 		boolean moved = singleSettle.settleFootprints(singles,
-													  o -> n.buttonSizes(o, footprint(o).face(new Point())), o -> (!barsNow || o.isMapControl()) && StateBuilder.maySecondLine(config, o) ? labelStrip(scaleOf(percent.applyAsInt(o))) : 0, this::footprint, width, height, shape, gap, n.mapObstacles(GameParts.Part.COMPASS, shown), controls, drag);
+													  o -> n.buttonSizes(o, footprint(o).face(new Point()), o == XP_ORB && drag != null && drag.dropped), o -> (!barsNow || o.isMapControl()) && StateBuilder.maySecondLine(config, o) ? labelStrip(scaleOf(percent.applyAsInt(o))) : 0, this::footprint, width, height, shape, gap, n.mapObstacles(GameParts.Part.COMPASS, shown), controls, drag);
 		if (moved)
 		{
 			log.debug("Single rings moved apart (order {})", singleSettle.order());

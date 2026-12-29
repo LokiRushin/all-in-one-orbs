@@ -22,10 +22,6 @@ public final class Palette
 	public static final Color VENOM = new Color(0x00B386);
 	public static final Color DISEASE = new Color(0xE89A1C);
 	public static final Color TRACK = new Color(0x45514C);
-	public static final Color DISC = new Color(0x10, 0x16, 0x14, Math.round(255 * 0.90f));
-
-	private static final float DIM_FACTOR = 0.55f;
-
 	private Palette()
 	{
 	}
@@ -58,12 +54,6 @@ public final class Palette
 	public static Color run(boolean running, boolean staminaActive)
 	{
 		return staminaActive ? RUN_STAMINA : running ? RUN_ON : RUN;
-	}
-
-	/** Same RGB with alpha multiplied by 0.55 (rounded). */
-	public static Color dim(Color c)
-	{
-		return new Color(c.getRed(), c.getGreen(), c.getBlue(), Math.round(c.getAlpha() * DIM_FACTOR));
 	}
 
 	private static Color lerp(Color a, Color b, double t)

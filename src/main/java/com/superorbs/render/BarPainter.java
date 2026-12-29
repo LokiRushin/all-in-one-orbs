@@ -20,8 +20,8 @@ import static java.lang.Math.*;
  * <p>The same state as the rings ({@link OrbState}): the fill is {@code level}, the rail {@code fraction}, the fill
  * colour {@link OrbPainter#discColour} (poison, venom, disease, low flash, dimming), the warning rim
  * {@code breathing}. The prayer bar dims with the orb's "Dim when switched off" and lights up with a thin edge glow
- * while a prayer is in use ({@code lit}). Ring-only extras (flick line and dot, trainer, dose ghost, outer lanes) are
- * not drawn on bars.
+ * while a prayer is in use ({@code lit}). The outer lanes run along the inside of the bar; the flick dot and the trainer
+ * are ring-only.
  */
 public final class BarPainter
 {
@@ -63,7 +63,7 @@ public final class BarPainter
 		{
 			if (s.lit && s.orb == Orb.PRAYER)
 			{
-				paintGlow(g, s, body, scale, LIT_GLOW_ALPHA, glowSpread(face.getSize(), scale));
+				paintGlow(g, s, face, scale, LIT_GLOW_ALPHA, glowSpread(face.getSize(), scale));
 			}
 		}
 		catch (RuntimeException | LinkageError e)
@@ -86,7 +86,6 @@ public final class BarPainter
 			paintDoseGhost(g, s, body, o);
 			paintRail(g, s, face, scale);
 			paintLane(g, s, body, o, scale);
-			paintCostNotch(g, s, body, o);
 			paintCostMark(g, s, body, o);
 			paintFlickLine(g, s, body, scale, o);
 		}
@@ -134,22 +133,28 @@ public final class BarPainter
 			throw essential;
 	}
 
-	/** The share of the body that is filled, as the round fill does it (warnings and the armed special fill it all). */
+	/**
+	 * The share of the body that is filled, as the round fill does it (warnings and the armed special fill it all).
+	 * "Run ring: None" leaves out the rail only: a bar has no solid border to show instead of its fill.
+	 */
 	static double fillLevel(OrbState s)
 	{
-		if (s.solidBorder)
-			return 0;
 		if (s.flashBright || s.armedHalo)
 			return 1;
 		double l = s.level;
 		return Double.isNaN(l) ? 0 : max(0, min(1, l));
 	}
 
+	/** The body inside its outline. */
+	private static Rectangle inside(Rectangle body, int o)
+	{
+		return new Rectangle(body.x + o, body.y + o, max(0, body.width - 2 * o), max(0, body.height - 2 * o));
+	}
+
 	/** The filled part of the body (inside its outline): from the bottom of an upright bar, from the left of a flat one. */
 	public static Rectangle fillRect(OrbState s, Rectangle body, int o)
 	{
-		var inside = new Rectangle(body.x + o, body.y + o, max(0, body.width - 2 * o),
-								   max(0, body.height - 2 * o));
+		var inside = inside(body, o);
 		double level = fillLevel(s);
 		if (vertical(s.orb))
 		{
@@ -184,7 +189,7 @@ public final class BarPainter
 	private static void paintRail(Graphics2D g, OrbState s, Rectangle face, double scale)
 	{
 		var rail = rail(s, face, scale);
-		if (rail == null || s.solidBorder)
+		if (rail == null)
 			return;
 		g.setColor(Color.BLACK);
 		g.fillRect(rail.x, rail.y, rail.width, rail.height);
@@ -227,6 +232,8 @@ public final class BarPainter
 			int w = (int) round(f * rail.width);
 			g.fillRect(rail.x, rail.y, w, rail.height);
 		}
+		if (s.costNotch.isPresent())
+			paintMark(g, rail, rail.height > rail.width, edge, s.costNotch.getAsDouble());
 	}
 
 	/**
@@ -241,7 +248,7 @@ public final class BarPainter
 		double t = min(s.flickLineProgress, 1.0);
 		double p = (1 - cos(PI * t)) / 2;
 		int w = max(1, outline(scale));
-		var in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
+		var in = inside(body, o);
 		if (in.width <= 0 || in.height <= 0)
 			return;
 		var line = new Color(s.flickLineColour.getRGB() | 0xFF000000, true);
@@ -275,18 +282,19 @@ public final class BarPainter
 	/** Settings audit 2026-12-12: the dose ghost on a bar, as on the ring (a faint band up to one dose, a light top). */
 	private static void paintDoseGhost(Graphics2D g, OrbState s, Rectangle body, int o)
 	{
-		if (!s.ghostLevel.isPresent() || s.flashBright)
+		boolean restore = !Double.isNaN(s.restoreFrom);
+		if (!s.ghostLevel.isPresent() || !restore && s.flashBright)
 			return;
 		double gl = max(0, min(1, s.ghostLevel.getAsDouble()));
-		double lv = fillLevel(s);
+		double lv = restore ? s.restoreFrom : fillLevel(s);
 		if (gl <= lv)
 			return;
-		var in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
+		var in = inside(body, o);
 		if (in.width <= 0 || in.height <= 0)
 			return;
 		int line = max(1, o);
-		var band = s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
-		var top = s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
+		var band = restore ? restoreColour(s) : s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
+		var top = restore ? RESTORE_LINE : s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
 		if (vertical(s.orb))
 		{
 			int from = in.y + in.height - (int) round(lv * in.height);
@@ -320,7 +328,7 @@ public final class BarPainter
 	{
 		if (!s.costMark.isPresent())
 			return;
-		paintMark(g, s, body, o, s.costMark.getAsDouble());
+		paintMark(g, inside(body, o), vertical(s.orb), max(1, o), s.costMark.getAsDouble());
 	}
 
 	/**
@@ -337,7 +345,7 @@ public final class BarPainter
 			return;
 		var c = s.lane == Lane.REGEN_POTION ? REGEN_CUE : s.discColour;
 		int w = trackWidth(scale);
-		var in = new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o);
+		var in = inside(body, o);
 		if (in.width <= w || in.height <= w)
 			return;
 		g.setColor(new Color(c.getRGB() | 0xFF000000));
@@ -358,32 +366,15 @@ public final class BarPainter
 		}
 	}
 
-	/** The special attack cost: a mark across the bar where the energy for one attack ends. */
-	private static void paintCostNotch(Graphics2D g, OrbState s, Rectangle body, int o)
-	{
-		if (!s.costNotch.isPresent())
-			return;
-		paintMark(g, s, body, o, s.costNotch.getAsDouble());
-	}
-
-	/** A mark across the bar at {@code level} of its inside. */
-	private static void paintMark(Graphics2D g, OrbState s, Rectangle body, int o, double level)
+	/** A mark {@code t} pixels thick across this fill or rail at {@code level} of its length. */
+	private static void paintMark(Graphics2D g, Rectangle in, boolean up, int t, double level)
 	{
 		double f = max(0, min(1, level));
-		int t = max(1, o);
 		g.setColor(COST_MARK);
-		if (vertical(s.orb))
-		{
-			int inner = body.height - 2 * o;
-			int y = body.y + o + inner - (int) round(f * inner);
-			g.fillRect(body.x + o, min(y, body.y + body.height - o - t), body.width - 2 * o, t);
-		}
+		if (up)
+			g.fillRect(in.x, in.y + min(in.height - (int) round(f * in.height), in.height - t), in.width, t);
 		else
-		{
-			int inner = body.width - 2 * o;
-			int x = body.x + o + (int) round(f * inner);
-			g.fillRect(min(x, body.x + body.width - o - t), body.y + o, t, body.height - 2 * o);
-		}
+			g.fillRect(in.x + min((int) round(f * in.width), in.width - t), in.y, t, in.height);
 	}
 
 	/** The low warning (and the regen-potion reminder): a breathing band just outside the face, as the rings' rim. */
@@ -391,16 +382,8 @@ public final class BarPainter
 	{
 		if (s.breathing == OrbState.Breathing.NONE)
 			return;
-		double a = reducedMotion ? 0.40 : 0.375 - 0.175 * cos(2 * PI * nowMs / 1800.0);
-		var base = s.breathing == OrbState.Breathing.RED ? Palette.HP_LOW : Palette.HP_MID;
-		if (s.breathing == OrbState.Breathing.SOFT)
-		{
-			base = REGEN_CUE;
-			a *= 0.7;
-		}
 		int band = max(1, min(margin(face.getSize()) - 1, (int) round(2 * scale) + 1));
-		var c = new Color(argb(base, a), true);
-		g.setColor(c);
+		g.setColor(new Color(rimColour(s, nowMs, reducedMotion), true));
 		int x0 = face.x - band;
 		int y0 = face.y - band;
 		int w = face.width + 2 * band;
@@ -414,13 +397,15 @@ public final class BarPainter
 	private static void paintIcon(Graphics2D g, OrbState s, Rectangle body, int o)
 	{
 		var at = iconBounds(s, body, o);
+		if (at.height < min(10, s.icon.getHeight()))
+			return; // shrunk to a speck: the number alone reads better
 		var ig = (Graphics2D) g.create();
 		try
 		{
-			ig.clip(new Rectangle(body.x + o, body.y + o, body.width - 2 * o, body.height - 2 * o));
+			ig.clip(inside(body, o));
 			if (s.dimmed)
 				ig.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
-			ig.drawImage(s.icon, at.x, at.y, null);
+			ig.drawImage(s.icon, at.x, at.y, at.width, at.height, null);
 		}
 		finally
 		{
@@ -430,20 +415,23 @@ public final class BarPainter
 
 	/**
 	 * Where the game's icon goes: in the middle of the body (behind the number), or with "Inside at the top" at the top
-	 * of an upright bar or the left end of a flat one, one outline in from the edge.
+	 * of an upright bar or the left end of a flat one, one outline in from the edge. A flat bar thinner than the
+	 * icon is tall makes it smaller, never cut off.
 	 */
 	public static Rectangle iconBounds(OrbState s, Rectangle body, int o)
 	{
-		int w = s.icon.getWidth();
-		int h = s.icon.getHeight();
+		double fit = min(1, (body.height - 2.0 * o) / s.icon.getHeight());
+		int w = max(1, (int) round(s.icon.getWidth() * fit));
+		int h = max(1, (int) round(s.icon.getHeight() * fit));
 		int inset = o + max(1, o);
+		int y = body.y + (body.height - h + 1) / 2;
 		if (!s.iconTop)
 		{
-			return new Rectangle((int) round(body.getCenterX()) - w / 2, (int) round(body.getCenterY()) - h / 2, w, h);
+			return new Rectangle((int) round(body.getCenterX()) - w / 2, y, w, h);
 		}
 		if (vertical(s.orb))
 			return new Rectangle((int) round(body.getCenterX()) - w / 2, body.y + inset, w, h);
-		return new Rectangle(body.x + inset, (int) round(body.getCenterY()) - h / 2, w, h);
+		return new Rectangle(body.x + inset, y, w, h);
 	}
 
 	/** Hover level 3: another interface is over the bar: veiled dark, under the number. */
@@ -476,7 +464,18 @@ public final class BarPainter
 		boolean dim = s.dimmed;
 		var c1 = mix(bg, s.textColour, dim ? 0.80 : 1.0);
 		var c2 = mix(bg, Color.WHITE, (dim ? 0.80 : 1.0) * 0.9);
-		var b1 = shapedBounds(font, s.text);
+		var text = s.text;
+		var b1 = shapedBounds(font, text);
+		if (s.orb == Orb.RUN && !s.secondLine.isEmpty())
+		{
+			// the flat run bar has no room under its number: the time goes beside it, when both fit
+			var both = shapedBounds(font, text + "  " + s.secondLine);
+			if (both.width + 2 <= inside(body, o).width)
+			{
+				text += "  " + s.secondLine;
+				b1 = both;
+			}
+		}
 		int cx = (int) round(body.getCenterX());
 		int cy = (int) round(body.getCenterY());
 		int gap = shadow + 1;
@@ -493,13 +492,19 @@ public final class BarPainter
 		{
 			int total = b1.height + gap + b2.height;
 			int top = cy - total / 2;
-			drawText(g, s.text, cx, top - b1.y, shadow, m, c1, true, contrast);
-			drawText(g, s.secondLine, cx, top + b1.height + gap - b2.y, shadow, m, c2, true, contrast);
+			drawText(g, s.text, cx, top - b1.y, m, c1, true, contrast);
+			drawText(g, s.secondLine, cx, top + b1.height + gap - b2.y, m, c2, true, contrast);
 		}
 		else
 		{
 			int top = cy - b1.height / 2;
-			drawText(g, s.text, cx, top - b1.y, shadow, m, c1, true, contrast);
+			// the digits fit: their outline stops at the bar's rim instead of biting into it (a thin bar's number overlaps it all)
+			var clip = g.getClip();
+			var in = inside(body, o);
+			if (b1.height <= in.height && b1.width + 2 <= in.width)
+				g.clip(in);
+			drawText(g, text, cx, top - b1.y, m, c1, true, contrast);
+			g.setClip(clip);
 		}
 	}
 

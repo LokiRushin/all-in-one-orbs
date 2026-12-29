@@ -25,6 +25,7 @@ public enum Feature
 	SHOW_NUMBER_RUN("showNumber_RUN", "look", "xxx"),
 	SHOW_NUMBER_SPEC("showNumber_SPEC", "look", "xxx"),
 	SHOW_PERCENT("showPercent", "look", "---"),
+	RESTORE_PREVIEW("restorePreview", "look", "---"),
 	NUMBER_LEVEL_COLOURS("numberLevelColours", "", "xxx"),
 	REDUCED_MOTION("reducedMotion", "look", "---"),
 	HP_COLOUR_RAMP("hpColourRamp", "hitpoints", "---"),

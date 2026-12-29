@@ -172,12 +172,6 @@ public class GameParts
 		return visibleBounds(client, part, emptySet());
 	}
 
-	/** The compass graphic and click area can have different positions and sizes. */
-	public static List<Rectangle> compassBounds(Client client)
-	{
-		return visibleBounds(client, Part.COMPASS, emptySet());
-	}
-
 	static List<Rectangle> visibleBounds(Client client, Part part, Set<Integer> excluded)
 	{
 		List<Rectangle> result = emptyList();

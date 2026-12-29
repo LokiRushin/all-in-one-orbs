@@ -204,13 +204,13 @@ public final class MinimapEyeOverlay extends Overlay
 
 	private Rectangle paintEye(Graphics2D g)
 	{
-		if (!config.minimapToggleButton() || client.getGameState() != GameState.LOGGED_IN || client.isMenuOpen())
+		if (!config.minimapToggleButton() || client.getGameState() != GameState.LOGGED_IN || !client.isResized() || client.isMenuOpen())
 		{
+			// fixed mode keeps the game's own minimap: nothing to toggle there
 			// C1: the eye is always-on-top; it steps away while the game's menu is open instead of covering entries
 			return null;
 		}
-		int id = !client.isResized() ? Toplevel.MINIMAP
-				 : client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0
+		int id = client.getVarbitValue(VarbitID.RESIZABLE_STONE_ARRANGEMENT) == 0
 					 ? ToplevelOsrsStretch.MINIMAP
 					 : ToplevelPreEoc.MINIMAP;
 		var map = client.getWidget(id);
@@ -243,7 +243,7 @@ public final class MinimapEyeOverlay extends Overlay
 			shownCanvas = new Dimension(canvas);
 		}
 		var occupied = rings.get();
-		var compass = GameParts.compassBounds(client);
+		var compass = GameParts.visibleBoundsOf(client, GameParts.Part.COMPASS);
 		var drawnShape = shape.get();
 		int x = anchor.x >= SIZE + 4 ? anchor.x - SIZE - 4 : anchor.x + anchor.width + 4;
 		var box = new Rectangle(x, anchor.y + 24, SIZE, SIZE);

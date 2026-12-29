@@ -116,6 +116,7 @@ public final class BarPainter
 				report(LOG, "the hover cue", e);
 			}
 		}
+		fade(g, s);
 		try
 		{
 			force("paint.text");
@@ -156,7 +157,7 @@ public final class BarPainter
 	{
 		var inside = inside(body, o);
 		double level = fillLevel(s);
-		if (vertical(s.orb))
+		if (vertical(s))
 		{
 			int h = (int) round(level * inside.height);
 			return new Rectangle(inside.x, inside.y + inside.height - h, inside.width, h);
@@ -253,7 +254,7 @@ public final class BarPainter
 			return;
 		var line = new Color(s.flickLineColour.getRGB() | 0xFF000000, true);
 		g.setComposite(AlphaComposite.SrcOver);
-		if (vertical(s.orb))
+		if (vertical(s))
 		{
 			int y = in.y + in.height - (int) round(p * in.height);
 			y = max(in.y, min(in.y + in.height - w, y));
@@ -295,7 +296,7 @@ public final class BarPainter
 		int line = max(1, o);
 		var band = restore ? restoreColour(s) : s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
 		var top = restore ? RESTORE_LINE : s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
-		if (vertical(s.orb))
+		if (vertical(s))
 		{
 			int from = in.y + in.height - (int) round(lv * in.height);
 			int to = in.y + in.height - (int) round(gl * in.height);
@@ -328,7 +329,7 @@ public final class BarPainter
 	{
 		if (!s.costMark.isPresent())
 			return;
-		paintMark(g, inside(body, o), vertical(s.orb), max(1, o), s.costMark.getAsDouble());
+		paintMark(g, inside(body, o), vertical(s), max(1, o), s.costMark.getAsDouble());
 	}
 
 	/**
@@ -352,7 +353,7 @@ public final class BarPainter
 		// along the long side away from the rail (the right of an upright bar, the top of a flat one, unless the rail
 		// is there)
 		var rail = side(s);
-		if (vertical(s.orb))
+		if (vertical(s))
 		{
 			int h = (int) round(p * in.height);
 			int x = rail == RailSide.RIGHT ? in.x : in.x + in.width - w;
@@ -416,11 +417,13 @@ public final class BarPainter
 	/**
 	 * Where the game's icon goes: in the middle of the body (behind the number), or with "Inside at the top" at the top
 	 * of an upright bar or the left end of a flat one, one outline in from the edge. A flat bar thinner than the
-	 * icon is tall makes it smaller, never cut off.
+	 * icon is tall, or a turned bar thinner than it is wide, makes it smaller, never cut off.
 	 */
 	public static Rectangle iconBounds(OrbState s, Rectangle body, int o)
 	{
 		double fit = min(1, (body.height - 2.0 * o) / s.icon.getHeight());
+		if (s.turned && vertical(s))
+			fit = min(fit, (body.width - 2.0 * o) / s.icon.getWidth()); // run's and special attack's icons are the wide ones
 		int w = max(1, (int) round(s.icon.getWidth() * fit));
 		int h = max(1, (int) round(s.icon.getHeight() * fit));
 		int inset = o + max(1, o);
@@ -429,7 +432,7 @@ public final class BarPainter
 		{
 			return new Rectangle((int) round(body.getCenterX()) - w / 2, y, w, h);
 		}
-		if (vertical(s.orb))
+		if (vertical(s))
 			return new Rectangle((int) round(body.getCenterX()) - w / 2, body.y + inset, w, h);
 		return new Rectangle(body.x + inset, y, w, h);
 	}
@@ -466,9 +469,9 @@ public final class BarPainter
 		var c2 = mix(bg, Color.WHITE, (dim ? 0.80 : 1.0) * 0.9);
 		var text = s.text;
 		var b1 = shapedBounds(font, text);
-		if (s.orb == Orb.RUN && !s.secondLine.isEmpty())
+		if (!vertical(s) && s.orb != Orb.SPEC && !s.secondLine.isEmpty())
 		{
-			// the flat run bar has no room under its number: the time goes beside it, when both fit
+			// a flat bar has no room under its number: the time goes beside it, when both fit
 			var both = shapedBounds(font, text + "  " + s.secondLine);
 			if (both.width + 2 <= inside(body, o).width)
 			{
@@ -481,7 +484,7 @@ public final class BarPainter
 		int gap = shadow + 1;
 		boolean two = false;
 		Rectangle b2 = null;
-		if (!s.secondLine.isEmpty() && vertical(s.orb))
+		if (!s.secondLine.isEmpty() && vertical(s))
 		{
 			b2 = shapedBounds(font, s.secondLine);
 			int total = b1.height + gap + b2.height + 2 * m;
@@ -497,6 +500,13 @@ public final class BarPainter
 		}
 		else
 		{
+			if (text.equals(s.text))
+			{
+				font = numberFont(s, scale, d -> d.width + 2 <= body.width && d.height <= body.height);
+				m = font == g.getFont() ? m : multiple(font);
+				g.setFont(font);
+				b1 = shapedBounds(font, text);
+			}
 			int top = cy - b1.height / 2;
 			// the digits fit: their outline stops at the bar's rim instead of biting into it (a thin bar's number overlaps it all)
 			var clip = g.getClip();

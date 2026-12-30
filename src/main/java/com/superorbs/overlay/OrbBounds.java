@@ -39,7 +39,7 @@ public interface OrbBounds
 	{
 	}
 
-	/** The look the plugin draws this frame (Bars in fixed mode falls back to Square); without it the setting is read. */
+	/** The look the plugin draws this frame (one per frame, as the setting can change in it); without it the setting is read. */
 	default void useLook(Supplier<com.superorbs.model.OrbLook> look)
 	{
 	}

@@ -41,15 +41,10 @@ final class CompassFrame
 		var parent = face.getParent();
 		for (int depth = 0; parent != null && depth < 2; depth++, parent = parent.getParent())
 		{
-			for (Widget[] children : new Widget[][]{parent.getStaticChildren(), parent.getDynamicChildren(), parent.getNestedChildren()})
+			for (Widget child : WidgetGeometry.children(parent))
 			{
-				if (children == null)
-					continue;
-				for (Widget child : children)
-				{
-					if (!suppress(child, cut, map, checked))
-						return false;
-				}
+				if (!suppress(child, cut, map, checked))
+					return false;
 			}
 		}
 		cache.keySet().retainAll(applied.keySet());
@@ -67,7 +62,7 @@ final class CompassFrame
 			return true;
 		int sprite = widget.getSpriteId();
 		boolean standalone = sprite == SpriteID.COMPASS_OUTLINE || sprite == SpriteID.BORDER_MAP_COMPASS;
-		boolean combined = sprite == SpriteID.OSRS_STRETCH_MAPSURROUND || sprite == SpriteID.FIXED_MINIMAP_COVER;
+		boolean combined = sprite == SpriteID.OSRS_STRETCH_MAPSURROUND;
 		if (!standalone && !combined)
 			return true;
 		var bounds = WidgetGeometry.bounds(widget);

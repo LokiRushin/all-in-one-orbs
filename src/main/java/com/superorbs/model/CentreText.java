@@ -65,6 +65,12 @@ public final class CentreText
 		return seconds / 60 + (remainder < 10 ? ":0" : ":") + remainder;
 	}
 
+	/** Run ticks as RuneLite's Run Energy shows them: whole seconds, rounded down; a negative number is unknown. */
+	public static String runTime(int ticks)
+	{
+		return ticks < 0 ? UNKNOWN : minutesSeconds(ticks * 6 / 10);
+	}
+
 	private static String tickText(OptionalInt ticks)
 	{
 		return ticks.isPresent() ? ticks.getAsInt() + "t" : UNKNOWN;

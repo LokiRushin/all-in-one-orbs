@@ -17,18 +17,30 @@ public final class BarGeometry
 	{
 	}
 
-	/** Hitpoints and prayer stand upright; run and special attack lie flat. */
+	/** A bar's own direction: hitpoints and prayer stand upright, run and special attack lie flat. */
 	public static boolean vertical(Orb orb)
 	{
 		return orb == Orb.HP || orb == Orb.PRAYER;
 	}
 
-	/** The face in screen pixels for a length and thickness in pixels at normal scale. */
+	/** The bar as it stands or lies now. */
+	public static boolean vertical(OrbState s)
+	{
+		return vertical(s.orb) != s.turned;
+	}
+
+	/** The face of a bar in its own direction. */
 	public static Dimension face(Orb orb, int length, int width, double scale)
+	{
+		return face(vertical(orb), length, width, scale);
+	}
+
+	/** The face in screen pixels for a length (the long side) and thickness in pixels at normal scale. */
+	public static Dimension face(boolean up, int length, int width, double scale)
 	{
 		int l = max(1, (int) round(length * scale));
 		int w = max(1, (int) round(width * scale));
-		return vertical(orb) ? new Dimension(w, l) : new Dimension(l, w);
+		return up ? new Dimension(w, l) : new Dimension(l, w);
 	}
 
 	/** Pixels the painted bands reach past the face. */
@@ -95,10 +107,12 @@ public final class BarGeometry
 		return vertical(orb) ? RailSide.LEFT : RailSide.BOTTOM;
 	}
 
-	/** The state's rail side (its bar's own when not set). */
+	/** The state's rail side; the bar's own side turns with the bar (left of a standing bar is under a lying one). */
 	public static RailSide side(OrbState s)
 	{
-		return s.railSide == null ? defaultSide(s.orb) : s.railSide;
+		if (s.railSide != null && s.railSide != defaultSide(s.orb))
+			return s.railSide;
+		return vertical(s) ? RailSide.LEFT : RailSide.BOTTOM;
 	}
 
 	private static boolean hasRail(Rectangle face, double scale, RailSide side, int gap)
@@ -197,10 +211,9 @@ public final class BarGeometry
 	 * own resize (Alt-drag an edge) of a bar whose RuneLite box is its face (owner live 2026-12-12). Among settings that
 	 * give the same face the current ones win.
 	 */
-	public static int[] settingsForFace(Orb orb, Dimension asked, double scale, int minLength, int maxLength,
+	public static int[] settingsForFace(boolean up, Dimension asked, double scale, int minLength, int maxLength,
 										int minWidth, int maxWidth, int currentLength, int currentWidth)
 	{
-		boolean up = vertical(orb);
 		int across = up ? asked.width : asked.height;
 		int along = up ? asked.height : asked.width;
 		return new int[] {nearest(along, scale, minLength, maxLength, currentLength),

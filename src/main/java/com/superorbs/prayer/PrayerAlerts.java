@@ -23,25 +23,15 @@ public final class PrayerAlerts
 	 * prayer on ends it at once (both are read every frame). Not at 0 points: nothing can be switched on then, and the
 	 * low-prayer flash already speaks (review M2).
 	 */
-	public static boolean quickPrayerReminderDue(boolean enabled, boolean quickPrayersOn, boolean anyPrayerOn, int points,
-		int ticksOff, int delayTicks, boolean inSavedRegion)
+	public static boolean quickPrayerReminderDue(boolean quickPrayersOn, boolean anyPrayerOn, int points, int ticksOff,
+		int delayTicks, boolean inSavedRegion)
 	{
-		return enabled && !quickPrayersOn && !anyPrayerOn && points > 0 && inSavedRegion && ticksOff >= Math.max(0, delayTicks);
+		return !quickPrayersOn && !anyPrayerOn && points > 0 && inSavedRegion && ticksOff >= Math.max(0, delayTicks);
 	}
 
-	/** A prayer regeneration potion is carried and none is active. */
-	public static boolean regenPotionReminderDue(boolean enabled, boolean carried, boolean active)
+	/** The one rim cue that shows while there is no low-prayer pulse. */
+	public static Breathing rim(boolean quickPrayerReminder, boolean regenPotionReminder)
 	{
-		return enabled && carried && !active;
-	}
-
-	/** The one rim cue that shows. */
-	public static Breathing rim(boolean lowPrayerRim, boolean quickPrayerReminder, boolean regenPotionReminder)
-	{
-		if (lowPrayerRim)
-			return Breathing.RED;
-		if (quickPrayerReminder)
-			return Breathing.AMBER;
-		return regenPotionReminder ? Breathing.SOFT : Breathing.NONE;
+		return quickPrayerReminder ? Breathing.AMBER : regenPotionReminder ? Breathing.SOFT : Breathing.NONE;
 	}
 }

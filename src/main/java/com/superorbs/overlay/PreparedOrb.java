@@ -141,8 +141,7 @@ final class PreparedOrb
 			if (bar != null)
 			{
 				var box = BarGeometry.box(bar, scale);
-				barInset = BarGeometry.inset(bar, scale);
-				barInset.translate(more, more);
+				barInset = new Point((box.width - bar.width) / 2 + more, (box.height - bar.height) / 2 + more);
 				width = box.width + 2 * more;
 				height = box.height + 2 * more;
 			}
@@ -256,8 +255,8 @@ final class PreparedOrb
 		for (int i = 0; i <= last; i++)
 		{
 			boolean all = besideFits(orb, boxes, i, room, scale);
-			for (Orb o : boxes.keySet())
-				all = all && (!group || o == orb || o.isMapControl() || besideFits(o, boxes, i, room, scale) || barFace != null && !besideFits(o, boxes, last, room, scale));
+			for (Orb o : group ? boxes.keySet() : Set.<Orb>of())
+				all = all && (o == orb || o.isMapControl() || besideFits(o, boxes, i, room, scale) || barFace != null && !besideFits(o, boxes, last, room, scale));
 			if (all)
 				return i;
 		}
@@ -318,7 +317,8 @@ final class PreparedOrb
 	}
 
 	private static final int B = 1 << 15;
-	private Rectangle[] cuts = {}, keepOut = {};
+	private static final Rectangle[] NONE = {};
+	private Rectangle[] cuts = NONE, keepOut = NONE;
 	/**
 	 * Owner 2026-12-13 ("the outer glow extends to other orbs"): past the half-way line of the gap to a neighbour within
 	 * this orb's painted margin nothing of it is drawn, beside the neighbour too. Relative to the face.
@@ -326,15 +326,18 @@ final class PreparedOrb
 	private static Rectangle[] cuts(Rectangle f, Map<Orb, Rectangle> plan)
 	{
 		int m = outerMargin(f);
-		var out = new java.util.ArrayList<Rectangle>();
+		List<Rectangle> out = null;
 		for (var n : plan.values())
 		{
 			var x = span(f.x, f.width, n.x, n.width, m);
-			var y = span(f.y, f.height, n.y, n.height, m);
-			if (x != null && y != null && x[1] - x[0] + y[1] - y[0] < 4 * B)
-				out.add(new Rectangle(x[0], y[0], x[1] - x[0], y[1] - y[0]));
+			var y = x == null ? null : span(f.y, f.height, n.y, n.height, m);
+			if (y == null || x[1] - x[0] + y[1] - y[0] == 4 * B)
+				continue;
+			if (out == null)
+				out = new ArrayList<>();
+			out.add(new Rectangle(x[0], y[0], x[1] - x[0], y[1] - y[0]));
 		}
-		return out.toArray(new Rectangle[0]);
+		return out == null ? NONE : out.toArray(NONE);
 	}
 
 	/** Along one axis: the neighbour's side of the half-way line, everything when they overlap, null when out of reach. */
@@ -368,43 +371,34 @@ final class PreparedOrb
 		return g;
 	}
 
+	/** The hover glow is not in the picture, so the neighbours' side of the gap is cut away here. */
+	private void paintGlow(Graphics2D graphics, Rectangle face, int originX, int originY)
+	{
+		var g = clip(graphics, cuts, face.x, face.y, originX, originY);
+		try
+		{
+			paintHoverGlow(g, preparedState, face, lastScale, glowLevel());
+		}
+		catch (RuntimeException | LinkageError failure)
+		{
+			report(LOG, "the hover cue", failure);
+		}
+		if (g != graphics)
+			g.dispose();
+	}
+
 	boolean present(Graphics2D g0, Rectangle target, long frame, int originX, int originY)
 	{
 		if (target == null || readyFrame != frame)
 			return false;
-		var graphics = clip(g0, new Rectangle[0], target.x - originX, target.y - originY, originX, originY);
-		var glow = glowLevel() == 0 ? graphics : clip(graphics, cuts, target.x - originX, target.y - originY, originX, originY);
+		int left = target.x - originX;
+		int top = target.y - originY;
+		var graphics = clip(g0, NONE, left, top, originX, originY);
 		try
 		{
-			if (barFace != null)
-			{
-				var face = new Rectangle(target.x - originX, target.y - originY, target.width, target.height);
-				try
-				{
-					BarPainter.paintHoverGlow(glow, preparedState, face, lastScale, glowLevel());
-				}
-				catch (RuntimeException | LinkageError failure)
-				{
-					report(LOG, "the hover cue", failure);
-				}
-				if (graphics.drawImage(image, face.x - barInset.x, face.y - barInset.y, null))
-				{
-					drawnFrame = frame;
-					return true;
-				}
-				return false;
-			}
-			int cx = target.x + target.width / 2 - originX;
-			int cy = target.y + target.height / 2 - originY;
-			try
-			{
-				paintHoverGlow(glow, preparedState, cx, cy, lastScale, glowLevel());
-			}
-			catch (RuntimeException | LinkageError failure)
-			{
-				report(LOG, "the hover cue", failure);
-			}
-			if (graphics.drawImage(image, cx - pad, cy - pad, null))
+			if (glowLevel() > 0)
+				paintGlow(graphics, new Rectangle(left, top, target.width, target.height), originX, originY);
+			if (graphics.drawImage(image, left - faceNow.x, top - faceNow.y, null))
 			{
 				drawnFrame = frame;
 				return true;
@@ -416,8 +410,6 @@ final class PreparedOrb
 		}
 		finally
 		{
-			if (glow != graphics)
-				glow.dispose();
 			if (graphics != g0)
 				graphics.dispose();
 		}

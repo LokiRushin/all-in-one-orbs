@@ -65,39 +65,18 @@ public final class LayoutMath
 	 */
 	public static List<Orb> order(String setting, Set<Orb> enabled)
 	{
-		Set<Orb> seen = EnumSet.noneOf(Orb.class);
-		List<Orb> all = new ArrayList<>();
-		if (setting != null)
+		Set<Orb> all = new LinkedHashSet<>();
+		for (String token : setting == null ? new String[0] : setting.split(","))
 		{
-			for (String tok : setting.split(","))
+			var name = token.trim().toUpperCase(Locale.ROOT);
+			for (Orb o : Orb.values())
 			{
-				Orb o = parse(tok);
-				if (o != null && seen.add(o))
+				if (o.name().equals(name))
 					all.add(o);
 			}
 		}
-		for (Orb o : Orb.values())
-		{
-			if (seen.add(o))
-				all.add(o);
-		}
-		List<Orb> out = new ArrayList<>();
-		for (Orb o : all)
-		{
-			if (enabled.contains(o))
-				out.add(o);
-		}
-		return Collections.unmodifiableList(out);
-	}
-
-	private static Orb parse(String tok)
-	{
-		var t = tok.trim().toUpperCase(Locale.ROOT);
-		for (Orb o : Orb.values())
-		{
-			if (o.name().equals(t))
-				return o;
-		}
-		return null;
+		all.addAll(Arrays.asList(Orb.values()));
+		all.retainAll(enabled);
+		return Collections.unmodifiableList(new ArrayList<>(all));
 	}
 }

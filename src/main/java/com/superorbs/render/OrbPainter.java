@@ -5,10 +5,9 @@ import java.awt.*;
 import java.awt.font.FontRenderContext;
 import java.awt.geom.*;
 import java.awt.image.*;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Predicate;
+import java.util.function.*;
 import net.runelite.client.ui.FontManager;
 import static com.superorbs.Failsafe.*;
 import static com.superorbs.model.Palette.*;
@@ -17,9 +16,10 @@ import static java.awt.RenderingHints.*;
 import static java.lang.Math.*;
 
 /**
- * Draws one ring-style orb (spec section 4, "Look v2"): a flat solid disc and every ring layer rasterised by our own anti-aliased coverage test (Java2D only does the text and the flick line); near-black outline, track + value ring,
- * outer lane, markers and centre text. Shapes are smooth (coverage anti-aliasing); the numbers stay pixel-exact in
- * the game's own font with text anti-aliasing off.
+ * Draws one ring-style orb (spec section 4, "Look v2"): a flat solid disc and every ring layer rasterised by our own anti-aliased coverage
+ * test (Java2D only does the text and the flick line); near-black outline, track + value ring, outer lane, markers and centre
+ * text. Shapes are smooth (coverage anti-aliasing); the numbers stay pixel-exact in the game's own font with text
+ * anti-aliasing off. What bars share with the rings (steps, text, colours, glow) is here too.
  * Radii and widths are in 1x units, snapped to whole pixels by {@link #radius}, {@link #outline} and
  * {@link #ringWidth}. The orb occupies the 2R square centred on (cx, cy).
  */
@@ -28,15 +28,60 @@ public final class OrbPainter
 	private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(OrbPainter.class);
 	static final Color OUTLINE = new Color(0x0B, 0x0B, 0x0B, round(255 * 0.85f));
 	static final Color SILVER_OUTLINE = new Color(0xC7, 0xCC, 0xD2);
-	private static final Color SHADOW = BLACK;
 	private static final FontRenderContext FRC = new FontRenderContext(null, false, false);
-	private static final double LIGHT_LUMINANCE = 0.175; // white text drops under 4.5:1 contrast on a fill brighter than this
+	/** White text drops under 4.5:1 contrast on a fill brighter than this (of the defaults run's white and stamina's yellow). */
+	private static final double LIGHT_LUMINANCE = 0.175;
 	static final Color FLICK_EDGE = new Color(0x0B0B0B);
-	private static final BasicStroke PIXEL_STROKE = new BasicStroke(1f);
 	private static final Color NOTCH = new Color(0x101614);
 
-	private OrbPainter()
+	private final Graphics2D g;
+	private final OrbState s;
+	private final int cx, cy;
+	private final double scale;
+	private final Predicate<Rectangle> labelRoom;
+	/** The breathing rim's colour at this moment. */
+	private final int rimColour;
+	private final boolean classic;
+	/** The face's radius and the outline's width; the ring lies between {@code inner}, the disc's radius, and {@code outer}. */
+	private final int rad, o, outer, inner;
+	/** The layers' own picture while they are drawn, centred on the orb. */
+	private int[] px;
+	private int size;
+	/** The second text line goes in the disc with the number, or here under the ring (null: not there). */
+	private boolean both;
+	private Rectangle label;
+
+	private OrbPainter(Graphics2D g, OrbState s, int cx, int cy, double scale, long nowMs, boolean reducedMotion, Predicate<Rectangle> labelRoom)
 	{
+		this.g = g;
+		this.s = s;
+		this.cx = cx;
+		this.cy = cy;
+		this.scale = scale;
+		this.labelRoom = labelRoom;
+		rimColour = rimColour(s, nowMs, reducedMotion);
+		classic = s.classicArt != null;
+		rad = radius(scale);
+		o = outline(scale);
+		outer = rad - (classic ? o : rimWidth(scale, s.rim));
+		inner = discRadius(s, scale);
+	}
+
+	/** Radius of the ring's centre line. */
+	private double middle()
+	{
+		return outer - (classic ? ringWidth(scale) : outer - inner) / 2.0;
+	}
+
+	/** Where the outer lane starts and ends. */
+	private int laneInner()
+	{
+		return rad + o + 1;
+	}
+
+	private int laneOuter()
+	{
+		return laneInner() + o + LANE_EXTRA;
 	}
 
 	/** Orb radius R in pixels (half the box side). */
@@ -81,82 +126,67 @@ public final class OrbPainter
 			: radius - rimWidth(scale, state.rim) - ringWidth(scale, state.ringThickness);
 	}
 
-	/** Outline band [R-o, R) and empty-track band [R-o-w, R-o), anti-aliased, cached per (R, o, w). */
-	private static final class Frame
+	/** Outline band [R-o, R) and empty-track band [R-o-w, R-o), anti-aliased. */
+	private static BufferedImage drawFrame(int rad, int o, int w, Color outline, Color trackColour, OrbShape shape)
 	{
-		final BufferedImage frame;
-
-		Frame(int rad, int o, int w, Color outline, Color trackColour, OrbShape shape)
+		int size = 2 * rad;
+		var frame = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+		var f = pixels(frame);
+		if (o > 0)
+			band(f, size, shape, rad, rad - o, rad, outline.getRGB(), 1, false);
+		var track = new int[f.length];
+		band(track, size, shape, rad, rad - o - w, rad - o, trackColour.getRGB(), 1, false);
+		for (int i = 0; i < f.length; i++)
 		{
-			int size = 2 * rad;
-			frame = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-			var f = ((DataBufferInt) frame.getRaster().getDataBuffer()).getData();
-			if (o > 0)
-				band(f, size, shape, rad, rad - o, rad, outline.getRGB(), 1, false);
-			var track = new int[f.length];
-			band(track, size, shape, rad, rad - o - w, rad - o, trackColour.getRGB(), 1, false);
-			for (int i = 0; i < f.length; i++)
-			{
-				int trackAlpha = track[i] >>> 24;
-				if (trackAlpha == 0)
-					continue;
-				int outlineAlpha = f[i] >>> 24;
-				// Track and outline occupy disjoint subpixels. Add their coverage and weight each colour
-				// by its contribution so an inner-edge track pixel cannot erase part of the outline.
-				int alpha = outlineAlpha + trackAlpha;
-				int red = channelAtSeam(outline.getRed(), outlineAlpha, trackColour.getRed(), trackAlpha, alpha);
-				int green = channelAtSeam(outline.getGreen(), outlineAlpha, trackColour.getGreen(), trackAlpha, alpha);
-				int blue = channelAtSeam(outline.getBlue(), outlineAlpha, trackColour.getBlue(), trackAlpha, alpha);
-				f[i] = (alpha << 24) | (red << 16) | (green << 8) | blue;
-			}
+			int trackAlpha = track[i] >>> 24;
+			if (trackAlpha == 0)
+				continue;
+			// Track and outline occupy disjoint subpixels. Add their coverage and weight each colour
+			// by its contribution so an inner-edge track pixel cannot erase part of the outline.
+			int outlineAlpha = f[i] >>> 24;
+			int alpha = outlineAlpha + trackAlpha;
+			int argb = alpha << 24;
+			for (int shift = 0; shift <= 16; shift += 8)
+				argb |= (((outline.getRGB() >> shift & 255) * outlineAlpha + (trackColour.getRGB() >> shift & 255) * trackAlpha + alpha / 2) / alpha) << shift;
+			f[i] = argb;
 		}
-
-		private static int channelAtSeam(int outline, int outlineAlpha, int track, int trackAlpha, int alpha)
-		{
-			return (outline * outlineAlpha + track * trackAlpha + alpha / 2) / alpha;
-		}
+		return frame;
 	}
 
 	/** The outer lane is o + 1 wide (variant E2), the breathing rim sits one pixel further out. */
 	private static final int LANE_EXTRA = 1;
-	private static final Map<Long, Frame> FRAMES = new ConcurrentHashMap<>();
+	private static final Cache<Long, BufferedImage> FRAMES = new Cache<>(64);
 
-	/** M7: drops every cached picture (plugin switched off); they are rebuilt on demand. */
+	/** Drops every cached picture (plugin switched off); they are rebuilt on demand. */
 	public static void clearCaches()
 	{
-		FRAMES.clear();
-		HOVER_GLOWS.clear();
-		FLAT.clear();
-		SHAPED.clear();
-		COVER.clear();
-		COMPASS_KITS.clear();
-		SquareBands.clearCache();
+		Cache.clearAll();
+		SCRATCH.remove();
+		zone = null;
 	}
+
 	/**
 	 * Fable review O5: one scratch image per size (orbs of different own sizes repaint in turn), at most
 	 * {@link #SCRATCH_SIZES} sizes per thread, the least recently used dropped first.
 	 */
 	private static final int SCRATCH_SIZES = 8;
-	private static final ThreadLocal<Map<Integer, BufferedImage>> SCRATCH = ThreadLocal.withInitial(() -> new java.util.LinkedHashMap<Integer, BufferedImage>(16, 0.75f, true) {
+	private static final ThreadLocal<Map<Integer, BufferedImage>> SCRATCH = ThreadLocal.withInitial(() -> new LinkedHashMap<Integer, BufferedImage>(16, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<Integer, BufferedImage> eldest)
 		{
 			return size() > SCRATCH_SIZES;
 		}
 	});
-	private static Frame frame(int rad, int o, int w, RimStyle rim, OrbShape shape, Color customColour)
+	private static BufferedImage frame(int rad, int o, int w, RimStyle rim, OrbShape shape, Color customColour)
 	{
-		if (FRAMES.size() > 64)
-			FRAMES.clear();
 		long colourKey = customColour == null ? 0 : (1L << 24) | (customColour.getRGB() & 0xFFFFFFL);
 		long key = ((long) shape.ordinal() << 56) | ((long) rim.ordinal() << 54) | ((long) rad << 45) | ((long) o << 35) | ((long) w << 25) | colourKey;
 		var cached = FRAMES.get(key);
 		if (cached != null)
 			return cached;
-		var outline = w == 0 && customColour != null ? customColour : rim == RimStyle.SILVER ? SILVER_OUTLINE
-																							 : OUTLINE;
+		var outline = w == 0 && customColour != null ? customColour : rim == RimStyle.SILVER ? SILVER_OUTLINE : OUTLINE;
 		var track = w > 0 && customColour != null ? customColour : TRACK;
-		return FRAMES.computeIfAbsent(key, k -> new Frame(rad, o, w, outline, track, shape));
+		return FRAMES.keep(key, drawFrame(rad, o, w, outline, track, shape));
 	}
 
 	/** The scale for a size setting in percent; a hand-edited or foreign profile value outside 60-200 is clamped (M2). */
@@ -334,82 +364,73 @@ public final class OrbPainter
 	public static final int LIVE_SPOT_W = 50;
 	public static final int LIVE_SPOT_H = 26;
 
-	/** The hover raster extends past the orb's placement bounds. */
-	private static final Map<Long, BufferedImage> HOVER_GLOWS = new ConcurrentHashMap<>();
+	private static final Cache<Long, BufferedImage> GLOWS = new Cache<>(128);
 
-	public static void paintHoverGlow(Graphics2D graphics, OrbState state, int cx, int cy, double scale, int level)
+	/**
+	 * The hover cue just outside a face (a ring's square or a bar): 1 = the mouse is on it, 2 = on the game's live spot
+	 * (brighter), in the ring's colour (or the custom inner colour when only that one is set).
+	 */
+	public static void paintHoverGlow(Graphics2D g, OrbState s, Rectangle face, double scale, int level)
 	{
-		if (level <= 0 || state.orb.isMapControl())
-			return;
-		int radius = radius(scale);
-		// a thin halo (owner 2026-12-12: the 8 px glow was too big)
-		int spread = max(2, (int) round(4 * scale));
-		var colour = state.customDisc && !state.customRing ? state.discColour : state.ringColour;
-		int rgb = colour.getRGB() & 0xFFFFFF;
-		long key = ((long) state.shape.ordinal() << 40) | ((long) radius << 32) | ((long) spread << 24) | rgb;
-		var glow = HOVER_GLOWS.get(key);
-		if (glow == null)
-		{
-			if (HOVER_GLOWS.size() >= 128)
-				HOVER_GLOWS.clear();
-			glow = HOVER_GLOWS.computeIfAbsent(key, k -> hoverGlow(state.shape, radius, spread, rgb));
-		}
-		var g = (Graphics2D) graphics.create();
-		try
-		{
-			g.setComposite(AlphaComposite.SrcOver.derive(level == 2 ? 1f : 0.72f));
-			g.drawImage(glow, cx - radius - spread, cy - radius - spread, null);
-		}
-		finally
-		{
-			g.dispose();
-		}
+		if (level > 0 && !s.orb.isMapControl() && (level < 3 || s.shape != OrbShape.BAR))
+			paintGlow(g, s, face, scale, level == 2 ? 1f : 0.72f);
 	}
 
-	private static BufferedImage hoverGlow(OrbShape shape, int radius, int spread, int rgb)
+	static void paintGlow(Graphics2D graphics, OrbState s, Rectangle face, double scale, float alpha)
 	{
-		int pad = radius + spread;
-		int size = 2 * pad;
-		var image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+		int spread = BarGeometry.glowSpread(face.getSize(), scale);
+		int rgb = (s.customDisc && !s.customRing ? s.discColour : s.ringColour).getRGB() & 0xFFFFFF;
+		long key = ((long) s.shape.ordinal() << 58) | ((long) face.width << 44) | ((long) face.height << 30) | ((long) spread << 24) | rgb;
+		var glow = GLOWS.get(key);
+		if (glow == null)
+			glow = GLOWS.keep(key, glow(s.shape, face.width, face.height, spread, rgb));
+		var g = (Graphics2D) graphics.create();
+		g.setComposite(AlphaComposite.SrcOver.derive(alpha));
+		g.drawImage(glow, face.x - spread, face.y - spread, null);
+		g.dispose();
+	}
+
+	private static BufferedImage glow(OrbShape shape, int w, int h, int spread, int rgb)
+	{
+		int width = w + 2 * spread;
+		var image = new BufferedImage(width, h + 2 * spread, BufferedImage.TYPE_INT_ARGB);
 		var argb = pixels(image);
-		double corner = shape == OrbShape.CIRCLE ? radius : shape.corner(radius, radius);
-		double straight = radius - corner;
+		double corner = shape == OrbShape.CIRCLE ? w / 2.0 : shape.corner(w / 2.0, w / 2.0);
 		double sigma = spread / 1.9;
-		for (int y = 0; y < size; y++)
+		for (int i = 0; i < argb.length; i++)
 		{
-			double dy = max(0, abs(y + 0.5 - pad) - straight);
-			for (int x = 0; x < size; x++)
+			double dx = max(0, abs(i % width + 0.5 - spread - w / 2.0) - (w / 2.0 - corner));
+			double dy = max(0, abs(i / width + 0.5 - spread - h / 2.0) - (h / 2.0 - corner));
+			double distance = hypot(dx, dy) - corner;
+			if (distance > 0 && distance <= spread)
 			{
-				double dx = max(0, abs(x + 0.5 - pad) - straight);
-				double distance = hypot(dx, dy) - corner;
-				if (distance > 0 && distance <= spread)
-				{
-					double fade = min(1, (spread - distance) / (spread / 6.0));
-					int alpha = (int) round(130 * fade * exp(-0.5 * (distance / sigma) * (distance / sigma)));
-					argb[y * size + x] = (alpha << 24) | rgb;
-				}
+				double fade = min(1, (spread - distance) / (spread / 6.0));
+				argb[i] = ((int) round(130 * fade * exp(-0.5 * (distance / sigma) * (distance / sigma))) << 24) | rgb;
 			}
 		}
 		return image;
 	}
 
-	/** Hover level 3: another interface is over the ring, so it is veiled dark and crossed (its click does nothing). */
+	/** Over an orb another interface covers. Dark only: the white cross it once had read as an unknown "X icon" (tester 2026-12-12). */
+	static final Color VEIL = new Color(0, 0, 0, 150);
+
+	/** Hover level 3: another interface is over the ring, so it is veiled dark (its click does nothing). */
 	public static void paintCoveredVeil(Graphics2D graphics, int cx, int cy, double scale, OrbShape shape)
 	{
-		var g = (Graphics2D) graphics.create();
-		try
-		{
-			int rad = radius(scale);
-			g.translate(cx, cy);
-			g.clip(shape.outline(rad, rad));
-			g.setColor(new Color(0, 0, 0, 150));
-			// dark only: the white cross it once had read as an unknown "X icon" on the face (tester 2026-12-12)
-			g.fillRect(-rad, -rad, 2 * rad, 2 * rad);
-		}
-		finally
-		{
-			g.dispose();
-		}
+		int rad = radius(scale);
+		var g = cut(graphics, cx, cy, shape.outline(rad, rad));
+		g.setColor(VEIL);
+		g.fillRect(-rad, -rad, 2 * rad, 2 * rad);
+		g.dispose();
+	}
+
+	/** The outermost {@code t} pixels of a rectangle. */
+	static void border(Graphics2D g, int x, int y, int w, int h, int t)
+	{
+		g.fillRect(x, y, w, t);
+		g.fillRect(x, y + h - t, w, t);
+		g.fillRect(x, y + t, t, h - 2 * t);
+		g.fillRect(x + w - t, y + t, t, h - 2 * t);
 	}
 
 	/** A quiet marker for the game's 50 × 26 spot on enlarged status orbs. */
@@ -417,221 +438,133 @@ public final class OrbPainter
 	{
 		if (level <= 0 || scale <= 1.0)
 			return;
-		var g = (Graphics2D) graphics.create();
-		try
-		{
-			int rad = radius(scale);
-			g.translate(cx, cy);
-			g.clip(shape.outline(rad, rad));
-			g.setColor(new Color(255, 255, 255, 40));
-			int left = -LIVE_SPOT_W / 2;
-			int top = -LIVE_SPOT_H / 2;
-			g.fillRect(left, top, LIVE_SPOT_W, 1);
-			g.fillRect(left, top + LIVE_SPOT_H - 1, LIVE_SPOT_W, 1);
-			g.fillRect(left, top + 1, 1, LIVE_SPOT_H - 2);
-			g.fillRect(left + LIVE_SPOT_W - 1, top + 1, 1, LIVE_SPOT_H - 2);
-		}
-		finally
-		{
-			g.dispose();
-		}
-	}
-
-	public static void paint(Graphics2D g0, OrbState s, int cx, int cy, double scale, long nowMs,
-		boolean reducedMotion)
-	{
-		paint(g0, s, cx, cy, scale, nowMs, reducedMotion, NOWHERE);
+		int rad = radius(scale);
+		var g = cut(graphics, cx, cy, shape.outline(rad, rad));
+		g.setColor(new Color(255, 255, 255, 40));
+		border(g, -LIVE_SPOT_W / 2, -LIVE_SPOT_H / 2, LIVE_SPOT_W, LIVE_SPOT_H, 1);
+		g.dispose();
 	}
 
 	/** Opacity of the game's icon in a dimmed orb. */
 	static final float ICON_DIM_ALPHA = 0.55f;
 
-	/** No other ring nearby: an under-ring label may go anywhere. */
-	public static final Predicate<Rectangle> ANYWHERE = r -> true;
-	/** The caller did not say where there is room: no under-ring label (the 7-argument paint). */
-	public static final Predicate<Rectangle> NOWHERE = r -> false;
 	/**
+	 * Paints into a raster context the caller owns: the context's drawing attributes may change.
+	 *
 	 * @param labelRoom answers whether an extra line drawn as a label under the ring (when it does not fit inside the
 	 *                  disc) may take this box, in the same coordinates as cx, cy; false = the label is skipped
-	 */
-	public static void paint(Graphics2D g0, OrbState s, int cx, int cy, double scale, long nowMs,
-							 boolean reducedMotion, Predicate<Rectangle> labelRoom)
-	{
-		var g = (Graphics2D) g0.create();
-		try
-		{
-			paintInto(g, s, cx, cy, scale, nowMs, reducedMotion, labelRoom);
-		}
-		finally
-		{
-			g.dispose();
-		}
-	}
-
-	/** Paint into a dedicated raster context owned by the caller. The context's drawing attributes may change. */
-	public static void paintInto(Graphics2D g, OrbState s, int cx, int cy, double scale, long nowMs,
-								 boolean reducedMotion, Predicate<Rectangle> labelRoom)
-	{
-		paintInto(g, s, cx, cy, scale, nowMs, reducedMotion, labelRoom, false);
-	}
-
-	/**
 	 * @param coveredVeil hover level 3 (another interface is over the ring): the veil goes under the number, so it
-	 *                    dims and crosses the orb but never the number (Fable review m2). Map controls have no number:
+	 *                    dims the orb but never the number (Fable review m2). Map controls have no number:
 	 *                    their caller veils them afterwards.
 	 */
 	public static void paintInto(Graphics2D g, OrbState s, int cx, int cy, double scale, long nowMs,
 								 boolean reducedMotion, Predicate<Rectangle> labelRoom, boolean coveredVeil)
 	{
-		if (s.orb.isMapControl())
+		if (s.orb == Orb.COMPASS)
+			paintCompass(g, s, cx, cy, scale);
+		else if (!s.orb.isMapControl())
+			new OrbPainter(g, s, cx, cy, scale, nowMs, reducedMotion, labelRoom).paint(coveredVeil);
+	}
+
+	/**
+	 * Draws one part of an orb or a bar on its own (spec R4): a part that fails is logged once and left out, the others
+	 * still draw.
+	 *
+	 * @return what it threw, or null
+	 */
+	static <T> RuntimeException step(String part, T painter, Consumer<T> draw)
+	{
+		try
 		{
-			if (s.orb == Orb.COMPASS)
-				paintCompass(g, s, cx, cy, scale);
-			return;
+			force(part);
+			draw.accept(painter);
+			return null;
 		}
-		g.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_OFF);
+		catch (RuntimeException | LinkageError e)
+		{
+			report(LOG, part, e);
+			return e instanceof RuntimeException ? (RuntimeException) e : new IllegalStateException(e);
+		}
+	}
+
+	/** Whole pixels for shapes and text, and round clips cut where the shape is. */
+	static void crisp(Graphics2D g)
+	{
 		g.setRenderingHint(KEY_STROKE_CONTROL, VALUE_STROKE_PURE);
+		g.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_OFF);
 		g.setRenderingHint(KEY_TEXT_ANTIALIASING, VALUE_TEXT_ANTIALIAS_OFF);
 		g.setRenderingHint(KEY_FRACTIONALMETRICS, VALUE_FRACTIONALMETRICS_OFF);
-		// nothing may leak in from the caller's graphics
-		g.setStroke(PIXEL_STROKE);
 		g.setComposite(AlphaComposite.SrcOver);
-		g.setPaint(BLACK);
-		double f = clamp(s.fraction);
-		int rad = radius(scale);
-		int o = outline(scale);
-		boolean classic = s.classicArt != null;
-		int w = ringWidth(scale, classic ? RingThickness.NORMAL : s.ringThickness);
-		int trackOuter = rad - (classic ? o : rimWidth(scale, s.rim));
-		int inner = classic ? ClassicOrbArt.gaugeRadius(rad) : trackOuter - w;
-		double rc = trackOuter - w / 2.0; // ring centre line
+	}
+
+	/**
+	 * The fill and the number are the orb: when either fails the others still draw, but the failure is raised at the end so
+	 * the overlay does not count the orb as drawn and the game's own orb is handed back (R2).
+	 */
+	private void paint(boolean coveredVeil)
+	{
+		crisp(g);
 		if (s.prayerGlow)
-			paintHoverGlow(g, s, cx, cy, scale, 1);
-		var track = s.customRing ? mix(s.ringColour, BLACK, 0.70) : null;
-		var fr = classic && !s.customRing ? null : frame(rad, rad - trackOuter, trackOuter - inner, s.rim, s.shape, track);
-		// Order of importance (spec R4): fill + flash and the number first and each on its own; every other step
-		// (cost mark, flick line, ring timer, lanes, notch, halo, dot, rim, second line) is cosmetic and a throw
-		// in one of them is logged once and cannot stop the others.
-		// the fill and the number are the orb: when either fails the others still draw, but the failure is raised at
-		// the end so the overlay does not count the orb as drawn and the game's own orb is handed back (R2)
-		RuntimeException essential = null;
-		try
-		{
-			force("paint.fill");
-			if (classic)
-			{
-				g.setRenderingHint(KEY_INTERPOLATION, VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-				s.classicArt.paintGauge(g, cx, cy, rad, s);
-				if (!s.solidBorder && (s.flashBright || s.armedHalo))
-					g.drawImage(flatDisc(s, inner), cx - inner, cy - inner, null);
-				s.classicArt.paintFrameAndIcon(g, cx, cy, rad);
-			}
-			else
-			{
-				g.drawImage(flatDisc(s, rad, inner), cx - inner, cy - inner, null);
-			}
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.fill", e);
-			essential = e instanceof RuntimeException ? (RuntimeException) e : new IllegalStateException(e);
-		}
-		try
-		{
-			force("paint.flick");
-			paintFlickLine(g, s, cx, cy, scale);
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.flick", e);
-		}
-		g.setStroke(PIXEL_STROKE);
-		g.setPaint(BLACK);
-		try
-		{
-			if (fr != null)
-				g.drawImage(fr.frame, cx - rad, cy - rad, null);
-			int pad = rimEnd(scale);
-			int size = 2 * pad;
-			var dyn = scratch(size);
-			paintLayers(pixels(dyn), size, s, f, rad, o, w, inner, trackOuter, rc, pad, scale, nowMs, reducedMotion);
-			g.drawImage(dyn, cx - pad, cy - pad, null);
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.layers", e);
-		}
+			paintHoverGlow(g, s, new Rectangle(cx - rad, cy - rad, 2 * rad, 2 * rad), scale, 1);
+		var noFill = step("paint.fill", this, OrbPainter::paintFill);
+		step("paint.flick", this, OrbPainter::paintFlickLine);
+		step("the ring", this, OrbPainter::paintLayers);
 		if (!classic && s.icon != null)
-		{
-			try
-			{
-				// the game's icon, centred in the disc, behind the number (cosmetic: a failure leaves it out)
-				force("paint.icon");
-				var ig = (Graphics2D) g.create();
-				try
-				{
-					// kept inside the disc: never over the ring
-					ig.translate(cx, cy);
-					ig.clip(s.shape.outline(rad, inner));
-					if (s.dimmed)
-					{
-						// dimmed like the rest of the orb (M4)
-						ig.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, ICON_DIM_ALPHA));
-					}
-					if (s.iconTop)
-					{
-						// "Inside at the top": a smaller icon in the disc's upper part, the number below it
-						var top = iconTopBox(inner);
-						double fit = min(1.0, min((double) top.width / s.icon.getWidth(),
-												  (double) top.height / s.icon.getHeight()));
-						int iw = max(1, (int) round(s.icon.getWidth() * fit));
-						int ih = max(1, (int) round(s.icon.getHeight() * fit));
-						ig.drawImage(s.icon, top.x + (top.width - iw) / 2, top.y + (top.height - ih) / 2, iw, ih, null);
-					}
-					else
-					{
-						ig.drawImage(s.icon, -s.icon.getWidth() / 2, -s.icon.getHeight() / 2, null);
-					}
-				}
-				finally
-				{
-					ig.dispose();
-				}
-			}
-			catch (RuntimeException | LinkageError e)
-			{
-				report(LOG, "paint.icon", e);
-			}
-		}
+			step("paint.icon", this, OrbPainter::paintIcon);
 		if (coveredVeil)
-		{
-			try
-			{
-				paintCoveredVeil(g, cx, cy, scale, s.shape);
-			}
-			catch (RuntimeException | LinkageError e)
-			{
-				report(LOG, "the hover cue", e);
-			}
-			g.setStroke(PIXEL_STROKE);
-			g.setPaint(BLACK);
-		}
+			step("the hover cue", this, p -> paintCoveredVeil(p.g, p.cx, p.cy, p.scale, p.s.shape));
 		fade(g, s);
-		try
+		var noText = step("paint.text", this, OrbPainter::paintText);
+		if (noFill != null || noText != null)
+			throw noFill != null ? noFill : noText;
+	}
+
+	private void paintFill()
+	{
+		if (!classic)
 		{
-			force("paint.text");
-			paintText(g, s, cx, cy, scale, inner, o, labelRoom);
+			g.drawImage(flatDisc(s, rad, inner), cx - inner, cy - inner, null);
+			return;
 		}
-		catch (RuntimeException | LinkageError e)
+		g.setRenderingHint(KEY_INTERPOLATION, VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+		s.classicArt.paintGauge(g, cx, cy, rad, s);
+		if (!s.solidBorder && (s.flashBright || s.armedHalo))
+			g.drawImage(flatDisc(s, rad, inner), cx - inner, cy - inner, null);
+		s.classicArt.paintFrameAndIcon(g, cx, cy, rad);
+	}
+
+	/** The game's icon in the disc, behind the number and never over the ring. */
+	private void paintIcon()
+	{
+		var ig = cut(g, cx, cy, s.shape.outline(rad, inner));
+		if (s.dimmed)
+			ig.setComposite(AlphaComposite.SrcOver.derive(ICON_DIM_ALPHA)); // dimmed like the rest of the orb (M4)
+		int w = s.icon.getWidth();
+		int h = s.icon.getHeight();
+		if (s.iconTop)
 		{
-			report(LOG, "paint.text", e);
-			if (essential == null)
-			{
-				essential = e instanceof RuntimeException ? (RuntimeException) e : new IllegalStateException(e);
-			}
+			// "Inside at the top": a smaller icon in the disc's upper part, the number below it
+			var top = iconTopBox(inner);
+			double fit = min(1.0, min((double) top.width / w, (double) top.height / h));
+			w = max(1, (int) round(w * fit));
+			h = max(1, (int) round(h * fit));
+			ig.setRenderingHint(KEY_INTERPOLATION, VALUE_INTERPOLATION_BILINEAR); // whole pixels drop a small icon's thin points
+			ig.drawImage(s.icon, top.x + (top.width - w) / 2, top.y + (top.height - h) / 2, w, h, null);
 		}
-		if (essential != null)
-			throw essential;
+		else
+		{
+			ig.drawImage(s.icon, -w / 2, -h / 2, null);
+		}
+		ig.dispose();
+	}
+
+	/** A copy of these graphics centred on (x, y) that draws only inside this outline. */
+	private static Graphics2D cut(Graphics2D graphics, int x, int y, Shape outline)
+	{
+		var g = (Graphics2D) graphics.create();
+		g.translate(x, y);
+		g.clip(outline);
+		return g;
 	}
 
 	private static void paintCompass(Graphics2D g, OrbState s, int cx, int cy, double scale)
@@ -640,74 +573,64 @@ public final class OrbPainter
 		if (s.icon == null)
 		{
 			// the game's own compass lies under this picture: a rim round it, whatever our size, and the wedges over it
-			int own = (s.compassDiameter + 1) / 2;
+			int around = (s.compassDiameter + 1) / 2 + 1;
 			int edge = s.customRing || s.rim != RimStyle.NONE ? 2 : 0;
-			if (edge > 0 && own < pad(scale))
-				g.drawImage(frame(own + 1, edge, 0, s.rim, s.shape, s.customRing ? s.ringColour : null).frame, cx - own - 1, cy - own - 1, null);
-			if (s.compassWedges != null)
-				paintCompassWedges(g, s, cx, cy, scale, own + 1, own - 1, edge);
+			if (around <= pad(scale))
+				paintCompassRim(g, s, cx, cy, around, edge);
+			paintCompassWedges(g, s, cx, cy, scale, around, around - 2, edge);
 			return;
 		}
 		int radius = radius(scale);
 		int rimWidth = s.customRing ? outline(scale) : rimWidth(scale, s.rim);
 		int inner = radius - rimWidth;
 		g.drawImage(flatDisc(s, radius, inner), cx - inner, cy - inner, null);
-		if (rimWidth > 0)
-		{
-			g.drawImage(frame(radius, rimWidth, 0, s.rim, s.shape, s.customRing ? s.ringColour : null).frame, cx - radius, cy - radius, null);
-		}
+		paintCompassRim(g, s, cx, cy, radius, rimWidth);
 		force("paint.icon");
-		var art = (Graphics2D) g.create();
-		try
-		{
-			art.translate(cx, cy);
-			art.clip(s.shape.outline(radius, inner));
-			// whole pixels on a quarter turn; at the angles between they would tear the needle into loose pixels
-			art.setRenderingHint(KEY_INTERPOLATION, abs(IEEEremainder(s.iconRotation, PI / 2)) < 1e-6 ? VALUE_INTERPOLATION_NEAREST_NEIGHBOR : VALUE_INTERPOLATION_BILINEAR);
-			if (s.mapBackground != null && !s.customDisc)
-			{
-				art.drawImage(s.mapBackground, -inner, -inner, 2 * inner, 2 * inner, null);
-			}
-			if (!gameArt(s))
-			{
-				// the square looks: a flat needle face that matches the number squares (owner pick A, 2026-12-08)
-				if (s.compassLetters)
-				{
-					paintLettersFace(art, s, inner, scale);
-				}
-				else
-				{
-					// with all four letters from the wedges, the needle's own N gives way to them
-					paintNeedleFace(art, s, inner, scale, s.compassWedges == null || !s.compassWedges.allLetters);
-				}
-			}
-			else
-			{
-				if (s.shape != OrbShape.CIRCLE && !s.customDisc)
-				{
-					// "Game image" in the square looks: the round art on the square face's own fill
-					art.setColor(NEEDLE_FACE);
-					art.fillRect(-inner, -inner, 2 * inner, 2 * inner);
-				}
-				// The native widget uses a circular mask and rotates the texture around (25, 25) in its source.
-				int sourceRadius = max(1, s.compassDiameter / 2);
-				int artRadius = s.customDisc ? max(1, inner - outline(scale)) : inner;
-				if (s.shape != OrbShape.CIRCLE || artRadius != inner)
-					art.clip(OrbShape.CIRCLE.outline(artRadius, artRadius));
-				art.rotate(s.iconRotation);
-				art.scale((double) artRadius / sourceRadius, (double) artRadius / sourceRadius);
-				art.drawImage(s.icon, -s.icon.getWidth() / 2, -s.icon.getHeight() / 2, null);
-			}
-		}
-		finally
-		{
-			art.dispose();
-		}
-		if (s.compassWedges != null)
-		{
-			paintCompassWedges(g, s, cx, cy, scale, radius, inner, rimWidth);
-		}
+		var art = cut(g, cx, cy, s.shape.outline(radius, inner));
+		paintCompassFace(art, s, inner, scale);
+		art.dispose();
+		paintCompassWedges(g, s, cx, cy, scale, radius, inner, rimWidth);
 		fade(g, s);
+	}
+
+	private static void paintCompassRim(Graphics2D g, OrbState s, int cx, int cy, int radius, int width)
+	{
+		if (width > 0)
+			g.drawImage(frame(radius, width, 0, s.rim, s.shape, s.customRing ? s.ringColour : null), cx - radius, cy - radius, null);
+	}
+
+	/** The compass's face, on graphics centred on it and cut to it. */
+	private static void paintCompassFace(Graphics2D g, OrbState s, int inner, double scale)
+	{
+		// whole pixels on a quarter turn; at the angles between they would tear the needle into loose pixels
+		g.setRenderingHint(KEY_INTERPOLATION, abs(IEEEremainder(s.iconRotation, PI / 2)) < 1e-6 ? VALUE_INTERPOLATION_NEAREST_NEIGHBOR : VALUE_INTERPOLATION_BILINEAR);
+		if (s.mapBackground != null && !s.customDisc)
+			g.drawImage(s.mapBackground, -inner, -inner, 2 * inner, 2 * inner, null);
+		if (s.shape != OrbShape.CIRCLE && !s.customDisc)
+		{
+			// the square looks' own face, under "Game image" too
+			g.setColor(NEEDLE_FACE);
+			g.fillRect(-inner, -inner, 2 * inner, 2 * inner);
+		}
+		if (!gameArt(s))
+		{
+			// a flat face that matches the number squares (owner pick A, 2026-12-08)
+			g.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
+			g.setRenderingHint(KEY_STROKE_CONTROL, VALUE_STROKE_PURE);
+			if (s.compassLetters)
+				paintLettersFace(g, s, inner, scale);
+			else // with all four letters from the wedges, the needle's own N gives way to them
+				paintNeedleFace(g, s, inner, scale, s.compassWedges == null || !s.compassWedges.allLetters);
+			return;
+		}
+		// The native widget uses a circular mask and rotates the texture around (25, 25) in its source.
+		int artRadius = s.customDisc ? max(1, inner - outline(scale)) : inner;
+		double zoom = (double) artRadius / max(1, s.compassDiameter / 2);
+		if (s.shape != OrbShape.CIRCLE || artRadius != inner)
+			g.clip(OrbShape.CIRCLE.outline(artRadius, artRadius));
+		g.rotate(s.iconRotation);
+		g.scale(zoom, zoom);
+		g.drawImage(s.icon, -s.icon.getWidth() / 2, -s.icon.getHeight() / 2, null);
 	}
 
 	/** "Opacity": everything painted so far fades as one picture. The number is painted after it, so it stays solid. */
@@ -735,38 +658,25 @@ public final class OrbPainter
 		int inner, int rimWidth)
 	{
 		var w = s.compassWedges;
+		if (w == null)
+			return;
 		force("paint.wedges");
-		var face = (Graphics2D) g.create();
-		try
+		if (gameArt(s) || !s.compassLetters) // the Letters face paints them under its own letters
 		{
-			face.translate(cx, cy);
-			face.clip(s.shape.outline(radius, inner));
-			boolean lettersFace = !gameArt(s) && s.compassLetters;
-			if (!lettersFace)
-			{
-				w.paintFace(face, inner); // the Letters face paints it under its own letters
-			}
-			if (w.allLetters && !lettersFace)
+			var face = cut(g, cx, cy, s.shape.outline(radius, inner));
+			w.paintFace(face, inner);
+			if (w.allLetters)
 				paintWedgeLetters(face, s, w, inner, scale);
-		}
-		finally
-		{
 			face.dispose();
 		}
 		if (w.followFace)
 			return;
-		var rim = (Graphics2D) g.create();
-		try
-		{
-			rim.translate(cx, cy);
-			var band = new Area(s.shape.outline(radius, radius));
-			band.subtract(new Area(s.shape.outline(radius, inner)));
-			w.paintNorthMark(rim, band, radius, max(rimWidth, outline(scale)));
-		}
-		finally
-		{
-			rim.dispose();
-		}
+		var rim = new Area(s.shape.outline(radius, radius));
+		rim.subtract(new Area(s.shape.outline(radius, inner)));
+		var mark = (Graphics2D) g.create();
+		mark.translate(cx, cy);
+		w.paintNorthMark(mark, rim, radius, max(rimWidth, outline(scale)));
+		mark.dispose();
 	}
 
 	/**
@@ -782,9 +692,8 @@ public final class OrbPainter
 		double ring = min(gameArt(s) ? inner * CompassWedges.LETTER_RADIUS : 39 * kit.u, inner - kit.half - edge * kit.crispEdge - max(1, kit.u));
 		for (int k = 0; k < letters(inner); k++)
 		{
-			double a = w.wedgeRotation() + k * PI / 2;
 			var letter = kit.letter(k, edge, dark ? (k == 0 ? LETTER_NORTH : LETTER) : k == 0 ? w.northLetter : w.otherLetter);
-			letter.paint(g, letter.at(sin(a) * ring, -cos(a) * ring));
+			letter.paint(g, letter.at(w.wedgeRotation() + k * PI / 2, ring));
 		}
 	}
 
@@ -833,18 +742,20 @@ public final class OrbPainter
 				double sx = sin(a), cy = -cos(a);
 				ticks[k - 1] = new Line2D.Double(sx * 34 * u, cy * 34 * u, sx * 41 * u, cy * 41 * u);
 			}
-			north = new Path2D.Double();
-			north.moveTo(0, -28 * u);
-			north.lineTo(11 * u, 0);
-			north.lineTo(0, 4 * u);
-			north.lineTo(-11 * u, 0);
-			north.closePath();
-			south = new Path2D.Double();
-			south.moveTo(0, 30 * u);
-			south.lineTo(11 * u, 0);
-			south.lineTo(0, -4 * u);
-			south.lineTo(-11 * u, 0);
-			south.closePath();
+			north = needle(-28 * u, 4 * u);
+			south = needle(30 * u, -4 * u);
+		}
+
+		/** Half of the needle: its tip, its sides and its notch at the hub. */
+		private Path2D needle(double tip, double notch)
+		{
+			var p = new Path2D.Double();
+			p.moveTo(0, tip);
+			p.lineTo(11 * u, 0);
+			p.lineTo(0, notch);
+			p.lineTo(-11 * u, 0);
+			p.closePath();
+			return p;
 		}
 
 		/** N, E, S or W (0 to 3) in this colour, with ({@code edge} 1) or without its outline. */
@@ -881,14 +792,20 @@ public final class OrbPainter
 			half = max(bounds.getWidth(), bounds.getHeight()) / 2;
 			box = glyph.getOutline().getBounds();
 			image = new BufferedImage(box.width + 2 * edge, box.height + 2 * edge, BufferedImage.TYPE_INT_ARGB);
+			// no smoothing, a whole-pixel black outline on all eight sides, then the fill
 			var g = image.createGraphics();
-			paintCrisp(g, glyph.getOutline(edge - box.x, edge - box.y), edge, fill);
+			g.setColor(BLACK);
+			for (int i = 0; edge > 0 && i < 9; i++)
+				g.fill(glyph.getOutline(i % 3 * edge - box.x, i / 3 * edge - box.y));
+			g.setColor(fill);
+			g.fill(glyph.getOutline(edge - box.x, edge - box.y));
 			g.dispose();
 		}
 
-		/** The letter's box when centred here, on whole pixels (half a pixel off, its thin strokes fade). */
-		Rectangle at(double cx, double cy)
+		/** The letter's box when centred at this angle and radius, on whole pixels (half a pixel off, its thin strokes fade). */
+		Rectangle at(double angle, double radius)
 		{
+			double cx = sin(angle) * radius, cy = -cos(angle) * radius;
 			// a hair more, so the noise of a sine never decides an exact half
 			return new Rectangle(box.x + (int) round(cx - x + 1e-9), box.y + (int) round(cy - y + 1e-9), box.width, box.height);
 		}
@@ -899,20 +816,13 @@ public final class OrbPainter
 		}
 	}
 
-	private static final Map<Integer, CompassKit> COMPASS_KITS = new ConcurrentHashMap<>();
+	private static final Cache<Integer, CompassKit> COMPASS_KITS = new Cache<>(32);
 
 	static CompassKit compassKit(double scale, int inner)
 	{
 		Font base = gameFont(scale);
 		var kit = COMPASS_KITS.get(inner);
-		if (kit == null || kit.base != base)
-		{
-			if (COMPASS_KITS.size() > 32)
-				COMPASS_KITS.clear();
-			kit = new CompassKit(base, inner);
-			COMPASS_KITS.put(inner, kit);
-		}
-		return kit;
+		return kit != null && kit.base == base ? kit : COMPASS_KITS.keep(inner, new CompassKit(base, inner));
 	}
 
 	private static final Color HUB = new Color(25, 25, 25);
@@ -923,136 +833,95 @@ public final class OrbPainter
 	private static final Color NEEDLE_TICK = new Color(200, 190, 160);
 
 	/**
-	 * The square looks' compass: dark face, four tick marks, a red (north) and white needle and an "N" at the north
-	 * tip, all turned by the camera's yaw like the game's compass. Graphics are already centred and clipped.
+	 * The square looks' compass: four tick marks, a red (north) and white needle and an "N" at the north tip, all turned by
+	 * the camera's yaw like the game's compass.
 	 */
 	private static void paintNeedleFace(Graphics2D g, OrbState s, int inner, double scale, boolean northLetter)
 	{
-		g.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
-		g.setRenderingHint(KEY_STROKE_CONTROL, VALUE_STROKE_PURE);
-		if (!s.customDisc)
-		{
-			g.setColor(NEEDLE_FACE);
-			g.fillRect(-inner, -inner, 2 * inner, 2 * inner);
-		}
+		var kit = compassKit(scale, inner);
 		var r = (Graphics2D) g.create();
-		try
+		r.rotate(s.iconRotation);
+		r.setColor(NEEDLE_TICK);
+		r.setStroke(kit.tickStroke);
+		for (Line2D tick : kit.ticks)
 		{
-			r.rotate(s.iconRotation);
-			var kit = compassKit(scale, inner);
-			double u = kit.u;
-			r.setColor(NEEDLE_TICK);
-			r.setStroke(kit.tickStroke);
-			for (Line2D tick : kit.ticks)
-			{
-				if (northLetter)
-					r.draw(tick);
-			}
-			var north = kit.north;
-			var south = kit.south;
-			r.setStroke(kit.needleEdge);
-			r.setColor(NEEDLE_SOUTH);
-			r.fill(south);
-			r.setColor(BLACK);
-			r.draw(south);
-			r.setColor(NEEDLE_NORTH);
-			r.fill(north);
-			r.setColor(BLACK);
-			r.draw(north);
-			double hub = 4.5 * u;
-			r.setColor(HUB);
-			r.fill(new Ellipse2D.Double(-hub, -hub, 2 * hub, 2 * hub));
-			r.setColor(NEEDLE_TICK);
-			r.draw(new Ellipse2D.Double(-hub, -hub, 2 * hub, 2 * hub));
-			if (!northLetter)
-				return;
-			// the N sits past the north tip and stays upright while it circles
-			var letter = kit.letter(0, 1, WHITE);
-			// in-game sizes are small: keep the whole letter inside the face (live check 2026-12-08)
-			double ring = min(39 * u, inner - letter.half - kit.crispEdge - max(1, u));
-			letter.paint(g, letter.at(sin(s.iconRotation) * ring, -cos(s.iconRotation) * ring));
+			if (northLetter)
+				r.draw(tick);
 		}
-		finally
-		{
-			r.dispose();
-		}
+		r.setStroke(kit.needleEdge);
+		filled(r, kit.south, NEEDLE_SOUTH, BLACK);
+		filled(r, kit.north, NEEDLE_NORTH, BLACK);
+		filled(r, circle(4.5 * kit.u), HUB, NEEDLE_TICK);
+		r.dispose();
+		if (!northLetter)
+			return;
+		// the N sits past the north tip and stays upright while it circles; whole inside the face at the small in-game sizes
+		var letter = kit.letter(0, 1, WHITE);
+		letter.paint(g, letter.at(s.iconRotation, min(39 * kit.u, inner - letter.half - kit.crispEdge - max(1, kit.u))));
+	}
+
+	private static void filled(Graphics2D g, Shape shape, Color fill, Color edge)
+	{
+		g.setColor(fill);
+		g.fill(shape);
+		g.setColor(edge);
+		g.draw(shape);
+	}
+
+	private static Shape circle(double radius)
+	{
+		return OrbShape.CIRCLE.outline(radius, radius);
 	}
 
 	private static final Color LETTER = new Color(220, 215, 200);
 	private static final Color LETTER_NORTH = new Color(255, 70, 70);
 
 	/**
-	 * The square looks' "Letters ring" compass: a thin ring with N E S W on it (N red and larger), a short needle and a
-	 * hub, all turned by the camera's yaw; the letters stay upright.
+	 * The square looks' "Letters ring" compass: a thin ring with N E S W on it (N red), a short needle and a hub, all turned
+	 * by the camera's yaw; the letters stay upright.
 	 */
 	private static void paintLettersFace(Graphics2D g, OrbState s, int inner, double scale)
 	{
-		g.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
-		g.setRenderingHint(KEY_STROKE_CONTROL, VALUE_STROKE_PURE);
-		if (!s.customDisc)
+		var w = s.compassWedges;
+		if (w != null)
+			w.paintFace(g, inner); // under this face's letters, as Compass Quadrants draws its letters last
+		var kit = compassKit(scale, inner);
+		double u = kit.u;
+		double half = kit.half + kit.crispEdge;
+		// the letters sit on the ring and must stay whole inside the face at the small in-game sizes too
+		double ring = min(36 * u, inner - half - max(1, u));
+		boolean chosen = w != null && w.customLetters;
+		// held-still wedges keep the letters with them (N at the top); the needle still shows true north
+		double letterTurn = w == null ? s.iconRotation : w.wedgeRotation();
+		var letters = new Letter[letters(inner)];
+		var at = new Rectangle[letters.length];
+		var clear = new Area(new Rectangle(-inner, -inner, 2 * inner, 2 * inner));
+		for (int k = 0; k < letters.length; k++)
 		{
-			g.setColor(NEEDLE_FACE);
-			g.fillRect(-inner, -inner, 2 * inner, 2 * inner);
+			letters[k] = kit.letter(k, 1, chosen ? (k == 0 ? w.northLetter : w.otherLetter) : k == 0 ? LETTER_NORTH : LETTER);
+			at[k] = letters[k].at(letterTurn + k * PI / 2, ring);
+			var b = new Rectangle(at[k]);
+			b.grow(kit.crispEdge + 1, kit.crispEdge + 1);
+			clear.subtract(new Area(b));
 		}
-		if (s.compassWedges != null)
-		{
-			// the wedge shade and lines sit under this face's letters, as Compass Quadrants draws its letters last
-			s.compassWedges.paintFace(g, inner);
-		}
-		var r = (Graphics2D) g.create();
-		try
-		{
-			var kit = compassKit(scale, inner);
-			double u = kit.u;
-			double half = kit.half + kit.crispEdge;
-			// the letters sit on the ring and must stay whole inside the face at the small in-game sizes too
-			double ring = min(36 * u, inner - half - max(1, u));
-			var w = s.compassWedges;
-			boolean chosen = w != null && w.customLetters;
-			// held-still wedges keep the letters with them (N at the top); the needle still shows true north
-			double letterTurn = w == null ? s.iconRotation : w.wedgeRotation();
-			var letters = new Letter[letters(inner)];
-			var at = new Rectangle[letters.length];
-			var clear = new Area(new Rectangle(-inner, -inner, 2 * inner, 2 * inner));
-			for (int k = 0; k < letters.length; k++)
-			{
-				double a = letterTurn + k * PI / 2;
-				letters[k] = kit.letter(k, 1, chosen ? (k == 0 ? w.northLetter : w.otherLetter) : k == 0 ? LETTER_NORTH : LETTER);
-				at[k] = letters[k].at(sin(a) * ring, -cos(a) * ring);
-				var b = new Rectangle(at[k]);
-				b.grow(kit.crispEdge + 1, kit.crispEdge + 1);
-				clear.subtract(new Area(b));
-			}
-			// ring and needle stop at the letters: nothing of them shows between a letter's strokes
-			var under = (Graphics2D) r.create();
-			try
-			{
-				under.setClip(clear);
-				under.setColor(LETTER_RING);
-				under.setStroke(kit.ringStroke);
-				under.draw(new Ellipse2D.Double(-ring, -ring, 2 * ring, 2 * ring));
-				under.rotate(s.iconRotation);
-				under.setStroke(kit.armStroke);
-				under.setColor(NEEDLE_SOUTH);
-				double arm = max(0.3 * inner, min(22 * u, ring - half - 1));
-				under.draw(new Line2D.Double(0, 0, 0, arm));
-				under.setColor(NEEDLE_NORTH);
-				under.draw(new Line2D.Double(0, 0, 0, -arm));
-				double hub = 5 * u;
-				under.setColor(LETTER);
-				under.fill(new Ellipse2D.Double(-hub, -hub, 2 * hub, 2 * hub));
-			}
-			finally
-			{
-				under.dispose();
-			}
-			for (int k = 0; k < letters.length; k++)
-				letters[k].paint(r, at[k]);
-		}
-		finally
-		{
-			r.dispose();
-		}
+		// ring and needle stop at the letters: nothing of them shows between a letter's strokes
+		var under = (Graphics2D) g.create();
+		under.setClip(clear);
+		under.setColor(LETTER_RING);
+		under.setStroke(kit.ringStroke);
+		under.draw(circle(ring));
+		under.rotate(s.iconRotation);
+		under.setStroke(kit.armStroke);
+		under.setColor(NEEDLE_SOUTH);
+		double arm = max(0.3 * inner, min(22 * u, ring - half - 1));
+		under.draw(new Line2D.Double(0, 0, 0, arm));
+		under.setColor(NEEDLE_NORTH);
+		under.draw(new Line2D.Double(0, 0, 0, -arm));
+		under.setColor(LETTER);
+		under.fill(circle(5 * u));
+		under.dispose();
+		for (int k = 0; k < letters.length; k++)
+			letters[k].paint(g, at[k]);
 	}
 
 	/** How many letters a compass face takes: four run into each other on one this small (about 75 % and below), so N alone. */
@@ -1063,37 +932,6 @@ public final class OrbPainter
 
 	/** The game font's native size (RuneLite's small RuneScape font); a multiple of it draws whole pixels. */
 	private static final float BASE_FONT_SIZE = 16f;
-
-	/** A crisp letter: no smoothing, a whole-pixel black outline on all eight sides, then the fill. */
-	private static void paintCrisp(Graphics2D g, Shape letter, int edge, Color fill)
-	{
-		var t = (Graphics2D) g.create();
-		try
-		{
-			t.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_OFF);
-			t.setRenderingHint(KEY_TEXT_ANTIALIASING, VALUE_TEXT_ANTIALIAS_OFF);
-			t.setRenderingHint(KEY_STROKE_CONTROL, VALUE_STROKE_NORMALIZE);
-			t.setColor(BLACK);
-			for (int dy = -edge; edge > 0 && dy <= edge; dy += edge)
-			{
-				for (int dx = -edge; dx <= edge; dx += edge)
-				{
-					if (dx != 0 || dy != 0)
-					{
-						t.translate(dx, dy);
-						t.fill(letter);
-						t.translate(-dx, -dy);
-					}
-				}
-			}
-			t.setColor(fill);
-			t.fill(letter);
-		}
-		finally
-		{
-			t.dispose();
-		}
-	}
 
 	private static int[] pixels(BufferedImage image)
 	{
@@ -1109,131 +947,75 @@ public final class OrbPainter
 			image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
 			images.put(size, image);
 		}
-		java.util.Arrays.fill(pixels(image), 0);
+		Arrays.fill(pixels(image), 0);
 		return image;
 	}
 
-	/** The ring and everything around it, each layer alone: a failing layer is logged once and skipped. */
-	private static void paintLayers(int[] px, int size, OrbState s, double f, int rad, int o, int w, int inner,
-		int trackOuter, double rc, int pad, double scale, long nowMs, boolean reducedMotion)
+	/** The ring and everything around it, each layer alone. */
+	private void paintLayers()
 	{
-		var ring = s.ringColour;
-		if (s.dimmed)
-		{
-			ring = mix(ring, BLACK, 0.45); // dim means off: the ring too (x0.55)
-		}
-		try
-		{
-			force("paint.ghost");
-			paintDoseGhost(px, size, s, inner, scale);
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.ghost", e);
-		}
-		try
-		{
-			force("paint.ring");
-			if (s.pulse > 0)
-				ring = mix(ring, WHITE, s.pulse);
-			double progress = s.solidBorder ? 1 : f;
-			if ((s.classicArt == null || s.classicRing || s.customRing) && progress > 0)
-			{
-				int bandInner = s.classicArt == null || s.customRing ? inner : max(inner, trackOuter - o);
-				band(px, size, s.shape, rad, bandInner, trackOuter, ring.getRGB() | 0xFF000000,
-					progress >= 0.9999 ? 1 : progress, true);
-			}
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.ring", e);
-		}
-		// after the ring, which would cut the tick on its filled side
-		try
-		{
-			force("paint.cost");
-			paintCostMark(px, size, s, inner, scale);
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.cost", e);
-		}
-		try
-		{
-			force("paint.lanes");
-			paintLane(px, size, s, o, rad);
-			if (s.classicArt == null && s.costNotch.isPresent())
-			{
-				double fraction = clamp(s.costNotch.getAsDouble());
-				if (s.shape == OrbShape.CIRCLE)
-				{
-					paintNotch(px, size, fraction, rc, scale, w, rad);
-				}
-				else
-				{
-					squareMarker(px, size, s.shape, rad, fraction, rc - 3 * scale, min(rad, rc + 3 * scale),
-								 w, NOTCH.getRGB());
-				}
-			}
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.lanes", e);
-		}
-		try
-		{
-			force("paint.trainer");
-			paintTrainer(px, size, s, o, rad, inner);
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.trainer", e);
-		}
-		try
-		{
-			force("paint.halo");
-			if (s.armedHalo)
-			{
-				var border = mix(s.customRing ? s.ringColour : SPEC, WHITE, 0.65);
-				band(px, size, s.shape, rad, inner - max(2, o), inner, border.getRGB(), 1, false);
-			}
-			if (s.flickLit)
-			{
-				int r = (int) max(2, round(2.5 * scale));
-				disc(px, size, 0, -round(rc), r, ring.getRGB() | 0xFF000000, pad);
-			}
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.halo", e);
-		}
-		try
-		{
-			force("paint.rim");
-			if (s.breathing != OrbState.Breathing.NONE)
-			{
-				band(px, size, s.shape, rad, rad + 2 * o + 2 + LANE_EXTRA, pad, rimColour(s, nowMs, reducedMotion), 1, false);
-			}
-		}
-		catch (RuntimeException | LinkageError e)
-		{
-			report(LOG, "paint.rim", e);
-		}
+		if (!classic || s.customRing)
+			g.drawImage(frame(rad, rad - outer, outer - inner, s.rim, s.shape, s.customRing ? mix(s.ringColour, BLACK, 0.70) : null), cx - rad, cy - rad, null);
+		int pad = rimEnd(scale);
+		size = 2 * pad;
+		var layers = scratch(size);
+		px = pixels(layers);
+		step("paint.ghost", this, OrbPainter::paintDoseGhost);
+		step("paint.ring", this, OrbPainter::paintRing);
+		step("paint.cost", this, OrbPainter::paintCostMark); // after the ring, which would cut the tick on its filled side
+		step("paint.lanes", this, OrbPainter::paintLane);
+		step("paint.trainer", this, OrbPainter::paintTrainer);
+		step("paint.halo", this, OrbPainter::paintHalo);
+		step("paint.rim", this, OrbPainter::paintRim);
+		g.drawImage(layers, cx - pad, cy - pad, null);
 	}
 
-	private static final Map<Long, BufferedImage> FLAT = new ConcurrentHashMap<>();
-	private static final AtomicLong REBUILDS = new AtomicLong();
-	private static final AtomicLong WIPES = new AtomicLong();
+	/** An anti-aliased band round the orb from the top clockwise to this fraction, between two radii. */
+	private void band(int from, int to, int argb, double fraction, boolean sharpCut)
+	{
+		band(px, size, s.shape, rad, from, to, argb, fraction >= 0.9999 ? 1 : fraction, sharpCut);
+	}
+
+	private int ringColour()
+	{
+		// dim means off: the ring too (x0.55)
+		var ring = s.dimmed ? mix(s.ringColour, BLACK, 0.45) : s.ringColour;
+		return (s.pulse > 0 ? mix(ring, WHITE, s.pulse) : ring).getRGB() | 0xFF000000;
+	}
+
+	private void paintRing()
+	{
+		double progress = s.solidBorder ? 1 : clamp(s.fraction);
+		if ((!classic || s.classicRing || s.customRing) && progress > 0)
+			band(classic && !s.customRing ? max(inner, outer - o) : inner, outer, ringColour(), progress, true);
+	}
+
+	private void paintHalo()
+	{
+		if (s.armedHalo)
+			band(inner - max(2, o), inner, mix(s.customRing ? s.ringColour : SPEC, WHITE, 0.65).getRGB(), 1, false);
+		if (s.flickLit)
+			disc(px, size, 0, -round(middle()), max(2, round(2.5 * scale)), ringColour(), size / 2.0);
+	}
+
+	private void paintRim()
+	{
+		if (s.breathing != OrbState.Breathing.NONE)
+			band(laneOuter() + 1, size / 2, rimColour, 1, false);
+	}
+
+	private static final Cache<Long, BufferedImage> FLAT = new Cache<>(1024);
+
 	/** How many times the disc cache was emptied because it was full (not by clearDiscCache). */
 	public static long discWipes()
 	{
-		return WIPES.get();
+		return FLAT.wipes;
 	}
 
 	/** How many discs were built since the start (the budget test counts the rebuilds it times). */
 	public static long discRebuilds()
 	{
-		return REBUILDS.get();
+		return FLAT.made;
 	}
 
 	/** Forgets the built discs, so the next frames pay for rebuilding them (the budget test times that). */
@@ -1242,7 +1024,7 @@ public final class OrbPainter
 		FLAT.clear();
 	}
 	private static final int FLAT_SUB = 8;
-	private static final Color COST_MARK = new Color(0xF2, 0xF2, 0xF2, 0xD9);
+	static final Color COST_MARK = new Color(0xF2, 0xF2, 0xF2, 0xD9);
 	/** Run's white fill flashes this colour (spec "Low warnings v2.1"). */
 	static final Color FLASH_RED = new Color(0xFF1F1F);
 	/** #1A1A1A at alpha 0.85: the disc above the fill level (spec "Look v2.1"). */
@@ -1291,12 +1073,7 @@ public final class OrbPainter
 	 * disc, radius inner), an anti-aliased round edge and an anti-aliased straight top line (8x8 sub-samples). Cached
 	 * per (R, inner, colour, level step).
 	 */
-	static BufferedImage flatDisc(OrbState s, int inner)
-	{
-		return flatDisc(s, inner, inner);
-	}
-
-	private static BufferedImage flatDisc(OrbState s, int base, int inner)
+	static BufferedImage flatDisc(OrbState s, int base, int inner)
 	{
 		int rad = inner; // the disc stops at the ring's inner edge: nothing under the outline or the seams
 		var col = discColour(s);
@@ -1312,21 +1089,15 @@ public final class OrbPainter
 		}
 		long key = ((long) s.shape.ordinal() << 62) | ((long) base << 48) | ((long) rad << 42)
 			| ((long) steps << 32) | colours;
-		if (FLAT.size() > 1024)
-		{
-			WIPES.incrementAndGet();
-			FLAT.clear();
-		}
 		var cached = FLAT.get(key);
-		return cached != null ? cached : FLAT.computeIfAbsent(key, k -> drawDisc(s, base, rad, col, steps));
+		return cached != null ? cached : FLAT.keep(key, drawDisc(s, base, rad, col, steps));
 	}
 
 	private static BufferedImage drawDisc(OrbState s, int base, int rad, Color col, int steps)
 	{
-		REBUILDS.incrementAndGet();
 		int size = 2 * rad;
 		var img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-		var px = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
+		var px = pixels(img);
 		int n = FLAT_SUB;
 		var empty = emptyColour(s);
 		// y (in sprite pixels from the top) where the fill starts
@@ -1340,11 +1111,13 @@ public final class OrbPainter
 			{
 				double sumA = 0, sumR = 0, sumG = 0, sumB = 0;
 				int sample = (y * size + x) * n;
+				int beside = n * n;
 				for (int sy = 0; sy < n; sy++)
 				{
 					int cnt = cover[sample + sy];
 					if (cnt == 0)
 						continue;
+					beside -= cnt;
 					boolean filled = y + (sy + 0.5) / n >= top;
 					var c = filled ? col : empty;
 					double a = (filled ? fa : ea) * cnt;
@@ -1355,6 +1128,14 @@ public final class OrbPainter
 				}
 				if (sumA > 0)
 				{
+					if (!s.orb.isMapControl())
+					{
+						// the rest of an edge pixel is the ring's: left open, the game shines through where the two soft edges meet
+						sumA += beside;
+						sumR += beside * TRACK.getRed();
+						sumG += beside * TRACK.getGreen();
+						sumB += beside * TRACK.getBlue();
+					}
 					int a = (int) round(255.0 * sumA / (n * n));
 					int r = (int) round(sumR / sumA);
 					int g = (int) round(sumG / sumA);
@@ -1366,52 +1147,41 @@ public final class OrbPainter
 		return img;
 	}
 
-	private static final Map<Integer, byte[]> COVER = new ConcurrentHashMap<>();
+	private static final Cache<Integer, byte[]> COVER = new Cache<>(256);
 
 	/** Per pixel and sub-row of a disc of radius rad: the sub-samples (of 8 per row) inside it. Level independent. */
 	private static byte[] coverage(OrbShape shape, int base, int rad)
 	{
 		int key = (shape.ordinal() << 16) | ((shape == OrbShape.CIRCLE ? 0 : base) << 8) | rad;
-		return COVER.computeIfAbsent(key, unused ->
-		{
-			int r = rad;
-			int size = 2 * r;
-			int n = FLAT_SUB;
-			var out = new byte[size * size * n];
-			for (int y = 0; y < size; y++)
-			{
-				for (int x = 0; x < size; x++)
-				{
-					for (int sy = 0; sy < n; sy++)
-					{
-						double dy = y + (sy + 0.5) / n - r;
-						int c = 0;
-						for (int sx = 0; sx < n; sx++)
-						{
-							double dx = x + (sx + 0.5) / n - r;
-							if (shape.contains(dx, dy, base, r))
-								c++;
-						}
-						out[(y * size + x) * n + sy] = (byte) c;
-					}
-				}
-			}
+		var out = COVER.get(key);
+		if (out != null)
 			return out;
-		});
+		int size = 2 * rad;
+		int n = FLAT_SUB;
+		out = new byte[size * size * n];
+		for (int i = 0; i < out.length; i++)
+		{
+			double dy = i / n / size + (i % n + 0.5) / n - rad;
+			for (int sx = 0; sx < n; sx++)
+			{
+				if (shape.contains(i / n % size + (sx + 0.5) / n - rad, dy, base, rad))
+					out[i]++;
+			}
+		}
+		return COVER.keep(key, out);
 	}
 
 	/**
 	 * The spec cost mark (spec "Look v2.1"): a short light tick on the disc edge, both sides, at height cost / 100 like
 	 * a level mark on a glass. Whole pixels, one row (the font multiple tall), clipped to the disc.
 	 */
-	private static void paintCostMark(int[] px, int size, OrbState s, int inner, double scale)
+	private void paintCostMark()
 	{
 		if (!s.costMark.isPresent())
 			return;
 		double level = clamp(s.costMark.getAsDouble());
-		int m = max(1, (int) floor(scale + 1e-9));
+		int m = multiple(scale);
 		double len = max(2, round(2 * scale));
-		int rad = radius(scale);
 		int c = size / 2; // the orb's centre in the scratch image
 		int row = (int) floor(c + inner - level * 2 * inner);
 		int argb = COST_MARK.getRGB();
@@ -1435,24 +1205,26 @@ public final class OrbPainter
 
 	/** The regen-potion reminder rim: the same lighter cyan as the regen-potion line. */
 	static final Color REGEN_CUE = mix(PRAYER, WHITE, 0.45);
-	/** The top edge of the restore preview's band, and the band: the orb's own liquid, much lighter (Classic: over the game's art). */
-	static final Color RESTORE_LINE = new Color(255, 255, 255, 230);
+	private static final Color RESTORE_LINE = new Color(255, 255, 255, 230);
 	private static final Color RESTORE_CLASSIC = new Color(255, 255, 255, 120);
-	static Color restoreColour(OrbState s)
+	private static final Color GHOST_BAND = new Color(255, 255, 255, 56), GHOST_LINE = new Color(255, 255, 255, 150);
+	/** Dim means off: the ghost dims with the orb (x0.55), so it never outshines the fill's own level. */
+	private static final Color GHOST_BAND_DIM = new Color(255, 255, 255, 31), GHOST_LINE_DIM = new Color(255, 255, 255, 83);
+
+	/** The band of the restore preview (the orb's own liquid, much lighter; Classic: over the game's art) or the dose ghost, and its top edge. */
+	static Color ghostColour(OrbState s, boolean edge)
 	{
-		return s.classicArt == null ? mix(shadeDisc(s.discColour), WHITE, 0.5) : RESTORE_CLASSIC;
+		if (!Double.isNaN(s.restoreFrom))
+			return edge ? RESTORE_LINE : s.classicArt == null ? mix(shadeDisc(s.discColour), WHITE, 0.5) : RESTORE_CLASSIC;
+		return edge ? s.dimmed ? GHOST_LINE_DIM : GHOST_LINE : s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
 	}
 
-	private static final int GHOST_BAND = new Color(255, 255, 255, 56).getRGB();
-	private static final int GHOST_LINE = new Color(255, 255, 255, 150).getRGB();
-	private static final int GHOST_BAND_DIM = new Color(255, 255, 255, (int) round(56 * 0.55)).getRGB();
-	private static final int GHOST_LINE_DIM = new Color(255, 255, 255, (int) round(150 * 0.55)).getRGB();
 	/**
 	 * The dose ghost on the fill (spec "Prayer dose fits"; Look v2.1 makes the ring a timer, so it moved off the ring
 	 * like the cost mark): a faint band over the dark part of the disc from the points up to where one dose would
 	 * reach, topped by a light line one font multiple tall. Under the number; whole pixels, clipped to the disc.
 	 */
-	private static void paintDoseGhost(int[] px, int size, OrbState s, int inner, double scale)
+	private void paintDoseGhost()
 	{
 		// the low flash lights the whole disc on purpose (no level-like line may sit on it: review M1)
 		boolean restore = !Double.isNaN(s.restoreFrom);
@@ -1462,22 +1234,19 @@ public final class OrbPainter
 		double lv = clamp(restore ? s.restoreFrom : s.level);
 		if (gl <= lv)
 			return;
-		int m = max(1, (int) floor(scale + 1e-9));
+		int m = multiple(scale);
 		int c = size / 2;
-		int rad = radius(scale);
 		int top = (int) floor(c + inner - gl * 2 * inner);
 		int bottom = (int) floor(c + inner - lv * 2 * inner) + (restore ? 1 : 0); // first row of the fill's top pixel, or past it
-		// dim means off: the ghost dims with the orb (x0.55), so it never outshines the fill's own level
-		int line = restore ? RESTORE_LINE.getRGB() : s.dimmed ? GHOST_LINE_DIM : GHOST_LINE;
-		int band = restore ? restoreColour(s).getRGB() : s.dimmed ? GHOST_BAND_DIM : GHOST_BAND;
+		int line = ghostColour(s, true).getRGB();
+		int band = ghostColour(s, false).getRGB();
 		// the flick line (drawn under this layer) keeps its columns clear: the ghost never washes it out
 		int fx0 = Integer.MIN_VALUE;
 		int fx1 = Integer.MIN_VALUE;
 		if (flickLineActive(s))
 		{
-			int fo = outline(scale);
-			fx0 = flickX0(s, c, inner, fo) - 1;
-			fx1 = fx0 + fo + 1;
+			fx0 = flickLeft(c) - 1;
+			fx1 = fx0 + o + 1;
 		}
 		for (int y = max(0, top); y < min(size, bottom); y++)
 		{
@@ -1499,20 +1268,13 @@ public final class OrbPainter
 	 * a vertical line at x = cx - r cos(pi t) with half-height r sin(pi t); here snapped to the pixel grid: width o,
 	 * clipped to the disc circle (r = R-o-w) by a pixel-centre test, opaque, over the disc, under the text.
 	 */
-	private static void paintFlickLine(Graphics2D g, OrbState s, int cx, int cy, double scale)
+	private void paintFlickLine()
 	{
 		if (!flickLineActive(s))
 			return;
 		double t = min(s.flickLineProgress, 1.0);
-		int r = discRadius(s, scale);
-		int rad = radius(scale);
-		int o = outline(scale);
-		// x is the line's centre: the o-wide band is centred on it, so t and 1-t mirror exactly
-		int x0 = flickX0(s, cx, r, o);
-		int h = s.shape == OrbShape.CIRCLE ? (int) floor(r * sin(PI * t)) : (t > 0 && t < 1 ? r : 0);
-		if (h <= 0)
-			return;
-		g.setComposite(AlphaComposite.SrcOver);
+		int x0 = flickLeft(cx);
+		int h = s.shape == OrbShape.CIRCLE ? (int) floor(inner * sin(PI * t)) : t > 0 && t < 1 ? inner : 0;
 		var line = new Color(s.flickLineColour.getRGB() | 0xFF000000, true);
 		// 1 px near-black edge each side (inside the disc clip) so the line reads on any disc colour
 		for (int x = x0 - 1; x <= x0 + o; x++)
@@ -1523,7 +1285,7 @@ public final class OrbPainter
 			int run = Integer.MIN_VALUE;
 			for (int y = cy - h; y <= cy + h; y++)
 			{
-				boolean in = y < cy + h && s.shape.contains(dx, y + 0.5 - cy, rad, r);
+				boolean in = y < cy + h && s.shape.contains(dx, y + 0.5 - cy, rad, inner);
 				if (in && run == Integer.MIN_VALUE)
 				{
 					run = y;
@@ -1537,12 +1299,11 @@ public final class OrbPainter
 		}
 	}
 
-	/** Left column of the flick line's o-wide band for a disc centred at cx (shared by the line and the ghost). */
-	private static int flickX0(OrbState s, int cx, int r, int o)
+	/** Left column of the flick line, o wide round its place so that t and 1-t mirror exactly, for a disc centred at x. */
+	private int flickLeft(int x)
 	{
-		double t = min(s.flickLineProgress, 1.0);
-		int x0 = (int) floor(cx - r * cos(PI * t) - o / 2.0 + 0.5);
-		return max(cx - r, min(cx + r - o, x0));
+		int left = (int) floor(x - inner * cos(PI * min(s.flickLineProgress, 1.0)) - o / 2.0 + 0.5);
+		return max(x - inner, min(x + inner - o, left));
 	}
 
 	/** True when the state asks for a flick line (the text then gets the 4-side outline). */
@@ -1551,32 +1312,20 @@ public final class OrbPainter
 		return !Double.isNaN(s.flickLineProgress) && s.flickLineProgress >= 0;
 	}
 
-	private static void paintLane(int[] px, int size, OrbState s, int o, int rad)
+	private void paintLane()
 	{
-		Lane lane = s.lane;
-		int r0 = rad + o + 1;
-		int r1 = rad + 2 * o + 1 + LANE_EXTRA;
-		if (lane == Lane.NONE)
-			return;
-		Color c;
-		switch (lane)
-		{
-		case POISON_HIT:
-			c = s.discColour;
-			break;
-		case REGEN_POTION:
-			c = REGEN_CUE;
-			break;
-		default:
-			c = s.ringColour;
-			break;
-		}
+		var c = s.lane == Lane.POISON_HIT ? s.discColour : s.lane == Lane.REGEN_POTION ? REGEN_CUE : s.ringColour;
 		double p = clamp(s.laneProgress);
-		if (p > 0)
-		{
-			int argb = c.getRGB() | 0xFF000000;
-			band(px, size, s.shape, rad, r0, r1, argb, p >= 0.9999 ? 1 : p, false);
-		}
+		if (s.lane != Lane.NONE && p > 0)
+			band(laneInner(), laneOuter(), c.getRGB() | 0xFF000000, p, false);
+		if (classic || !s.costNotch.isPresent())
+			return;
+		double from = middle() - 3 * scale;
+		double to = middle() + 3 * scale;
+		if (s.shape == OrbShape.CIRCLE)
+			radial(clamp(s.costNotch.getAsDouble()), from, to, outer - inner, NOTCH.getRGB(), true);
+		else
+			mark(clamp(s.costNotch.getAsDouble()), from, min(rad, to), outer - inner, NOTCH.getRGB());
 	}
 
 	// ---- Task 10: flick trainer (idea from One Tick Flick by Million Pies, BSD 2-Clause; drawn our own way) ----
@@ -1592,13 +1341,11 @@ public final class OrbPainter
 	 * outside) and a white hand from the ring's inner edge to the lane's outer edge, sweeping clockwise from 12 o'clock
 	 * once per tick. Nothing is drawn inside the disc, so the fill and the number are untouched.
 	 */
-	private static void paintTrainer(int[] px, int size, OrbState s, int o, int rad, int inner)
+	private void paintTrainer()
 	{
 		double hand = s.trainerHand;
 		if (Double.isNaN(hand))
 			return;
-		int r0 = rad + o + 1;
-		int r1 = rad + 2 * o + 1 + LANE_EXTRA;
 		double zs = s.trainerZoneStart;
 		double ze = s.trainerZoneEnd;
 		boolean zone = !Double.isNaN(zs) && !Double.isNaN(ze) && ze > zs;
@@ -1606,37 +1353,30 @@ public final class OrbPainter
 		{
 			if (s.shape == OrbShape.CIRCLE)
 			{
-				arc(px, size, r0, r1, TRAINER_ZONE, zs, ze);
+				arc(zs, ze);
 			}
 			else
 			{
-				SquareBands.paint(px, size, s.shape, rad, r0, r1, TRAINER_ZONE, zs, ze, false);
+				SquareBands.paint(px, size, s.shape, rad, laneInner(), laneOuter(), TRAINER_ZONE, zs, ze, false);
 			}
 		}
 		for (double c : s.trainerClicks)
 		{
 			boolean hit = zone && c >= zs - 1e-9 && c <= ze + 1e-9;
-			trainerMark(px, size, s.shape, rad, clamp(c), inner, rad - o, o, hit ? TRAINER_HIT : TRAINER_MISS);
+			mark(clamp(c), inner, rad - o, o, hit ? TRAINER_HIT : TRAINER_MISS);
 		}
-		trainerMark(px, size, s.shape, rad, clamp(hand), inner, r1, o, TRAINER_HAND);
+		mark(clamp(hand), inner, laneOuter(), o, TRAINER_HAND);
 	}
 
-	private static void trainerMark(int[] px, int size, OrbShape shape, int rad, double fraction,
-		int from, int to, int width, int argb)
+	/** A whole-pixel mark across the ring between two radii, at this fraction clockwise from the top. */
+	private void mark(double fraction, double from, double to, int width, int argb)
 	{
-		if (shape == OrbShape.CIRCLE)
+		if (s.shape == OrbShape.CIRCLE)
 		{
-			radial(px, size, fraction, from, to, width, argb);
+			radial(fraction, from, to, width, argb, false);
+			return;
 		}
-		else
-		{
-			squareMarker(px, size, shape, rad, fraction, from, to, width, argb);
-		}
-	}
-
-	private static void squareMarker(int[] px, int size, OrbShape shape, int rad, double fraction,
-		double from, double to, int width, int argb)
-	{
+		var shape = s.shape;
 		var a = new SquareBands.Perimeter(shape, rad, from).point(fraction);
 		var b = new SquareBands.Perimeter(shape, rad, to).point(fraction);
 		double ux = b.getX() - a.getX();
@@ -1663,16 +1403,15 @@ public final class OrbPainter
 		}
 	}
 
-	/** A radial bar at tick fraction frac (clockwise from 12 o'clock), whole pixels whose centre is in [from, to). */
-	private static void radial(int[] px, int size, double frac, double from, double to, int width, int argb)
+	/** {@link #mark} on a round ring: its ends follow the ring, or are cut {@code straight} and kept inside the face. */
+	private void radial(double fraction, double from, double to, int width, int argb, boolean straight)
 	{
-		double a = 2 * PI * frac;
+		double a = 2 * PI * fraction;
 		double ux = sin(a);
 		double uy = -cos(a);
 		double c = size / 2.0;
 		int lo = (int) max(0, floor(c - to) - 1);
 		int hi = (int) min(size - 1, ceil(c + to) + 1);
-		double half = max(1, width) / 2.0;
 		for (int y = lo; y <= hi; y++)
 		{
 			for (int x = lo; x <= hi; x++)
@@ -1680,137 +1419,71 @@ public final class OrbPainter
 				double dx = x + 0.5 - c;
 				double dy = y + 0.5 - c;
 				double along = dx * ux + dy * uy;
-				double perp = abs(-dx * uy + dy * ux);
 				double dd = sqrt(dx * dx + dy * dy);
-				if (along > 0 && perp <= half && dd >= from && dd < to)
+				boolean in = straight ? along >= from && along < to && dd < rad : along > 0 && dd >= from && dd < to;
+				if (in && abs(-dx * uy + dy * ux) <= width / 2.0)
 					px[y * size + x] = argb;
 			}
 		}
 	}
 
-	/** The last zone arc built (it only changes with the settings or the size): pixel index / colour pairs. */
-	private static final class ArcCache
+	/** The trainer's last zone on a round ring (it only changes with the settings or the size). */
+	private static volatile Zone zone;
+
+	/** What a zone was built for, and its pixels: always replaced together. */
+	private static final class Zone
 	{
-		final int size;
-		final double r0;
-		final double r1;
-		final int argb;
-		final double f0;
-		final double f1;
-		final int[] pairs;
+		final double[] of;
+		final int[] pixels;
 
-		ArcCache(int size, double r0, double r1, int argb, double f0, double f1, int[] pairs)
+		Zone(double[] of, int[] pixels)
 		{
-			this.size = size;
-			this.r0 = r0;
-			this.r1 = r1;
-			this.argb = argb;
-			this.f0 = f0;
-			this.f1 = f1;
-			this.pairs = pairs;
-		}
-
-		boolean is(int size, double r0, double r1, int argb, double f0, double f1)
-		{
-			return this.size == size && this.r0 == r0 && this.r1 == r1 && this.argb == argb && this.f0 == f0 && this.f1 == f1;
+			this.of = of;
+			this.pixels = pixels;
 		}
 	}
 
-	private static volatile ArcCache arcCache;
-
-	/** Anti-aliased arc (r0 .. r1) between two tick fractions, clockwise from 12 o'clock; built once per zone and size. */
-	private static void arc(int[] px, int size, double r0, double r1, int argb, double f0, double f1)
+	/** The trainer's zone in the outer lane of a round ring, between two tick fractions clockwise from the top, anti-aliased. */
+	private void arc(double start, double end)
 	{
-		var c = arcCache;
-		if (c == null || !c.is(size, r0, r1, argb, f0, f1))
+		var of = new double[] {size, rad, start, end};
+		var last = zone;
+		if (last == null || !Arrays.equals(of, last.of))
+			zone = last = new Zone(of, buildArc(size, laneInner(), laneOuter(), start, end));
+		for (int i = 0; i < last.pixels.length; i++)
 		{
-			var tmp = new int[size * size];
-			java.util.Arrays.fill(tmp, 0);
-			buildArc(tmp, size, r0, r1, argb, f0, f1);
+			if (last.pixels[i] != 0)
+				px[i] = last.pixels[i];
+		}
+	}
+
+	private static int[] buildArc(int size, double r0, double r1, double f0, double f1)
+	{
+		var px = new int[size * size];
+		double c = size / 2.0;
+		for (int i = 0; i < px.length; i++)
+		{
+			double cx = i % size + 0.5 - c;
+			double cy = i / size + 0.5 - c;
+			double dd = sqrt(cx * cx + cy * cy);
+			if (dd < r0 - 1.0 || dd > r1 + 1.0)
+				continue;
 			int n = 0;
-			for (int v : tmp)
-				n += v != 0 ? 1 : 0;
-			var pairs = new int[2 * n];
-			int k = 0;
-			for (int i = 0; i < tmp.length; i++)
+			for (int j = 0; j < 16; j++)
 			{
-				if (tmp[i] != 0)
-				{
-					pairs[k++] = i;
-					pairs[k++] = tmp[i];
-				}
+				double dx = cx + (j % 4 - 1.5) / 4;
+				double dy = cy + (j / 4 - 1.5) / 4;
+				double d2 = dx * dx + dy * dy;
+				double f = atan2(dx, -dy) / (2 * PI);
+				if (f < 0)
+					f += 1;
+				if (d2 >= r0 * r0 && d2 < r1 * r1 && f >= f0 && f <= f1)
+					n++;
 			}
-			c = new ArcCache(size, r0, r1, argb, f0, f1, pairs);
-			arcCache = c;
+			if (n > 0)
+				px[i] = (TRAINER_ZONE & 0xFFFFFF) | ((int) round((TRAINER_ZONE >>> 24) * n / 16.0) << 24);
 		}
-		var p = c.pairs;
-		for (int i = 0; i < p.length; i += 2)
-			px[p[i]] = p[i + 1];
-	}
-
-	private static void buildArc(int[] px, int size, double r0, double r1, int argb, double f0, double f1)
-	{
-		double c = size / 2.0;
-		int lo = (int) max(0, floor(c - r1) - 1);
-		int hi = (int) min(size - 1, ceil(c + r1) + 1);
-		int baseA = argb >>> 24;
-		double a0 = r0 * r0;
-		double a1 = r1 * r1;
-		for (int y = lo; y <= hi; y++)
-		{
-			for (int x = lo; x <= hi; x++)
-			{
-				double cx = x + 0.5 - c;
-				double cy = y + 0.5 - c;
-				double dd = sqrt(cx * cx + cy * cy);
-				if (dd < r0 - 1.0 || dd > r1 + 1.0)
-					continue;
-				int n = 0;
-				for (int sy = 0; sy < 4; sy++)
-				{
-					for (int sx = 0; sx < 4; sx++)
-					{
-						double dx = cx + (sx - 1.5) / 4;
-						double dy = cy + (sy - 1.5) / 4;
-						double d2 = dx * dx + dy * dy;
-						if (d2 < a0 || d2 >= a1)
-							continue;
-						double f = atan2(dx, -dy) / (2 * PI);
-						if (f < 0)
-							f += 1;
-						if (f >= f0 && f <= f1)
-							n++;
-					}
-				}
-				if (n > 0)
-					px[y * size + x] = (argb & 0xFFFFFF) | ((int) round(baseA * n / 16.0) << 24);
-			}
-		}
-	}
-
-	/** Cost notch: a radial bar w wide across the ring (whole pixels, kept inside the disc). */
-	private static void paintNotch(int[] px, int size, double frac, double rc, double scale, int w, int rad)
-	{
-		double a = 2 * PI * frac;
-		double ux = sin(a);
-		double uy = -cos(a);
-		double c = size / 2.0;
-		double lo = rc - 3 * scale;
-		double hi = rc + 3 * scale;
-		for (int y = 0; y < size; y++)
-		{
-			for (int x = 0; x < size; x++)
-			{
-				double dx = x + 0.5 - c;
-				double dy = y + 0.5 - c;
-				double along = dx * ux + dy * uy;
-				double perp = abs(-dx * uy + dy * ux);
-				if (along >= lo && along < hi && perp <= w / 2.0 && dx * dx + dy * dy < (double) rad * rad)
-				{
-					px[y * size + x] = NOTCH.getRGB() | 0xFF000000;
-				}
-			}
-		}
+		return px;
 	}
 
 	private static final Map<Font, Map<Integer, Font>> FONT_CACHE = new ConcurrentHashMap<>();
@@ -1862,11 +1535,13 @@ public final class OrbPainter
 	}
 
 	/** The first of the fonts whose number fits inside; the last one, the normal, always does. */
-	static Font numberFont(OrbState s, double scale, Predicate<Dimension> fits)
+	static Font numberFont(OrbState s, double scale, Predicate<Rectangle> fits)
 	{
+		if (s.numberSize == NumberSize.NORMAL)
+			return gameFont(scale);
 		var fonts = numberFonts(s, scale);
 		int i = 0;
-		while (i < fonts.length - 1 && !fits.test(numberRoom(fonts[i], s, s.orb).getSize()))
+		while (i < fonts.length - 1 && !fits.test(numberRoom(fonts[i], s, s.orb)))
 			i++;
 		return fonts[i];
 	}
@@ -1911,7 +1586,7 @@ public final class OrbPainter
 		var b = shapedBounds(font, s.text);
 		int half = m + (b.width + 1) / 2;
 		int cx = s.numberPlace == NumberPlace.LEFT ? box.x + box.width - half : s.numberPlace == NumberPlace.RIGHT ? box.x + half : box.x + box.width / 2;
-		drawText(g, s.text, cx, box.y + m - b.y, m, mix(BLACK, s.textColour, s.dimmed ? 0.80 : 1), true, true);
+		drawText(g, s.text, cx, box.y + m - b.y, numberColour(s, BLACK), true, true);
 	}
 
 	/**
@@ -1962,19 +1637,13 @@ public final class OrbPainter
 	/** WCAG relative luminance 0..1. */
 	static double luminance(Color c)
 	{
-		double[] v = {c.getRed() / 255.0, c.getGreen() / 255.0, c.getBlue() / 255.0};
-		for (int i = 0; i < 3; i++)
-			v[i] = v[i] <= 0.03928 ? v[i] / 12.92 : pow((v[i] + 0.055) / 1.055, 2.4);
-		return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+		return 0.2126 * linear(c.getRed()) + 0.7152 * linear(c.getGreen()) + 0.0722 * linear(c.getBlue());
 	}
 
-	/**
-	 * Light disc (spec "Look v2"): the drawn fill colour is lighter than {@link #LIGHT_LUMINANCE}; the number then gets
-	 * the 4-side outline. Of the default fills that is the run white and the stamina yellow (and the flash bright).
-	 */
-	private static boolean lightDisc(OrbState s)
+	private static double linear(int channel)
 	{
-		return luminance(behindNumber(s)) > LIGHT_LUMINANCE;
+		double srgb = channel / 255.0;
+		return srgb <= 0.04045 ? srgb / 12.92 : pow((srgb + 0.055) / 1.055, 2.4);
 	}
 
 	/** What the number sits on: the fill when it reaches the middle of the disc, the dark disc otherwise. */
@@ -1983,7 +1652,7 @@ public final class OrbPainter
 		return (!s.solidBorder || s.shape == OrbShape.BAR) && (s.armedHalo || s.flashBright || s.level >= 0.5) ? discColour(s) : emptyColour(s);
 	}
 
-	private static final Map<Font, Map<String, Rectangle>> SHAPED = new ConcurrentHashMap<>();
+	private static final Cache<Font, Map<String, Rectangle>> SHAPED = new Cache<>(64);
 
 	/**
 	 * The pixel bounds of the text drawn with the widest digit for every digit (so a number never jumps), remembered per
@@ -1991,7 +1660,9 @@ public final class OrbPainter
 	 */
 	static Rectangle shapedBounds(Font font, String text)
 	{
-		Map<String, Rectangle> m = SHAPED.computeIfAbsent(font, f -> new ConcurrentHashMap<>());
+		var m = SHAPED.get(font);
+		if (m == null)
+			m = SHAPED.keep(font, new ConcurrentHashMap<>());
 		var r = m.get(text);
 		if (r == null)
 		{
@@ -2020,7 +1691,19 @@ public final class OrbPainter
 		return shape.contains(x, y, rad, r + 0.5);
 	}
 
-	/** True when the second text line (time left, ticks) fits the disc at this scale: the numbers behind the tooltips. */
+	/** The text gets an outline on all four sides instead of the single shadow where something busy or light is behind it. */
+	private static boolean outlined(OrbState s, Color behind)
+	{
+		return s.textOutline || flickLineActive(s) || luminance(behind) > LIGHT_LUMINANCE || s.icon != null || s.classicArt != null || s.ghostLevel.isPresent();
+	}
+
+	/** Pixels between the two text lines: the shadow's row and a clear one. */
+	static int lineGap(OrbState s, double scale)
+	{
+		return s.text.isEmpty() ? 0 : outline(scale) + 1;
+	}
+
+	/** True when the second text line (time left, ticks) fits the disc at this scale. */
 	public static boolean showsSecondLine(OrbState s, double scale)
 	{
 		return twoLinesFit(s, scale, discRadius(s, scale));
@@ -2032,11 +1715,11 @@ public final class OrbPainter
 		if (s.secondLine.isEmpty())
 			return false;
 		int o = outline(scale);
-		boolean outlined = s.textOutline || flickLineActive(s) || lightDisc(s) || s.icon != null || s.classicArt != null;
+		boolean outlined = outlined(s, behindNumber(s));
 		Font font = gameFont(scale);
 		var b1 = shapedBounds(font, s.text);
 		var b2 = shapedBounds(font, s.secondLine);
-		int gap = s.text.isEmpty() ? 0 : o + 1;
+		int gap = lineGap(s, scale);
 		int total = b1.height + gap + b2.height;
 		int top = -total / 2;
 		int rad = radius(scale);
@@ -2073,77 +1756,73 @@ public final class OrbPainter
 		return max(0, rimEnd(scale) + 1 + o + b.height - pad(scale));
 	}
 
-	private static void paintText(Graphics2D g, OrbState s, int cx, int cy, double scale, int inner, int o,
-								  Predicate<Rectangle> labelRoom)
+	private void paintText()
 	{
 		if (s.text.isEmpty() && s.secondLine.isEmpty())
 			return;
-		boolean dim = s.dimmed;
-		var bg = behindNumber(s);
-		boolean outlined = s.textOutline || flickLineActive(s) || lightDisc(s) || s.icon != null || s.classicArt != null;
-		Font font = gameFont(scale);
-		int m = max(1, (int) floor(scale + 1e-9)); // font multiple
-		g.setFont(font);
-		var b1 = shapedBounds(font, s.text);
-		int gap = s.text.isEmpty() ? 0 : o + 1; // shadow row + one clear row
-		int shift = textShift(s, inner);
-		Rectangle b2 = null;
-		boolean two = false;
-		Rectangle label = null;
+		g.setFont(gameFont(scale));
 		if (!s.secondLine.isEmpty())
+			step("paint.second", this, OrbPainter::placeSecondLine);
+		var behind = behindNumber(s);
+		boolean outlined = outlined(s, behind);
+		if (both)
 		{
-			try
-			{
-				force("paint.second");
-				b2 = shapedBounds(font, s.secondLine);
-				// both lines in the disc; when they do not fit there, or an icon at the top leaves room for one, the second
-				// goes under the ring; with something in the way there, both go in the orb, over its icon or a little of its ring
-				boolean inside = showsSecondLine(s, scale);
-				if (!inside || shift != 0)
-				{
-					label = labelBox(s, cx, cy, scale);
-					if (!labelRoom.test(label))
-						label = null;
-				}
-				two = label == null && (inside || twoLinesFit(s, scale, radius(scale)));
-			}
-			catch (RuntimeException | LinkageError e)
-			{
-				report(LOG, "paint.second", e);
-				two = false;
-			}
+			drawBoth(g, s, cx, cy, scale, behind, outlined);
+			return;
 		}
-		var c1 = mix(bg, s.textColour, dim ? 0.80 : 1.0);
-		var c2 = mix(bg, WHITE, (dim ? 0.80 : 1.0) * 0.9);
-		if (two)
-		{
-			int total = b1.height + gap + b2.height;
-			int top = cy - total / 2;
-			drawText(g, s.text, cx, top - b1.y, m, c1, outlined, contrast(s));
-			drawText(g, s.secondLine, cx, top + b1.height + gap - b2.y, m, c2, outlined, contrast(s));
-		}
+		int shift = textShift();
+		// a Large number may touch the ring, never its rim
+		var font = numberFont(s, scale, b -> fits(b, -b.width / 2, shift - b.height / 2, o, true, s.shape, rad, rad - o));
+		boolean large = font != g.getFont();
+		g.setFont(font);
+		var b = shapedBounds(font, s.text);
+		drawText(g, s.text, cx, cy + shift - b.height / 2 - b.y, numberColour(s, behind), large || outlined, contrast(s, behind));
+		if (label != null)
+			step("paint.label", this, OrbPainter::paintLabel);
+	}
+
+	/**
+	 * Both lines in the disc; when they do not fit there, or an icon at the top leaves room for one, the second goes under
+	 * the ring; with something in the way there, both go in the orb, over its icon or a little of its ring.
+	 */
+	private void placeSecondLine()
+	{
+		boolean fit = twoLinesFit(s, scale, inner);
+		var under = fit && textShift() == 0 ? null : labelBox(s, cx, cy, scale);
+		if (under != null && labelRoom.test(under))
+			label = under;
 		else
-		{
-			// a Large number may touch the ring, never its rim
-			var big = numberFont(s, scale, d -> fits(new Rectangle(d), -d.width / 2, shift - d.height / 2, o, true, s.shape, radius(scale), radius(scale) - o));
-			g.setFont(big);
-			b1 = shapedBounds(big, s.text);
-			int top = cy + shift - b1.height / 2;
-			drawText(g, s.text, cx, top - b1.y, big == font ? m : multiple(big), c1, outlined || big != font, contrast(s));
-			g.setFont(font);
-			if (label != null)
-			{
-				try
-				{
-					force("paint.label");
-					drawText(g, s.secondLine, cx, label.y + o - b2.y, m, c2, outlined, true);
-				}
-				catch (RuntimeException | LinkageError e)
-				{
-					report(LOG, "paint.label", e);
-				}
-			}
-		}
+			both = fit || twoLinesFit(s, scale, rad);
+	}
+
+	private void paintLabel()
+	{
+		var behind = behindNumber(s);
+		g.setFont(gameFont(scale));
+		drawText(g, s.secondLine, cx, label.y + o - shapedBounds(g.getFont(), s.secondLine).y, secondColour(s, behind), outlined(s, behind), true);
+	}
+
+	/** A low red number is not dimmed with its orb: darker it would count as dark and get a white edge. */
+	static Color numberColour(OrbState s, Color behind)
+	{
+		var dim = mix(behind, s.textColour, s.dimmed ? 0.80 : 1);
+		return darkText(dim) && !darkText(s.textColour) ? s.textColour : dim;
+	}
+
+	private static Color secondColour(OrbState s, Color behind)
+	{
+		return mix(behind, WHITE, s.dimmed ? 0.72 : 0.9);
+	}
+
+	/** The number with the second line beneath it, centred on (cx, cy). */
+	static void drawBoth(Graphics2D g, OrbState s, int cx, int cy, double scale, Color behind, boolean outlined)
+	{
+		var b1 = shapedBounds(g.getFont(), s.text);
+		var b2 = shapedBounds(g.getFont(), s.secondLine);
+		int gap = lineGap(s, scale);
+		int top = cy - (b1.height + gap + b2.height) / 2;
+		drawText(g, s.text, cx, top - b1.y, numberColour(s, behind), outlined, contrast(s, behind));
+		drawText(g, s.secondLine, cx, top + b1.height + gap - b2.y, secondColour(s, behind), outlined, contrast(s, behind));
 	}
 
 	/** "Inside at the top": where the icon goes, relative to the disc centre (inner = the disc's radius). */
@@ -2155,17 +1834,19 @@ public final class OrbPainter
 	}
 
 	/** How far the number moves down when the icon is at the top. */
-	private static int textShift(OrbState s, int inner)
+	private int textShift()
 	{
-		return s.classicArt == null && s.icon != null && s.iconTop ? (int) round(inner * 0.3) : 0;
+		return !classic && s.icon != null && s.iconTop ? (int) round(inner * 0.3) : 0;
 	}
 
-	static void drawText(Graphics2D g, String text, int cx, int baseline, int m, Color colour, boolean outlined, boolean contrast)
+	/** Text in the graphics' font, centred on cx; {@code contrast}: a dark colour gets a white outline. */
+	static void drawText(Graphics2D g, String text, int cx, int baseline, Color colour, boolean outlined, boolean contrast)
 	{
 		// the outline and the shadow hug the digits: offset by the font multiple m (1 px strokes = 1 px away)
+		int m = multiple(g.getFont());
 		var fm = g.getFontMetrics();
 		int x = cx - round(fm.stringWidth(text) / 2f);
-		g.setColor(contrast && darkText(colour) ? WHITE : SHADOW);
+		g.setColor(contrast && darkText(colour) ? WHITE : BLACK);
 		if (outlined)
 		{
 			g.drawString(text, x + m, baseline);
@@ -2185,28 +1866,27 @@ public final class OrbPainter
 	 * Second review m8: a dark number gets a white outline on a custom disc (as before) and on anything dark behind it,
 	 * so a dark "low" number colour stays readable on the default disc exactly when hitpoints are low.
 	 */
-	static boolean contrast(OrbState s)
+	static boolean contrast(OrbState s, Color behind)
 	{
-		return s.customDisc || darkText(behindNumber(s));
+		return s.customDisc || darkText(behind);
 	}
 
 	private static boolean darkText(Color colour)
 	{
-		return 0.2126 * linearChannel(colour.getRed()) + 0.7152 * linearChannel(colour.getGreen())
-			+ 0.0722 * linearChannel(colour.getBlue()) < 0.179;
-	}
-
-	private static double linearChannel(int channel)
-	{
-		double srgb = channel / 255.0;
-		return srgb <= 0.04045 ? srgb / 12.92 : pow((srgb + 0.055) / 1.055, 2.4);
+		return luminance(colour) < 0.179;
 	}
 
 	// helpers
 
-	private static double clamp(double v)
+	/** 0..1; not a number is 0. */
+	static double clamp(double v)
 	{
-		return max(0, min(1, v));
+		return v > 0 ? min(1, v) : 0;
+	}
+
+	static Color opaque(Color c)
+	{
+		return new Color(c.getRGB());
 	}
 
 	static Color mix(Color a, Color b, double t)

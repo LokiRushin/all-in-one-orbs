@@ -41,7 +41,8 @@ public final class ClassicOrbArt
 			tintedFill = tint(fill, OrbPainter.shadeDisc(state.discColour));
 			lastTint = state.discColour;
 		}
-		g.drawImage(state.customDisc ? tintedEmpty : empty, cx - gauge, y, size, size, null);
+		// a little larger, or the enlarged sprites leave holes between the gauge and its frame
+		g.drawImage(state.customDisc ? tintedEmpty : empty, cx - gauge - 1, y - 1, size + 2, size + 2, null);
 		if (filled > 0)
 		{
 			var clip = g.getClip();

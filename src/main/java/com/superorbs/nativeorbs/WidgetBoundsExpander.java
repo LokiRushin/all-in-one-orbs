@@ -160,29 +160,31 @@ public class WidgetBoundsExpander
 
 	/**
 	 * Puts every widget this expander touched back: forced position off, original size, modes and click-through.
-	 * Revalidates parents first, so a child never computes against a parent that is still canvas-sized.
+	 * Revalidates parents first, so a child never computes against a parent that is still canvas-sized. A widget with a
+	 * step that failed keeps its record: the next restore tries again, and no growth in between takes our values for the game's.
 	 */
 	public void restore()
 	{
-		for (Map.Entry<Widget, State> e : states.entrySet())
-		{
-			var w = e.getKey();
-			var s = e.getValue();
+		Set<Widget> failed = Collections.newSetFromMap(new IdentityHashMap<>());
+		states.forEach((w, s) -> {
+			var at = expanded.get(w);
 			// best effort per call: a widget that throws never stops the rest
-			quietly(() -> write(w).setForcedPosition(-1, -1));
-			quietly(() -> size(w, s.width, s.height, s.widthMode, s.heightMode));
-			quietly(() -> write(w).setNoClickThrough(s.noClickThrough));
-		}
-		expanded.forEach((w, at) -> quietly(() -> WidgetGeometry.setPosition(w, at)));
+			if (!(attempt(() -> write(w).setForcedPosition(-1, -1)) & attempt(() -> size(w, s.width, s.height, s.widthMode, s.heightMode))
+				& attempt(() -> write(w).setNoClickThrough(s.noClickThrough)) & (at == null || attempt(() -> WidgetGeometry.setPosition(w, at)))))
+				failed.add(w);
+		});
 		Map<Widget, Integer> depths = new IdentityHashMap<>();
 		for (Widget w : states.keySet())
 			depths.put(w, depth(w));
 		List<Widget> byDepth = new ArrayList<>(states.keySet());
 		byDepth.sort(Comparator.comparingInt(depths::get));
 		for (Widget w : byDepth)
-			quietly(() -> layOut(w));
-		states.clear();
-		expanded.clear();
+		{
+			if (!attempt(() -> layOut(w)))
+				failed.add(w);
+		}
+		states.keySet().retainAll(failed);
+		expanded.keySet().retainAll(failed);
 	}
 
 	/**

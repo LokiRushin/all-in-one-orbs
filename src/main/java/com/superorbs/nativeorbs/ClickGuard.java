@@ -2,83 +2,65 @@ package com.superorbs.nativeorbs;
 
 import com.superorbs.model.Orb;
 import com.superorbs.render.*;
-import java.awt.Point;
-import java.awt.Rectangle;
+import java.awt.*;
 import java.awt.event.MouseEvent;
 import java.util.*;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
-import net.runelite.client.input.MouseListener;
+import net.runelite.client.input.MouseAdapter;
 import static com.superorbs.render.OrbShape.*;
 import static java.util.Collections.*;
 import static javax.swing.SwingUtilities.*;
 
 /**
- * Spec R3: a left click on a ring that would reach the game world (the player walks away) is consumed instead, so a
- * miss does nothing. A click is left alone when it lands on one of the game's own orb circles (the game handles it),
- * while a menu is open or with any other button.
+ * A left click on a ring that would reach the game world (the player walks away) is consumed, so a miss does nothing. A
+ * click on one of the game's own orb buttons is the game's, as is any other button and any click while a menu is open.
  *
- * <p>Uses RuneLite's {@code MouseManager} like many hub plugins do: it consumes the event, nothing is rebuilt or
- * reflected. The rings and click targets are snapshots set on the client thread each frame; the events come from the
- * AWT thread.
+ * <p>The rings and buttons are snapshots set on the client thread each frame; the clicks come from the AWT thread.
  */
-public final class ClickGuard implements MouseListener
+public final class ClickGuard extends MouseAdapter
 {
 	private final Client client;
-	/** One immutable snapshot: both lists change together (no half-updated state between two writes). */
+	/** One immutable snapshot: its lists change together. */
 	private volatile Snapshot snap = Snapshot.EMPTY;
 	private boolean pressConsumed;
 	/**
-	 * Final review I1: the faces of rings whose left click, in the menu the game last built (Astra review 2: worked out
-	 * at PostMenuSort), belonged to another interface
-	 * drawn over the orb's own button (bank, inventory, chatbox). A press there is swallowed: it does nothing rather
-	 * than something the player cannot see.
+	 * The faces of rings whose left click, in the menu the game last built, belongs to another interface drawn over the
+	 * orb's own button (bank, inventory, chatbox). A press there does nothing rather than something the player cannot see.
 	 */
 	private volatile Map<Orb, Rectangle> covered = emptyMap();
 	private volatile OrbShape coveredShape = CIRCLE;
-	/** Second review Important 1: told (AWT thread) which orb's covered face just swallowed a press. */
-	private volatile Consumer<Orb> onCoveredClick = o ->
-	{
-	};
+	/** Told (AWT thread) which orb's covered face just swallowed a press. */
+	private volatile Consumer<Orb> onCoveredClick = o -> { };
 	/**
-	 * Astra review 2: the last left press that went to the game (menu closed, not consumed). The game runs its action
-	 * on the press, or on the release for a draggable item; MenuOptionClicked checks that action against the rings.
+	 * The last left press that went to the game. The game runs its action on the press, or on the release for a draggable
+	 * item; MenuOptionClicked checks that action against the rings.
 	 */
 	private final AtomicReference<Press> lastPress = new AtomicReference<>();
 	/** Client ticks a press stays fresh after its release: the action runs in the frame after it. */
-	static final int PRESS_TICKS = 2;
-	/** Client ticks a held press stays fresh at most (about 10 s): a lost release never keeps it forever. */
-	static final int HELD_TICKS = 500;
+	private static final int PRESS_TICKS = 2;
+	/** Client ticks a held press stays fresh (about 10 s): a lost release never keeps it forever. */
+	private static final int HELD_TICKS = 500 + PRESS_TICKS;
 
 	private static final class Press
 	{
 		final Point at;
-		final boolean released;
-		final int age;
-		final int held;
+		final int ticksLeft;
 
-		Press(Point at, boolean released, int age, int held)
+		Press(Point at, int ticksLeft)
 		{
 			this.at = at;
-			this.released = released;
-			this.age = age;
-			this.held = held;
+			this.ticksLeft = ticksLeft;
 		}
 	}
 
-	/** Client thread, each client tick: a press ages once released (or after a very long hold), then is dropped. */
+	/** Client thread, each client tick. */
 	public void agePress()
 	{
-		lastPress.updateAndGet(p ->
-		{
-			if (p == null)
-				return null;
-			if (!p.released && p.held + 1 <= HELD_TICKS)
-				return new Press(p.at, false, p.age, p.held + 1);
-			return p.age + 1 > PRESS_TICKS ? null : new Press(p.at, p.released, p.age + 1, p.held);
-		});
+		lastPress.updateAndGet(p -> p == null || p.ticksLeft == 0 ? null : new Press(p.at, p.ticksLeft - 1));
 	}
 
 	/** Client thread: the fresh left press that reached the game (null = none); taken once. */
@@ -91,15 +73,12 @@ public final class ClickGuard implements MouseListener
 	private static final class Snapshot
 	{
 		static final Snapshot EMPTY = new Snapshot(emptyList(), emptyList(), CIRCLE, emptyList(), emptyList());
-		final List<Rectangle> rings;
-		final List<Rectangle> targets;
+		final List<Rectangle> rings, targets, compass;
 		final OrbShape shape;
-		final List<Rectangle> compass;
 		/** The faces whose game button covers the whole face (only these lose their off-face corners). */
 		final List<Rectangle> fullFaces;
 
-		Snapshot(List<Rectangle> rings, List<Rectangle> targets, OrbShape shape, List<Rectangle> compass,
-			List<Rectangle> fullFaces)
+		Snapshot(List<Rectangle> rings, List<Rectangle> targets, OrbShape shape, List<Rectangle> compass, List<Rectangle> fullFaces)
 		{
 			this.rings = rings;
 			this.targets = targets;
@@ -114,22 +93,8 @@ public final class ClickGuard implements MouseListener
 		this.client = client;
 	}
 
-	/**
-	 * The rings drawn this frame (and verified) and the game's visible click buttons under them. A hidden button is
-	 * never a target (a press there would fire nothing the player can see).
-	 */
-	public void update(Collection<Rectangle> drawn, Collection<Rectangle> clickTargets)
-	{
-		update(drawn, clickTargets, CIRCLE);
-	}
-
-	public void update(Collection<Rectangle> drawn, Collection<Rectangle> clickTargets, OrbShape shape)
-	{
-		update(drawn, clickTargets, shape, emptyList());
-	}
-
-	public void update(Collection<Rectangle> drawn, Collection<Rectangle> clickTargets, OrbShape shape,
-		List<Rectangle> compass)
+	/** The rings drawn this frame (and verified) and the game's visible click buttons under them. */
+	public void update(Collection<Rectangle> drawn, Collection<Rectangle> clickTargets, OrbShape shape, List<Rectangle> compass)
 	{
 		snap = new Snapshot(new ArrayList<>(drawn), new ArrayList<>(clickTargets), shape, compass, emptyList());
 	}
@@ -157,23 +122,18 @@ public final class ClickGuard implements MouseListener
 
 	public void onCoveredClick(Consumer<Orb> listener)
 	{
-		onCoveredClick = listener == null ? o -> { } : listener;
+		onCoveredClick = listener;
 	}
 
 	/** Client thread, once per frame after the menu is sorted: the ring faces another interface covers right now. */
 	public void covered(Map<Orb, Rectangle> faces, OrbShape shape)
 	{
 		coveredShape = shape;
-		covered = faces == null || faces.isEmpty() ? emptyMap() : new java.util.EnumMap<>(faces);
+		covered = faces == null || faces.isEmpty() ? emptyMap() : new EnumMap<>(faces);
 	}
 
-	boolean onCoveredFace(Point p)
-	{
-		return coveredOrb(p) != null;
-	}
-
-	/** The orb whose covered ring (face and painted outer bands, second review m3) is at p; null = none. */
-	Orb coveredOrb(Point p)
+	/** The orb whose covered ring (face and painted outer bands) is at p; null = none. */
+	private Orb coveredOrb(Point p)
 	{
 		var shape = coveredShape;
 		for (Map.Entry<Orb, Rectangle> e : covered.entrySet())
@@ -186,9 +146,9 @@ public final class ClickGuard implements MouseListener
 	}
 
 	/**
-	 * True when a left press at this canvas point would reach the world (or a hidden action) through our rings and is
-	 * therefore consumed. The circular looks also guard their outer bands. The square looks guard their base
-	 * silhouettes, leaving the surrounding canvas alone. RuneLite handles any press on a visible native target.
+	 * True when a left press here would reach the world (or a hidden action) through our rings and is therefore consumed.
+	 * Rings and Classic also guard their outer bands and keep the game's rectangular live spot; the other looks guard
+	 * their painted face only.
 	 */
 	public boolean wouldReachTheWorld(Point p)
 	{
@@ -198,77 +158,54 @@ public final class ClickGuard implements MouseListener
 			if (CIRCLE.containsPixel(face, p.x, p.y, Math.min(face.width, face.height) / 2.0))
 				return false;
 		}
-		boolean inOuter = false;
-		boolean onFace = false;
-		boolean onShape = false;
-		boolean inFullFace = false;
+		boolean inBox = false, inFullFace = false, onShape = false, inOuter = false;
 		for (Rectangle r : sn.rings)
 		{
+			boolean in = r.contains(p);
+			inBox |= in;
+			inFullFace |= in && sn.fullFaces.contains(r);
 			onShape |= sn.shape.containsPixel(r, p.x, p.y, r.width / 2.0);
-			inFullFace |= r.contains(p) && sn.fullFaces.contains(r);
-			if (sn.shape == CIRCLE)
-			{
-				onFace |= r.contains(p); // retain the native rectangular live spot for Rings and Classic
-				inOuter |= sn.shape.containsPixel(r, p.x, p.y, OrbPainter.outerReach(r.width / 2));
-			}
-			else
-			{
-				onFace |= sn.shape.containsPixel(r, p.x, p.y, r.width / 2.0);
-			}
+			inOuter |= sn.shape == CIRCLE && sn.shape.containsPixel(r, p.x, p.y, OrbPainter.outerReach(r.width / 2));
 		}
 		boolean onTarget = false;
 		for (Rectangle t : sn.targets)
-		{
-			if (t.contains(p))
-			{
-				onTarget = true;
-				break;
-			}
-		}
+			onTarget |= t.contains(p);
+		// a whole-face button covers the face's bounding box; its corners off the painted face are never the orb
 		if (onTarget && inFullFace && !onShape)
-		{
-			// tester 2026-12-12: a whole-face button covers the face's bounding box; its corners off the painted face (a
-			// ring's, a rounded square's) are never the orb. Only such a button (as dropOffFaceOrbEntries): a game-sized
-			// button on a clipped or crowded face keeps its corner clicks
 			return true;
-		}
-		if (sn.shape != CIRCLE && !onFace)
-			return false;
 		if (sn.shape != CIRCLE)
-			return !onTarget;
-		if (onTarget && !onFace)
-		{
-			return true; // a button with no ring over it: dead, never a hidden action
-		}
-		return inOuter && !(onTarget && onFace);
+			return onShape && !onTarget;
+		// a button with no ring over it is dead, never a hidden action
+		return onTarget ? !inBox : inOuter;
 	}
 
-	private boolean applies(MouseEvent e)
+	private boolean leftInGame(MouseEvent e)
 	{
-		return isLeftMouseButton(e) && client.getGameState() == GameState.LOGGED_IN && !client.isMenuOpen() && (wouldReachTheWorld(e.getPoint()) || onCoveredFace(e.getPoint()));
+		return isLeftMouseButton(e) && client.getGameState() == GameState.LOGGED_IN && !client.isMenuOpen();
 	}
 
 	@Override
 	public MouseEvent mousePressed(MouseEvent e)
 	{
+		// every left press decides afresh: a consumed press whose release was lost must not cost the next one its release
 		if (isLeftMouseButton(e))
-		{
-			// Astra review 7: every left press decides afresh. A consumed press whose release was lost (focus lost
-			// mid-click) must not make the next, unrelated press lose its release.
 			pressConsumed = false;
-		}
 		lastPress.set(null);
-		if (applies(e))
+		if (!leftInGame(e))
+			return e;
+		var p = e.getPoint();
+		boolean world = wouldReachTheWorld(p);
+		var orb = world ? null : coveredOrb(p);
+		if (world || orb != null)
 		{
 			pressConsumed = true;
 			e.consume();
-			var orb = wouldReachTheWorld(e.getPoint()) ? null : coveredOrb(e.getPoint());
 			if (orb != null)
 				onCoveredClick.accept(orb);
 		}
-		else if (!e.isConsumed() && isLeftMouseButton(e) && client.getGameState() == GameState.LOGGED_IN && !client.isMenuOpen())
+		else if (!e.isConsumed())
 		{
-			lastPress.set(new Press(e.getPoint(), false, 0, 0));
+			lastPress.set(new Press(p, HELD_TICKS));
 		}
 		return e;
 	}
@@ -276,9 +213,10 @@ public final class ClickGuard implements MouseListener
 	@Override
 	public MouseEvent mouseReleased(MouseEvent e)
 	{
-		if (isLeftMouseButton(e))
-			lastPress.updateAndGet(p -> p == null ? null : new Press(p.at, true, 0, p.held));
-		if (pressConsumed && isLeftMouseButton(e))
+		if (!isLeftMouseButton(e))
+			return e;
+		lastPress.updateAndGet(p -> p == null ? null : new Press(p.at, PRESS_TICKS));
+		if (pressConsumed)
 		{
 			pressConsumed = false;
 			e.consume();
@@ -289,32 +227,8 @@ public final class ClickGuard implements MouseListener
 	@Override
 	public MouseEvent mouseClicked(MouseEvent e)
 	{
-		if (applies(e))
+		if (leftInGame(e) && (wouldReachTheWorld(e.getPoint()) || coveredOrb(e.getPoint()) != null))
 			e.consume();
-		return e;
-	}
-
-	@Override
-	public MouseEvent mouseEntered(MouseEvent e)
-	{
-		return e;
-	}
-
-	@Override
-	public MouseEvent mouseExited(MouseEvent e)
-	{
-		return e;
-	}
-
-	@Override
-	public MouseEvent mouseDragged(MouseEvent e)
-	{
-		return e;
-	}
-
-	@Override
-	public MouseEvent mouseMoved(MouseEvent e)
-	{
 		return e;
 	}
 }

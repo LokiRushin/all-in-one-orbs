@@ -1,20 +1,14 @@
 package com.superorbs.render;
 
 import java.awt.geom.Point2D;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Arrays;
 import static java.lang.Math.*;
 
 /** Cached coverage and clockwise perimeter position of the samples in a square band. */
 final class SquareBands
 {
 	private static final int SAMPLES = 16;
-	private static final Map<Integer, Mask> MASKS = new ConcurrentHashMap<>();
-
-	static void clearCache()
-	{
-		MASKS.clear();
-	}
+	private static final Cache<Integer, Mask> MASKS = new Cache<>(160);
 
 	private SquareBands()
 	{
@@ -27,11 +21,7 @@ final class SquareBands
 		int key = (shape.ordinal() << 28) | (size << 21) | (base << 14) | (inner << 7) | outer;
 		Mask mask = MASKS.get(key);
 		if (mask == null)
-		{
-			if (MASKS.size() >= 160)
-				MASKS.clear();
-			mask = MASKS.computeIfAbsent(key, k -> new Mask(size, shape, base, inner, outer));
-		}
+			mask = MASKS.keep(key, new Mask(size, shape, base, inner, outer));
 		boolean full = start == 0 && end == 1;
 		int alpha = argb >>> 24;
 		int centre = size / 2;

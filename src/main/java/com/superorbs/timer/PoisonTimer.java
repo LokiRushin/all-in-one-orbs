@@ -42,12 +42,12 @@ public final class PoisonTimer
 		exact = false;
 	}
 
-	/** A poison hit splat was seen this tick: resync the phase. */
-	public void observedPoisonHit()
+	/** A poison hit was seen, its splat {@code ago} ticks back: resync the phase. */
+	public void observedPoisonHit(int ago)
 	{
 		if (active())
 		{
-			elapsed = 0;
+			elapsed = ago;
 			exact = true;
 		}
 	}

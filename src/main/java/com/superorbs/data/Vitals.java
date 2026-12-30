@@ -18,6 +18,8 @@ public final class Vitals
 	/** Boosted and real hitpoints. */
 	public int hp = 99;
 	public int hpMax = 99;
+	/** Hitpoints before the hit of the last game tick; 0 without one. */
+	public int hpBeforeHit;
 	/** Boosted and real prayer. */
 	public int prayer = 99;
 	public int prayerMax = 99;
@@ -32,6 +34,8 @@ public final class Vitals
 	public int runTicksLeft;
 	/** Stamina time left as a fraction of the longest time seen since it started, 0..1. */
 	public double staminaProgress;
+	/** Ticks left of the potion; 0 = none. */
+	public int staminaTicks, potionTicks;
 	/** Special attack energy 0..100. */
 	public int specEnergy = 100;
 	public boolean specArmed;
@@ -42,6 +46,10 @@ public final class Vitals
 	public boolean weaponHasSpecial;
 	/** Energy cost of the weapon's special, from the cost table; empty when unknown. */
 	public OptionalInt weaponCost = OptionalInt.empty();
+	/** Special attack energy in tenths of a percent. */
+	public int specRaw = 1000;
+	/** Liquid adrenaline (Tombs of Amascut): a special costs half. */
+	public boolean halfCost;
 	public boolean soulreaperWielded;
 	public int soulStacks;
 	public boolean rondacheWorn;
@@ -58,6 +66,8 @@ public final class Vitals
 	public boolean hpRegenExact;
 	/** A worn Hitpoints or max cape also heals, on a clock of its own that nothing shows. */
 	public boolean capeHeals;
+	/** Hitpoints at which each of these, worn or active, triggers; 0 = not there. */
+	public int redemptionAt, lifeAt, phoenixAt;
 	public double specRegenProgress;
 	public boolean specRegenExact;
 	public double drainProgress;
@@ -90,6 +100,26 @@ public final class Vitals
 
 	private Vitals()
 	{
+	}
+
+	/** What one special costs now, in tenths of a percent; 0 = unknown, or paid with something else. */
+	public int specCost()
+	{
+		return weaponHasSpecial && !soulreaperWielded ? weaponCost.orElse(0) * (halfCost ? 5 : 10) : 0;
+	}
+
+	/** Ticks until the energy reaches the target in +10 % steps: the step pending now, then whole periods. */
+	public int ticksToReach(int target)
+	{
+		int steps = (target - specRaw + 99) / 100;
+		return steps <= 0 ? 0 : Math.max(1, specRegenTicks) + (steps - 1) * specRegenPeriod;
+	}
+
+	/** How many specials the energy pays for. The dragon hasta (the only 5 %) uses the whole bar at once. */
+	public int specials(int energy)
+	{
+		int cost = specCost();
+		return cost <= 0 ? 0 : weaponCost.getAsInt() == 5 ? Math.min(1, energy / cost) : energy / cost;
 	}
 
 	/** Defaults: logged in, everything full, nothing on, unarmed. */
@@ -153,6 +183,7 @@ public final class Vitals
 		public Builder spec(int energy, boolean armed)
 		{
 			v.specEnergy = energy;
+			v.specRaw = energy * 10;
 			v.specArmed = armed;
 			return this;
 		}

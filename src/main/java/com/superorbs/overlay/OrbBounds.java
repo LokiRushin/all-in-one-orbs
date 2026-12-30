@@ -37,6 +37,30 @@ public abstract class OrbBounds extends Overlay
 		setMovable(true);
 	}
 
+	/** Ends the name of an overlay of the second set of places: RuneLite and the plugin save a spot under the name. */
+	public static final String SECOND = "Hidden";
+	private boolean second;
+	/** Before the overlay is added: it belongs to the second set of places. */
+	public void useSecondPlaces(boolean on)
+	{
+		second = on;
+	}
+
+	@Override
+	public final String getName()
+	{
+		return second ? baseName() + SECOND : baseName();
+	}
+
+	abstract String baseName();
+
+	/** Drawn from now on in place of the same orb's overlay of the other set: goes on from where that one stands. */
+	public void takeOver(OrbBounds from)
+	{
+		getBounds().setBounds(from.getBounds());
+		planned = from.planned;
+	}
+
 	/** Canvas rectangle of each drawn disc, as of the last frame. */
 	public Map<Orb, Rectangle> lastBounds()
 	{

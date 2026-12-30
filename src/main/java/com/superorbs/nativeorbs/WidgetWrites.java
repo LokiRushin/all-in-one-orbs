@@ -17,6 +17,28 @@ public final class WidgetWrites
 		return widget;
 	}
 
+	/** Back to the game's own place, which the next revalidate works out. */
+	static void unforce(Widget w)
+	{
+		write(w).setForcedPosition(-1, -1);
+	}
+
+	/** The client ignores a negative forced coordinate, so the widget's own position (from the top left) says it too. */
+	static void force(Widget w, int x, int y)
+	{
+		if (x < 0 || y < 0)
+			position(w, x, y, 0, 0);
+		write(w).setForcedPosition(x, y);
+	}
+
+	static void position(Widget w, int x, int y, int xMode, int yMode)
+	{
+		write(w).setOriginalX(x);
+		write(w).setOriginalY(y);
+		write(w).setXPositionMode(xMode);
+		write(w).setYPositionMode(yMode);
+	}
+
 	static void size(Widget w, int width, int height, int widthMode, int heightMode)
 	{
 		write(w).setOriginalWidth(width);

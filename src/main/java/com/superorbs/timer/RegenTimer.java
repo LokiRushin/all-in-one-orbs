@@ -1,5 +1,7 @@
 package com.superorbs.timer;
 
+import static java.lang.Math.*;
+
 /**
  * Hitpoint or special-attack regeneration timer. HP base is 100 ticks (halved by Rapid Heal),
  * special attack base is 50 ticks (halved by Lightbearer). Until a reset or regeneration is observed
@@ -30,7 +32,7 @@ public final class RegenTimer
 
 	private int period(boolean halved)
 	{
-		return Math.max(1, halved ? baseTicks / 2 : baseTicks);
+		return max(1, halved ? baseTicks / 2 : baseTicks);
 	}
 
 	/** The real regeneration was seen this tick: resync the phase. */
@@ -50,7 +52,7 @@ public final class RegenTimer
 	/** Fraction 0..1 of the way to the next regeneration. */
 	public double progress()
 	{
-		return Math.max(0.0, Math.min(1.0, (double) elapsed / period(lastHalved)));
+		return max(0.0, min(1.0, (double) elapsed / period(lastHalved)));
 	}
 
 	public boolean exact()
@@ -61,7 +63,7 @@ public final class RegenTimer
 	/** Game ticks until the next regeneration (1..period), at the period of the last tick. */
 	public int ticksLeft()
 	{
-		return Math.max(1, period(lastHalved) - elapsed);
+		return max(1, period(lastHalved) - elapsed);
 	}
 
 	/** Ticks between two regenerations, as of the last tick. */
@@ -71,21 +73,12 @@ public final class RegenTimer
 	}
 
 	/**
-	 * The game holds the clock at 0 (special attack energy full), so it is known from here on. From core RuneLite's
-	 * RegenMeterPlugin.
-	 */
-	public void zero(boolean halved)
-	{
-		restart(0, halved);
-	}
-
-	/**
 	 * Moves the clock back by {@code ticks}, never below 0: switching Lightbearer keeps the time to the next
 	 * regeneration if fewer than 25 ticks remain (core RuneLite's RegenMeterPlugin: max(0, ticksSince - 25)).
 	 */
 	public void rebase(int ticks, boolean halved)
 	{
-		elapsed = Math.max(0, elapsed - ticks);
+		elapsed = max(0, elapsed - ticks);
 		lastHalved = halved;
 	}
 

@@ -445,8 +445,13 @@ public final class OrbPainter
 		g.dispose();
 	}
 
-	/** Opacity of the game's icon in a dimmed orb. */
-	static final float ICON_DIM_ALPHA = 0.55f;
+	/** Draws the game's icon fainter in a dimmed orb (M4), and most of all behind a number, which is read first. */
+	static AlphaComposite iconStrength(OrbState s)
+	{
+		return (!s.iconTop || s.classicArt != null) && !s.text.isEmpty() ? BEHIND_NUMBER : s.dimmed ? DIMMED : AlphaComposite.SrcOver;
+	}
+
+	private static final AlphaComposite DIMMED = AlphaComposite.SrcOver.derive(0.55f), BEHIND_NUMBER = AlphaComposite.SrcOver.derive(0.45f);
 
 	/**
 	 * Paints into a raster context the caller owns: the context's drawing attributes may change.
@@ -507,6 +512,8 @@ public final class OrbPainter
 		if (s.prayerGlow)
 			paintHoverGlow(g, s, new Rectangle(cx - rad, cy - rad, 2 * rad, 2 * rad), scale, 1);
 		var noFill = step("paint.fill", this, OrbPainter::paintFill);
+		if (s.condition != HpCondition.NONE)
+			step("paint.pattern", this, OrbPainter::paintPattern);
 		step("paint.flick", this, OrbPainter::paintFlickLine);
 		step("the ring", this, OrbPainter::paintLayers);
 		if (!classic && s.icon != null)
@@ -530,15 +537,14 @@ public final class OrbPainter
 		s.classicArt.paintGauge(g, cx, cy, rad, s);
 		if (!s.solidBorder && (s.flashBright || s.armedHalo))
 			g.drawImage(flatDisc(s, rad, inner), cx - inner, cy - inner, null);
-		s.classicArt.paintFrameAndIcon(g, cx, cy, rad);
+		s.classicArt.paintFrameAndIcon(g, cx, cy, rad, s);
 	}
 
 	/** The game's icon in the disc, behind the number and never over the ring. */
 	private void paintIcon()
 	{
 		var ig = cut(g, cx, cy, s.shape.outline(rad, inner));
-		if (s.dimmed)
-			ig.setComposite(AlphaComposite.SrcOver.derive(ICON_DIM_ALPHA)); // dimmed like the rest of the orb (M4)
+		ig.setComposite(iconStrength(s));
 		int w = s.icon.getWidth();
 		int h = s.icon.getHeight();
 		if (s.iconTop)
@@ -970,6 +976,42 @@ public final class OrbPainter
 		g.drawImage(layers, cx - pad, cy - pad, null);
 	}
 
+	private void paintPattern()
+	{
+		int filled = (int) round(clamp(s.level) * 2 * inner);
+		var disc = cut(g, cx, cy, s.shape.outline(rad, inner));
+		paintPattern(disc, s, -inner, inner - filled, 2 * inner, filled, multiple(scale));
+		disc.dispose();
+	}
+
+	private static final Cache<Integer, BufferedImage> PATTERNS = new Cache<>(16);
+
+	/** Poison in stripes, venom in dots, disease in lines on this fill, so they differ without their colours. */
+	static void paintPattern(Graphics2D g, OrbState s, int left, int top, int w, int h, int m)
+	{
+		int n = 32 * m;
+		int key = 8 * m + s.condition.ordinal();
+		var tile = PATTERNS.get(key);
+		if (tile == null)
+		{
+			tile = PATTERNS.keep(key, new BufferedImage(n, n, BufferedImage.TYPE_INT_ARGB));
+			for (int i = 0; i < n * n; i++)
+			{
+				int x = i % n / m % 4;
+				int y = (n - 1 - i / n) / m % 4;
+				if (s.condition == HpCondition.POISON ? x == y : s.condition == HpCondition.VENOM ? x < 2 && y < 2 : y == 3)
+					tile.setRGB(i % n, i / n, 110 << 24);
+			}
+		}
+		for (int y = h; y > 0; y -= n)
+			for (int x = 0; x < w; x += n)
+			{
+				int across = min(n, w - x);
+				int down = min(n, y);
+				g.drawImage(tile, left + x, top + y - down, left + x + across, top + y, 0, n - down, across, n, null);
+			}
+	}
+
 	/** An anti-aliased band round the orb from the top clockwise to this fraction, between two radii. */
 	private void band(int from, int to, int argb, double fraction, boolean sharpCut)
 	{
@@ -1052,9 +1094,11 @@ public final class OrbPainter
 		return mix(colour, BLACK, 0.42);
 	}
 
-	/** The dark disc above the fill level. */
+	/** The dark disc above the fill level. A warning and the armed special light all of the disc: this part in a dark tint of the orb's colour. */
 	static Color emptyColour(OrbState s)
 	{
+		if (s.flashBright || s.armedHalo)
+			return mix(s.customDisc ? s.discColour : s.armedHalo ? SPEC : s.orb == Orb.RUN ? FLASH_RED : s.discColour, BLACK, 0.66);
 		if (!s.customDisc)
 			return EMPTY;
 		var shaded = mix(s.discColour, BLACK, 0.90);
@@ -1077,9 +1121,7 @@ public final class OrbPainter
 	{
 		int rad = inner; // the disc stops at the ring's inner edge: nothing under the outline or the seams
 		var col = discColour(s);
-		// Warnings and armed special light the whole inner disc.
-		double level = s.orb.isMapControl() && s.customDisc ? 1
-			: s.solidBorder ? 0 : s.flashBright || s.armedHalo ? 1 : s.level;
+		double level = s.orb.isMapControl() && s.customDisc ? 1 : s.solidBorder ? 0 : s.level;
 		int steps = levelSteps(level, inner);
 		long colours = col.getRGB() & 0xFFFFFFFFL;
 		if (s.customDisc)
@@ -1177,9 +1219,15 @@ public final class OrbPainter
 	 */
 	private void paintCostMark()
 	{
-		if (!s.costMark.isPresent())
-			return;
-		double level = clamp(s.costMark.getAsDouble());
+		s.costMark.ifPresent(this::paintMark);
+		for (double level : s.marks)
+			if (level > 0)
+				paintMark(level);
+	}
+
+	private void paintMark(double at)
+	{
+		double level = clamp(at);
 		int m = multiple(scale);
 		double len = max(2, round(2 * scale));
 		int c = size / 2; // the orb's centre in the scratch image
@@ -1226,18 +1274,15 @@ public final class OrbPainter
 	 */
 	private void paintDoseGhost()
 	{
-		// the low flash lights the whole disc on purpose (no level-like line may sit on it: review M1)
 		boolean restore = !Double.isNaN(s.restoreFrom);
-		if (!s.ghostLevel.isPresent() || (restore ? s.solidBorder : s.flashBright))
-			return;
-		double gl = clamp(s.ghostLevel.getAsDouble());
+		double gl = clamp(s.ghostLevel.orElse(0));
 		double lv = clamp(restore ? s.restoreFrom : s.level);
-		if (gl <= lv)
+		if (!(gl > lv) || restore && s.solidBorder)
 			return;
 		int m = multiple(scale);
 		int c = size / 2;
-		int top = (int) floor(c + inner - gl * 2 * inner);
-		int bottom = (int) floor(c + inner - lv * 2 * inner) + (restore ? 1 : 0); // first row of the fill's top pixel, or past it
+		int bottom = max(c - inner + 1, (int) floor(c + inner - lv * 2 * inner) + (restore ? 1 : 0)); // first row of the fill's top pixel, or past it
+		int top = min(bottom - 1, (int) floor(c + inner - gl * 2 * inner)); // one pixel at least
 		int line = ghostColour(s, true).getRGB();
 		int band = ghostColour(s, false).getRGB();
 		// the flick line (drawn under this layer) keeps its columns clear: the ghost never washes it out
@@ -1649,7 +1694,7 @@ public final class OrbPainter
 	/** What the number sits on: the fill when it reaches the middle of the disc, the dark disc otherwise. */
 	static Color behindNumber(OrbState s)
 	{
-		return (!s.solidBorder || s.shape == OrbShape.BAR) && (s.armedHalo || s.flashBright || s.level >= 0.5) ? discColour(s) : emptyColour(s);
+		return (!s.solidBorder || s.shape == OrbShape.BAR) && s.level >= 0.5 ? discColour(s) : emptyColour(s);
 	}
 
 	private static final Cache<Font, Map<String, Rectangle>> SHAPED = new Cache<>(64);

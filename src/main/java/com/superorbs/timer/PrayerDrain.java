@@ -133,14 +133,28 @@ public final class PrayerDrain
 		return OptionalInt.of(max(0, lastResistance - hi) / effectNow + 1);
 	}
 
-	/** Seconds until all points are gone with the prayers on now; empty when not calibrated or nothing is on. */
-	public OptionalInt secondsLeft(int points, int effectNow)
+	/**
+	 * Seconds until all points are gone with the prayers on now; empty when not calibrated or nothing is on. A prayer
+	 * regeneration potion still gives {@code coming} points: the next in {@code next} ticks, then one every 12.
+	 */
+	public OptionalInt secondsLeft(int points, int effectNow, int coming, int next, int most)
 	{
 		if (!calibrated || effectNow <= 0 || points <= 0)
 			return OptionalInt.empty();
-		long remaining = max(0L, (long) points * lastResistance - hi);
-		long ticks = max(points, remaining / effectNow + 1);
-		return OptionalInt.of((int) round(0.6 * ticks));
+		// from one restored point to the next with the drain counter running along; at the maximum a point is lost
+		int r = max(1, lastResistance), counter = hi, ticks = 0;
+		for (int step = next; coming > 0; coming--, step = 12)
+		{
+			int total = counter + step * effectNow, lost = max(0, total - 1) / r;
+			if (lost >= points)
+				break;
+			counter = total - lost * r;
+			points -= lost;
+			if (points < most)
+				points++;
+			ticks += step;
+		}
+		return OptionalInt.of((int) round(0.6 * (ticks + max(points, max(0, points * r - counter) / effectNow + 1))));
 	}
 
 	/** Fraction toward the next point. Use observed ticks even before countdown calibration. */

@@ -37,7 +37,7 @@ public final class ClassicOrbArt
 		if (state.customDisc && !state.discColour.equals(lastTint))
 		{
 			// Keep the native sprite's coverage and shading, replacing its base hue.
-			tintedEmpty = tint(empty, OrbPainter.emptyColour(state));
+			tintedEmpty = tint(empty, OrbPainter.mix(state.discColour, Color.BLACK, 0.90));
 			tintedFill = tint(fill, OrbPainter.shadeDisc(state.discColour));
 			lastTint = state.discColour;
 		}
@@ -91,11 +91,14 @@ public final class ClassicOrbArt
 	}
 
 
-	void paintFrameAndIcon(Graphics2D g, int cx, int cy, int radius)
+	void paintFrameAndIcon(Graphics2D g, int cx, int cy, int radius, OrbState s)
 	{
 		g.drawImage(frame, cx - radius, cy - radius, 2 * radius, 2 * radius, null);
 		int w = max(1, (int) round(icon.getWidth() * (2.0 * radius) / 34));
 		int h = max(1, (int) round(icon.getHeight() * (2.0 * radius) / 34));
+		if (!s.text.isEmpty())
+			g.setComposite(OrbPainter.iconStrength(s));
 		g.drawImage(icon, cx - w / 2, cy - h / 2, w, h, null);
+		g.setComposite(AlphaComposite.SrcOver);
 	}
 }

@@ -68,20 +68,18 @@ final class WidgetGeometry
 
 	static Point location(Widget widget)
 	{
-		int x = 0;
-		int y = 0;
-		int depth = 0;
-		for (var current = widget; current != null && depth++ < MAX_DEPTH;)
+		int x = 0, y = 0;
+		var w = widget;
+		for (int depth = 0; w != null && depth < MAX_DEPTH; depth++)
 		{
-			x += current.getRelativeX();
-			y += current.getRelativeY();
-			var parent = current.getParent();
-			if (parent != null)
+			x += w.getRelativeX();
+			y += w.getRelativeY();
+			w = w.getParent();
+			if (w != null)
 			{
-				x -= parent.getScrollX();
-				y -= parent.getScrollY();
+				x -= w.getScrollX();
+				y -= w.getScrollY();
 			}
-			current = parent;
 		}
 		return new Point(x, y);
 	}
@@ -93,26 +91,13 @@ final class WidgetGeometry
 		return d != null ? d : new Dimension(client.getCanvasWidth(), client.getCanvasHeight());
 	}
 
-	/** The widget's own position settings: x, y and their modes. */
-	static int[] position(Widget w)
+	/** True when {@code ancestor} is one of {@code w}'s parents. */
+	static boolean under(Widget w, Widget ancestor)
 	{
-		return new int[] {w.getOriginalX(), w.getOriginalY(), w.getXPositionMode(), w.getYPositionMode()};
-	}
-
-	static void setPosition(Widget w, int... p)
-	{
-		WidgetWrites.write(w).setOriginalX(p[0]);
-		WidgetWrites.write(w).setOriginalY(p[1]);
-		WidgetWrites.write(w).setXPositionMode(p[2]);
-		WidgetWrites.write(w).setYPositionMode(p[3]);
-	}
-
-	/** The client ignores a negative forced coordinate, so the widget's own position (from the top left) says it too. */
-	static void force(Widget w, int x, int y)
-	{
-		if (x < 0 || y < 0)
-			setPosition(w, x, y, 0, 0);
-		WidgetWrites.write(w).setForcedPosition(x, y);
+		var p = w.getParent();
+		for (int depth = 0; p != null && p != ancestor && depth < MAX_DEPTH; depth++)
+			p = p.getParent();
+		return p != null && p == ancestor;
 	}
 
 	static Rectangle bounds(Widget widget)

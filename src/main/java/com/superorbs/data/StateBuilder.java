@@ -79,7 +79,7 @@ public final class StateBuilder implements OrbStateSource
 
 	private final FlickClock flick;
 	/** The current frame; a reading taken in another frame is never drawn as current (null = no check). */
-	private java.util.function.LongSupplier frames;
+	private LongSupplier frames;
 	private Object styleOf;
 	private NumberSize numberSize;
 	private NumberPlace numberPlace;
@@ -98,9 +98,9 @@ public final class StateBuilder implements OrbStateSource
 	}
 
 	/** "Show orb icons": the game's icon of an orb at a size in percent (null = none). */
-	private volatile java.util.function.BiFunction<Orb, Integer, java.awt.image.BufferedImage> icons;
+	private volatile BiFunction<Orb, Integer, java.awt.image.BufferedImage> icons;
 
-	public StateBuilder icons(java.util.function.BiFunction<Orb, Integer, java.awt.image.BufferedImage> i)
+	public StateBuilder icons(BiFunction<Orb, Integer, java.awt.image.BufferedImage> i)
 	{
 		icons = i;
 		return this;
@@ -115,7 +115,7 @@ public final class StateBuilder implements OrbStateSource
 	}
 
 	/** Readings older than this supplier's frame are treated as no reading at all. */
-	public StateBuilder frames(java.util.function.LongSupplier f)
+	public StateBuilder frames(LongSupplier f)
 	{
 		frames = f;
 		return this;
@@ -197,7 +197,9 @@ public final class StateBuilder implements OrbStateSource
 		{
 			try
 			{
-				restore(b, o, v, restores.gain(o));
+				// "Show last hit" goes first for its one tick
+				if (o != Orb.HP || v.hpBeforeHit <= v.hp || !config.lastHit())
+					restore(b, o, v, restores.gain(o));
 			}
 			catch (RuntimeException | LinkageError e)
 			{
@@ -380,7 +382,8 @@ public final class StateBuilder implements OrbStateSource
 		double value = Fractions.ring(v.hp, v.hpMax);
 		var ring = Palette.hp(value, config.hpColourRamp());
 		var disc = ring;
-		switch (HpCondition.from(v.poisonVarp, v.diseaseVarp))
+		var condition = HpCondition.from(v.poisonVarp, v.diseaseVarp);
+		switch (condition)
 		{
 			case POISON:
 				disc = config.poisonColour() ? Palette.POISON : ring;
@@ -397,14 +400,24 @@ public final class StateBuilder implements OrbStateSource
 		boolean overheal = v.hp > v.hpMax;
 		Lane lane = OuterLane.hp(config.poisonHitLine() && v.poisonActive && v.poisonExact);
 		var b = OrbState.builder().fraction(hpRing(v, value, overheal)).level(value).ringColour(ring).discColour(disc).classicRing(config.hpRegenLine()).lane(lane);
+		if (v.hpBeforeHit > v.hp && config.lastHit())
+			b.ghostLevel(OptionalDouble.of(Fractions.ring(v.hpBeforeHit, v.hpMax)));
 		if (lane == Lane.POISON_HIT)
 			b.laneProgress(v.poisonHitProgress);
+		if (config.safetyMarks() && v.hpMax > 0)
+		{
+			// one hitpoint apart is one mark, where both work
+			int at = v.redemptionAt > 0 ? v.redemptionAt : v.lifeAt;
+			b.marks((double) at / v.hpMax, at > 0 && v.phoenixAt <= at + 1 ? 0 : (double) v.phoenixAt / v.hpMax);
+		}
 		boolean low = lowHp(v.hp, v.hpMax, config.lowHpPercent());
 		if (config.lowHpRim() && low)
 			b.breathing(Breathing.RED);
 		var status = disc != ring ? disc : low && (config.lowHpRim() || config.lowHpFlash()) ? ring
 																							 : null;
 		OrbColours.apply(config, Orb.HP, b, status);
+		if (condition != HpCondition.NONE && config.conditionPatterns())
+			b.condition(condition);
 		return number(b, config.showNumber_HP(), Integer.toString(v.hp), value);
 	}
 
@@ -547,7 +560,7 @@ public final class StateBuilder implements OrbStateSource
 			case RUN:
 				return c.runTextMode() == RunTextMode.TIME_LEFT && c.showNumber_RUN();
 			case SPEC:
-				return c.showNumber_SPEC() && (c.specSoulStacks() || c.specRondache());
+				return c.showNumber_SPEC() && (c.specSoulStacks() || c.specRondache() || c.nextSpecial());
 			default:
 				return false;
 		}
@@ -715,7 +728,7 @@ public final class StateBuilder implements OrbStateSource
 			// (an unknown weapon is shown as it is, not dimmed)
 			b.dimmed(v.weaponKnown).armedHalo(false);
 		}
-		boolean costKnown = v.weaponHasSpecial && v.weaponCost.isPresent() && !v.soulreaperWielded;
+		int cost = v.specCost();
 		if (stacks)
 		{
 			// Behead uses soul stacks: the ring counts them (no regen ring, no cost mark); the extra line says how many
@@ -737,11 +750,18 @@ public final class StateBuilder implements OrbStateSource
 			// the ring is the regen timer: progress to the next +10 %, a full ring at full energy (no ticking)
 			b.fraction(!config.specRegenLine() ? f : v.specEnergy >= 100 ? 1.0 : v.specRegenProgress);
 		}
+		if (show && cost > 0 && !stacks && !rondache && config.nextSpecial())
+		{
+			int ready = v.specials(v.specRaw);
+			b.secondLine(ready > 0 ? "x" + ready : v.specRegenExact ? CentreText.minutesSeconds((v.ticksToReach(cost) * 6 + 9) / 10) : "?");
+		}
 		// the cost mark sits on the fill (the value), never on the timer ring
-		if (costKnown && config.specNotch())
-			b.costMark(OptionalDouble.of(v.weaponCost.getAsInt() / 100.0));
-		if (costKnown)
-			b.dimmed(config.specDimBelowCost() && v.specEnergy < v.weaponCost.getAsInt());
+		if (cost > 0)
+		{
+			if (config.specNotch())
+				b.costMark(OptionalDouble.of(cost / 1000.0));
+			b.dimmed(config.specDimBelowCost() && v.specRaw < cost);
+		}
 		OrbColours.apply(config, Orb.SPEC, b, hasSpecial && config.armedHalo() && v.specArmed ? Palette.SPEC : null);
 		return number(b, show, CentreText.value(v.specEnergy, 100, config.showPercent()), f);
 	}

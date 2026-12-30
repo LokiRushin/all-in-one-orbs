@@ -38,15 +38,6 @@ public final class SingleSpots
 	 * others (placed by us) keep their clear gap, and also keep off {@code autoAvoid} (the open side panel).
 	 * @return the canvas centre to draw each orb at (its wanted one when that is free, or no free spot was found)
 	 */
-	public static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
-												   Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
-												   OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
-												   Set<Orb> manual, List<Rectangle> autoAvoid)
-	{
-		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls, barsAvoid, barsAvoid,
-								manual, autoAvoid, null, null, emptySet(), null, null);
-	}
-
 	static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
 											Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
 											OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
@@ -78,7 +69,6 @@ public final class SingleSpots
 			var at = nearest(w, free);
 			if (at == null && everywhere != null && (!byHand || everywhere.contains(o)) && o != dropped)
 				at = anywhere(w, cw, ch, free);
-			// under Classic's side menu it gets no clicks: the nearest free spot off it
 			if (at != null && !byHand && menu != null && f.face(at).intersects(menu))
 			{
 				Predicate<Point> off = c -> !f.face(c).intersects(menu) && free.test(c);

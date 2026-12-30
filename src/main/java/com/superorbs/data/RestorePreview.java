@@ -4,6 +4,7 @@ import com.superorbs.model.Orb;
 import java.util.Arrays;
 import java.util.function.Supplier;
 import net.runelite.api.Client;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.plugins.itemstats.*;
 import net.runelite.client.plugins.itemstats.stats.Stats;
 import static net.runelite.api.gameval.ItemID.*;
@@ -60,7 +61,8 @@ public final class RestorePreview
 
 	private void read()
 	{
-		if (item == _1DOSESURGE || item == _2DOSESURGE || item == _3DOSESURGE || item == _4DOSESURGE)
+		// refused for five minutes after a dose: the varbit is the time left
+		if ((item == _1DOSESURGE || item == _2DOSESURGE || item == _3DOSESURGE || item == _4DOSESURGE) && client.getVarbitValue(VarbitID.SURGE_POTION_TIMER) == 0)
 			gains[Orb.SPEC.ordinal()] = SURGE;
 		var effect = table.get().get(item);
 		if (effect == null)
@@ -73,7 +75,8 @@ public final class RestorePreview
 			int room = stat.getMaximum(client) - stat.getValue(client);
 			for (StatChange c : changes)
 			{
-				if (c.getStat() != stat)
+				// a second gain of the same stat comes later (hunter meat, silk dressing)
+				if (c.getStat() != stat || gain > 0 && c.getRelative() > 0)
 					continue;
 				// a random amount: what it gives at least
 				gain += c instanceof RangeStatChange ? ((RangeStatChange) c).getMinRelative() : c.getRelative();

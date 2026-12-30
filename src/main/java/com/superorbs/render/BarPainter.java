@@ -74,11 +74,16 @@ public final class BarPainter
 
 	private void paintLayers()
 	{
+		int filled = (int) round(clamp(s.level) * length(in, up));
+		if (s.condition != HpCondition.NONE)
+			paintPattern(g, s, in.x, up ? in.y + in.height - filled : in.y, up ? in.width : filled, up ? filled : in.height, multiple(gameFont(scale)));
 		paintDoseGhost();
 		paintRail();
 		paintLane();
-		if (s.costMark.isPresent())
-			paintMark(in, up, max(1, o), s.costMark.getAsDouble()); // "specNotch", as the cost notch is drawn
+		s.costMark.ifPresent(at -> paintMark(in, up, max(1, o), at)); // "specNotch", as the cost notch is drawn
+		for (double level : s.marks)
+			if (level > 0)
+				paintMark(in, up, max(1, o), level);
 		paintFlickLine();
 	}
 
@@ -103,15 +108,6 @@ public final class BarPainter
 		return up ? of.height : of.width;
 	}
 
-	/**
-	 * The share of the body that is filled, as the round fill does it (warnings and the armed special fill it all).
-	 * "Run ring: None" leaves out the rail only: a bar has no solid border to show instead of its fill.
-	 */
-	static double fillLevel(OrbState s)
-	{
-		return s.flashBright || s.armedHalo ? 1 : clamp(s.level);
-	}
-
 	/** The body inside its outline. */
 	private static Rectangle inside(Rectangle body, int o)
 	{
@@ -123,7 +119,7 @@ public final class BarPainter
 		g.setColor(s.rim == RimStyle.SILVER ? SILVER_OUTLINE : OUTLINE);
 		border(g, body.x, body.y, body.width, body.height, o);
 		fill(emptyColour(s), in);
-		fill(discColour(s), in, up, 0, (int) round(fillLevel(s) * length(in, up)));
+		fill(discColour(s), in, up, 0, (int) round(clamp(s.level) * length(in, up)));
 	}
 
 	/** The timing rail: its dark track and the ring's progress along it, from the same end as the fill. */
@@ -167,14 +163,14 @@ public final class BarPainter
 	private void paintDoseGhost()
 	{
 		boolean restore = !Double.isNaN(s.restoreFrom);
-		if (!s.ghostLevel.isPresent() || !restore && s.flashBright)
+		double lv = clamp(restore ? s.restoreFrom : s.level);
+		double gl = clamp(s.ghostLevel.orElse(0));
+		if (!(gl > lv))
 			return;
 		int length = length(in, up);
-		int from = (int) round((restore ? s.restoreFrom : fillLevel(s)) * length);
-		int to = (int) round(clamp(s.ghostLevel.getAsDouble()) * length);
+		int from = min(length - 1, (int) round(lv * length));
+		int to = max(from + 1, (int) round(gl * length)); // one pixel at least
 		int edge = max(from, to - max(1, o));
-		if (to <= from)
-			return;
 		fill(ghostColour(s, false), in, up, from, to - from);
 		fill(ghostColour(s, true), in, up, edge, to - edge);
 	}
@@ -222,8 +218,7 @@ public final class BarPainter
 		var ig = (Graphics2D) g.create();
 		ig.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR); // a thin bar shrinks it
 		ig.clip(in);
-		if (s.dimmed)
-			ig.setComposite(AlphaComposite.SrcOver.derive(ICON_DIM_ALPHA));
+		ig.setComposite(iconStrength(s));
 		ig.drawImage(s.icon, at.x, at.y, at.width, at.height, null);
 		ig.dispose();
 	}
@@ -278,7 +273,7 @@ public final class BarPainter
 				return;
 			}
 		}
-		else if (!s.secondLine.isEmpty() && s.orb != Orb.SPEC && shapedBounds(font, text + "  " + s.secondLine).width + 2 <= in.width)
+		else if (!s.secondLine.isEmpty() && (s.orb != Orb.SPEC || !s.secondLine.matches("\\d+")) && shapedBounds(font, text + "  " + s.secondLine).width + 2 <= in.width)
 		{
 			text += "  " + s.secondLine; // a flat bar has no room under its number: the time goes beside it
 		}

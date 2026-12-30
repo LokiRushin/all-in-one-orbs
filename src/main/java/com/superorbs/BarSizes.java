@@ -64,6 +64,12 @@ public final class BarSizes
 		return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, raw));
 	}
 
+	/** The side of the inventory this bar keeps to. */
+	public static InventorySide beside(SuperOrbsConfig config, Orb orb)
+	{
+		return orb == Orb.HP ? config.barBeside_HP() : orb == Orb.PRAYER ? config.barBeside_PRAYER() : orb == Orb.RUN ? config.barBeside_RUN() : orb == Orb.SPEC ? config.barBeside_SPEC() : InventorySide.OFF;
+	}
+
 	/** Whether this bar points the other way than its own (see {@link BarGeometry#vertical(Orb)}). */
 	public static boolean turned(SuperOrbsConfig config, Orb orb)
 	{

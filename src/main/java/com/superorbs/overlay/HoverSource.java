@@ -19,7 +19,7 @@ public interface HoverSource
 		return true;
 	}
 
-	/** Where a number beside its orb may stand: the canvas, then the open interfaces it must keep off; empty: anywhere. */
+	/** Where a number beside its orb may stand: the canvas, then the open interfaces and side panel it must keep off; empty: anywhere. */
 	default java.util.List<java.awt.Rectangle> numberRoom()
 	{
 		return java.util.List.of();

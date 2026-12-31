@@ -1290,8 +1290,11 @@ public class NativeOrbs
 			}
 			return true;
 		}
-		if (hiddenByUs.remove(box))
+		if (hiddenByUs.contains(box))
+		{
 			write(box).setHidden(false);
+			hiddenByUs.remove(box);
+		}
 		expander.allowCanvasPosition(box);
 		var pb = bounds(parent);
 		if (fullFace.contains(o))
@@ -1357,11 +1360,11 @@ public class NativeOrbs
 			gameHeight = w.getHeight();
 		}
 
-		void giveBack(Widget w)
+		/** @return false when it failed: the record stays for the next restore */
+		boolean giveBack(Widget w)
 		{
 			// the ORIGINAL size setting and the modes the game had, never the computed pixel size
-			quietly(() -> size(w, width, height, widthMode, heightMode));
-			quietly(() -> write(w).revalidate());
+			return attempt(() -> size(w, width, height, widthMode, heightMode)) & attempt(() -> write(w).revalidate());
 		}
 	}
 
@@ -1547,19 +1550,20 @@ public class NativeOrbs
 		{
 			if (only != null && !only.contains(box))
 				continue;
-			var was = grownBoxes.remove(box);
+			var was = grownBoxes.get(box);
 			// During a pane change computed dimensions may already reflect the new
 			// parent while the original settings still contain our forced size.
 			// Sized again by the game itself: that is the game's size, never masked by an old one.
-			if (box.getOriginalWidth() == was.oursWidth && box.getOriginalHeight() == was.oursHeight)
-				was.giveBack(box);
+			if (box.getOriginalWidth() != was.oursWidth || box.getOriginalHeight() != was.oursHeight || was.giveBack(box))
+				grownBoxes.remove(box);
 		}
 		for (Widget button : new ArrayList<>(shrunk.keySet()))
 		{
 			if (only != null && !only.contains(shrunk.get(button).box))
 				continue;
 			quietly(() -> write(button).setForcedPosition(-1, -1));
-			shrunk.remove(button).giveBack(button);
+			if (shrunk.get(button).giveBack(button))
+				shrunk.remove(button);
 		}
 	}
 
@@ -1649,8 +1653,8 @@ public class NativeOrbs
 			// opacity first: seeing the orb matters more than where it is
 			if (originalOpacity.containsKey(box))
 				quietly(() -> restoreOpacity(box));
-			if (hiddenByUs.remove(box))
-				quietly(() -> write(box).setHidden(false));
+			if (hiddenByUs.contains(box) && attempt(() -> write(box).setHidden(false)))
+				hiddenByUs.remove(box);
 			quietly(() -> write(box).setForcedPosition(-1, -1));
 			// a box given back while its container is still grown (another orb is placed) would sit at its home offset
 			// inside the moved container, up and left of its home: pin it to its home on the canvas instead
@@ -1660,6 +1664,8 @@ public class NativeOrbs
 			var ncl = originalNoClickThrough.remove(box);
 			quietly(() -> write(box).setNoClickThrough(ncl != null && ncl));
 			quietly(() -> write(box).revalidate());
+			if (hiddenByUs.contains(box))
+				noteMoved(o, box); // still hidden: again at the next restore
 		}
 	}
 
@@ -1682,8 +1688,6 @@ public class NativeOrbs
 		boxHomes.clear();
 		layoutClickThrough.clear();
 		originalNoClickThrough.clear();
-		shrunk.clear();
-		grownBoxes.clear();
 		fullFace.clear();
 		checkedGlobe = null;
 		checkedCompass = null;

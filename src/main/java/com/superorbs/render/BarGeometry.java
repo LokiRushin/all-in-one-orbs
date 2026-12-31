@@ -29,12 +29,6 @@ public final class BarGeometry
 		return vertical(s.orb) != s.turned;
 	}
 
-	/** The face of a bar in its own direction. */
-	public static Dimension face(Orb orb, int length, int width, double scale)
-	{
-		return face(vertical(orb), length, width, scale);
-	}
-
 	/** The face in screen pixels for a length (the long side) and thickness in pixels at normal scale. */
 	public static Dimension face(boolean up, int length, int width, double scale)
 	{
@@ -61,10 +55,10 @@ public final class BarGeometry
 	}
 
 	/** Where the face's top-left corner lies inside its overlay box. */
-	public static java.awt.Point inset(Dimension face, double scale)
+	public static Point inset(Dimension face, double scale)
 	{
 		var box = box(face, scale);
-		return new java.awt.Point((box.width - face.width) / 2, (box.height - face.height) / 2);
+		return new Point((box.width - face.width) / 2, (box.height - face.height) / 2);
 	}
 
 	private static int textHalf(double scale, boolean wide)
@@ -129,13 +123,7 @@ public final class BarGeometry
 		return s.railGap == 0 && s.rim != RimStyle.NONE ? -OrbPainter.outline(scale) : railGap(s.railGap, scale);
 	}
 
-	/** The body: the face less the rail and its gap. */
-	public static Rectangle body(Orb orb, Rectangle face, double scale)
-	{
-		return body(face, scale, defaultSide(orb), railGap(scale));
-	}
-
-	/** The body for this state's rail side and gap (the whole face when the state has no rail: "Run ring: None"). */
+	/** The body: the face less the rail of this state's side and its gap (the whole face when the state has no rail: "Run ring: None"). */
 	public static Rectangle body(OrbState s, Rectangle face, double scale)
 	{
 		return s.solidBorder ? new Rectangle(face) : body(face, scale, side(s), separation(s, scale));
@@ -144,63 +132,47 @@ public final class BarGeometry
 	private static Rectangle body(Rectangle face, double scale, RailSide side, int gap)
 	{
 		var b = new Rectangle(face);
-		if (!hasRail(face, scale, side, gap))
-			return b;
-		int cut = railWidth(scale) + gap;
-		switch (side)
-		{
-		case LEFT:
-			b.x += cut;
-			b.width -= cut;
-			break;
-		case RIGHT:
-			b.width -= cut;
-			break;
-		case TOP:
-			b.y += cut;
-			b.height -= cut;
-			break;
-		default:
-			b.height -= cut;
-			break;
-		}
+		if (hasRail(face, scale, side, gap))
+			trim(b, side, railWidth(scale) + gap);
 		return b;
 	}
 
-	/** The timing rail, or null when the bar is too thin for one. */
-	public static Rectangle rail(Orb orb, Rectangle face, double scale)
+	/** Takes this many pixels off one side (a negative number: adds them there). */
+	static void trim(Rectangle r, RailSide side, int pixels)
 	{
-		return rail(face, scale, defaultSide(orb), railGap(scale));
+		if (side == RailSide.LEFT)
+			r.x += pixels;
+		if (side == RailSide.TOP)
+			r.y += pixels;
+		if (side == RailSide.LEFT || side == RailSide.RIGHT)
+			r.width -= pixels;
+		else
+			r.height -= pixels;
+	}
+
+	static RailSide opposite(RailSide side)
+	{
+		return RailSide.values()[side.ordinal() ^ 1];
+	}
+
+	/** The strip {@code width} pixels wide along one side. */
+	static Rectangle strip(Rectangle of, RailSide side, int width)
+	{
+		var r = new Rectangle(of);
+		trim(r, opposite(side), (side == RailSide.LEFT || side == RailSide.RIGHT ? of.width : of.height) - width);
+		return r;
 	}
 
 	/**
 	 * The timing rail for this state's side and gap (owner 2026-12-12: "move their regen bars to any side"): inside the
-	 * face along the whole of that side, so on a bar's ends it runs across the bar's thickness.
+	 * face along the whole of that side, so on a bar's ends it runs across the bar's thickness. Null when the bar is too thin for one.
 	 */
 	public static Rectangle rail(OrbState s, Rectangle face, double scale)
 	{
-		return s.solidBorder ? null : rail(face, scale, side(s), separation(s, scale));
+		return s.solidBorder || !hasRail(face, scale, side(s), separation(s, scale)) ? null : strip(face, side(s), railWidth(scale));
 	}
 
-	private static Rectangle rail(Rectangle face, double scale, RailSide side, int gap)
-	{
-		if (!hasRail(face, scale, side, gap))
-			return null;
-		int w = railWidth(scale);
-		switch (side)
-		{
-		case LEFT:
-			return new Rectangle(face.x, face.y, w, face.height);
-		case RIGHT:
-			return new Rectangle(face.x + face.width - w, face.y, w, face.height);
-		case TOP:
-			return new Rectangle(face.x, face.y, face.width, w);
-		default:
-			return new Rectangle(face.x, face.y + face.height - w, face.width, w);
-		}
-	}
-
-	/** Spread of the hover and prayer glows (the thin halo, 4 px x scale), kept inside the painted margin. */
+	/** Spread of the hover and prayer glows round rings and bars (the thin halo, 4 px x scale), kept inside the painted margin. */
 	public static int glowSpread(Dimension face, double scale)
 	{
 		return max(1, min(margin(face), max(2, (int) round(4 * scale))));

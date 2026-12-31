@@ -2386,6 +2386,22 @@ public class SuperOrbsPlugin extends Plugin
 		return b != null && b.contains(panel) ? b : panel;
 	}
 
+	/** {@link #numberRoom} of this pass, or null until a number asks. */
+	private List<Rectangle> room;
+	/** Where a number beside its orb may stand: the canvas, off the open interfaces and the side panel. */
+	private List<Rectangle> numberRoom()
+	{
+		if (room == null)
+		{
+			room = new ArrayList<>(List.of(new Rectangle(canvas())));
+			room.addAll(openNow);
+			var panel = sidePanel();
+			if (panel != null)
+				room.add(panel);
+		}
+		return room;
+	}
+
 	/** Walk here, or an action on the scene (its param1 is a scene coordinate, not a widget). */
 	static boolean isWorldAction(MenuEntry e)
 	{
@@ -2825,7 +2841,8 @@ public class SuperOrbsPlugin extends Plugin
 			if (!takenBack.isEmpty())
 				noHoldThrough = frameNo + 1;
 		}
-		int sig = layoutSignature(n, planned, shape);
+		// a calm frame has no use for it
+		var sig = dryFail.isEmpty() && failedSig.isEmpty() ? null : layoutSignature(n, planned, shape);
 		for (Orb o : dryFail)
 		{
 			blocked.add(o);
@@ -2855,6 +2872,7 @@ public class SuperOrbsPlugin extends Plugin
 		rings.keySet().removeAll(distrusted);
 		// a ring under an open interface is not drawn and lets go of its clicks; the game's orb shows at home meanwhile
 		openNow = openInterfaces();
+		room = null;
 		coveredNow = coveredBy(openNow, planned);
 		blocked.addAll(coveredNow);
 		rings.keySet().removeAll(coveredNow);
@@ -3038,7 +3056,7 @@ public class SuperOrbsPlugin extends Plugin
 	 * An orb whose placement really failed stays the game's: it comes back only once the dry run passes for 30 frames in a
 	 * row and something changed since. Returns those that still wait.
 	 */
-	private Set<Orb> heldBack(Set<Orb> planned, Set<Orb> dryFail, int sig, boolean frame, boolean placed)
+	private Set<Orb> heldBack(Set<Orb> planned, Set<Orb> dryFail, String sig, boolean frame, boolean placed)
 	{
 		Set<Orb> held = EnumSet.noneOf(Orb.class);
 		for (var it = failedSig.entrySet().iterator(); it.hasNext();)
@@ -3050,7 +3068,7 @@ public class SuperOrbsPlugin extends Plugin
 			boolean retryXpLayout = frame && pendingXpRecovery.contains(o) && planned.contains(o);
 			// A hold from the dry run alone only needs clean checks: its cause can go without changing the signature
 			// (a hidden globe).
-			boolean unchangedPlacementFailure = failedAt.containsKey(o) && e.getValue() == sig;
+			boolean unchangedPlacementFailure = failedAt.containsKey(o) && e.getValue().equals(sig);
 			if (dryFail.contains(o) || (unchangedPlacementFailure && !retryDue && !retryXpLayout))
 			{
 				if (frame && !placed)
@@ -3489,10 +3507,13 @@ public class SuperOrbsPlugin extends Plugin
 	/** Frames an orb is missing, with nothing changing, before the layout is worked out again over the whole canvas
 	 * (longer than the second hold of an orb, after which it is back by itself: 120). */
 	private static final int MISSING_FRAMES = 130;
+	/** The same when nothing is missing and only bars lie across each other: no orb is on its way back by itself. */
+	private static final int ACROSS_FRAMES = 10;
 	private boolean rescue;
 	/** The XP or world map button is one of the missing: the search goes by the size it really has. */
 	private boolean exactButtons;
 	private int missingFor;
+	private int acrossFor;
 	private List<Object> missingKey;
 
 	/**
@@ -3504,7 +3525,7 @@ public class SuperOrbsPlugin extends Plugin
 	{
 		if (missing.isEmpty() && !rescue)
 		{
-			missingFor = 0;
+			missingFor = acrossFor = 0;
 			return;
 		}
 		List<Object> key = new ArrayList<>(Arrays.asList(EnumSet.copyOf(shown), givenBack, width, height, frameLook, config.gap(), builtGrouped));
@@ -3517,14 +3538,15 @@ public class SuperOrbsPlugin extends Plugin
 		boolean same = key.equals(missingKey);
 		missingKey = key;
 		missingFor = same && !missing.isEmpty() ? missingFor + 1 : 0;
+		acrossFor = missingFor > 0 && appliedRings.keySet().containsAll(missing) ? acrossFor + 1 : 0;
 		boolean mapButton = missing.contains(XP_ORB) || missing.contains(WORLD_MAP);
-		if (same && (rescue && (exactButtons || !mapButton) || missingFor < MISSING_FRAMES))
+		if (same && (rescue && (exactButtons || !mapButton) || missingFor < MISSING_FRAMES && acrossFor < ACROSS_FRAMES))
 			return;
 		if (!same && !rescue)
 			return;
 		rescue = same;
 		exactButtons = same && mapButton;
-		missingFor = 0;
+		missingFor = acrossFor = 0;
 		singleSettle.rescue(rescue ? EnumSet.copyOf(missing) : null);
 		defaultKeys.clear();
 		playerMoved = true; // the refusals so far say nothing about the new spots
@@ -3750,7 +3772,7 @@ public class SuperOrbsPlugin extends Plugin
 	/** True when this orb must be left to the game: its widgets look wrong, or the game's own number disagrees. */
 	private final Set<Orb> distrusted = EnumSet.noneOf(Orb.class);
 	/** Orbs whose placement failed: left to the game until this frame. */
-	private final Map<Orb, Integer> failedSig = new EnumMap<>(Orb.class);
+	private final Map<Orb, String> failedSig = new EnumMap<>(Orb.class);
 	private final Map<Orb, Integer> dryOk = new EnumMap<>(Orb.class);
 	private final Map<Orb, Integer> retryWait = new EnumMap<>(Orb.class);
 	private final Map<Orb, Long> failedAt = new EnumMap<>(Orb.class);
@@ -3826,23 +3848,18 @@ public class SuperOrbsPlugin extends Plugin
 		return sizes != null ? sizes[o.ordinal()] : OrbSizes.percent(config, o);
 	}
 
-	/** Changes when the rings, the window, a layout setting, the covered rings or the game's orb widgets change. */
-	private int layoutSignature(NativeOrbs n, Map<Orb, Rectangle> planned, OrbShape shape)
+	/**
+	 * Changes when the rings, the window, a layout setting, the covered rings or the game's orb widgets change. Compared
+	 * whole: as one number built from hash codes, which Java draws anew at every start, two layouts could pass for the
+	 * same, and an orb refused in the first was not tried in the second.
+	 */
+	private String layoutSignature(NativeOrbs n, Map<Orb, Rectangle> planned, OrbShape shape)
 	{
-		int h = planned.hashCode();
-		h = 31 * h + client.getCanvasWidth();
-		h = 31 * h + client.getCanvasHeight();
+		var s = new StringBuilder().append(planned).append(client.getCanvasWidth()).append('x').append(client.getCanvasHeight());
 		for (Orb o : Orb.values()) // the scale is part of each size
-			h = 31 * h + sizePercent(o);
-		h = 31 * h + config.gap();
-		h = 31 * h + shape.ordinal();
-		h = 31 * h + String.valueOf(config.arrangement()).hashCode();
-		h = 31 * h + String.valueOf(config.order()).hashCode();
-		h = 31 * h + (config.groupOrbs() ? 1 : 0);
-		h = 31 * h + coveredNow.hashCode(); // an interface closing takes the game's boxes it brought home away again
-		for (Orb o : Orb.values())
-			h = 31 * h + String.valueOf(n.homeCentre(o)).hashCode();
-		return h;
+			s.append(' ').append(sizePercent(o)).append(n.homeCentre(o));
+		// covered: an interface closing takes the game's boxes it brought home away again
+		return s.append(config.gap()).append(shape).append(config.arrangement()).append(config.order()).append(config.groupOrbs()).append(coveredNow).toString();
 	}
 
 	private boolean distrusts(NativeOrbs n, Orb o, Vitals v, boolean frame, String why)
@@ -3861,7 +3878,9 @@ public class SuperOrbsPlugin extends Plugin
 		int ours = o == HP ? v.hp : o == PRAYER ? v.prayer : o == RUN ? v.runEnergy : v.specEnergy;
 		boolean was = watchdog.isTripped(o);
 		// the comparison counts frames: the script posts between two frames only look
-		boolean tripped = frame ? watchdog.check(o, ours, n.gameText(o), clock.getAsLong()) : was;
+		// with the Soulreaper axe the game's special attack orb does not show energy: nothing to compare
+		var game = o == SPEC && v.soulreaperWielded ? String.valueOf(ours) : n.gameText(o);
+		boolean tripped = frame ? watchdog.check(o, ours, game, clock.getAsLong()) : was;
 		if (tripped && !was && doubtLogged.add(o + "watchdog"))
 		{
 			log.warn("All-in-One Orbs shows {} for the {} orb but the game's own orb says {}; the game's orb is used",
@@ -4017,10 +4036,7 @@ public class SuperOrbsPlugin extends Plugin
 			@Override
 			public List<Rectangle> numberRoom()
 			{
-				var room = new ArrayList<Rectangle>();
-				room.add(new Rectangle(canvas()));
-				room.addAll(openNow);
-				return room;
+				return SuperOrbsPlugin.this.numberRoom();
 			}
 
 			@Override
@@ -4397,15 +4413,15 @@ public class SuperOrbsPlugin extends Plugin
 	static final class DefaultKey
 	{
 		private final Point home;
-		private final int scale;
+		private final int[] sizes;
 		private final int gap;
 		private final String order;
 		private final Object arrangement;
 		private final int enabledBits;
-		DefaultKey(Point home, int scale, int gap, String order, Object arrangement, int enabledBits)
+		DefaultKey(Point home, int[] sizes, int gap, String order, Object arrangement, int enabledBits)
 		{
 			this.home = home;
-			this.scale = scale;
+			this.sizes = sizes;
 			this.gap = gap;
 			this.order = order;
 			this.arrangement = arrangement;
@@ -4418,20 +4434,20 @@ public class SuperOrbsPlugin extends Plugin
 			if (!(o instanceof DefaultKey))
 				return false;
 			var k = (DefaultKey) o;
-			return scale == k.scale && gap == k.gap && enabledBits == k.enabledBits && Objects.equals(home, k.home) && Objects.equals(order, k.order) && Objects.equals(arrangement, k.arrangement);
+			return Arrays.equals(sizes, k.sizes) && gap == k.gap && enabledBits == k.enabledBits && Objects.equals(home, k.home) && Objects.equals(order, k.order) && Objects.equals(arrangement, k.arrangement);
 		}
 
 		@Override
 		public int hashCode()
 		{
-			return Objects.hash(home, scale, gap, order, arrangement, enabledBits);
+			return Objects.hash(home, gap, order, arrangement, enabledBits);
 		}
 	}
 
 	DefaultKey defaultKey(Point home)
 	{
 		var base = keyBase();
-		return new DefaultKey(home, base.scale, base.gap, base.order, base.arrangement, base.enabledBits);
+		return new DefaultKey(home, base.sizes, base.gap, base.order, base.arrangement, base.enabledBits);
 	}
 
 	/** Within a widget pass every never-dragged overlay shares the settings part of its key. */
@@ -4450,22 +4466,31 @@ public class SuperOrbsPlugin extends Plugin
 	/** The settings part of the default-spot key of the widget pass under way; null outside a pass. */
 	private DefaultKey passKeyBase;
 
+	/** Every size a default spot depends on, each in its own place; copied only when one changed. */
+	private final int[] sizesNow = new int[21];
+	private int[] sizes = {};
+
 	private DefaultKey defaultKeyBase()
 	{
 		int bits = (orbEnabled(HP) ? 1 : 0) | (orbEnabled(PRAYER) ? 2 : 0) | (orbEnabled(RUN) ? 4 : 0) | (orbEnabled(SPEC) ? 8 : 0);
 		for (Orb orb : mapControls)
 			bits |= 1 << orb.ordinal();
-		int scale = config.scalePercent();
+		int i = 0;
+		sizesNow[i++] = config.scalePercent();
+		sizesNow[i++] = frameLook.ordinal();
 		for (Orb orb : Orb.values())
-			scale = 31 * scale + sizePercent(orb);
+			sizesNow[i++] = sizePercent(orb);
 		// a separate bar sits with its middle on the game's orb: its size moves its corner
-		scale = 31 * scale + frameLook.ordinal();
 		for (Orb orb : STATUS_ORBS)
 		{
-			if (frameLook == OrbLook.BARS)
-				scale = 31 * (31 * scale + BarSizes.length(config, orb)) + BarSizes.width(config, orb) * (BarSizes.turned(config, orb) ? -1 : 1);
+			boolean bar = frameLook == OrbLook.BARS;
+			sizesNow[i++] = bar ? BarSizes.length(config, orb) : 0;
+			sizesNow[i++] = bar ? BarSizes.width(config, orb) : 0;
+			sizesNow[i++] = bar && BarSizes.turned(config, orb) ? 1 : 0;
 		}
-		return new DefaultKey(null, scale, config.gap(), config.order(), config.arrangement(), bits);
+		if (!Arrays.equals(sizesNow, sizes))
+			sizes = sizesNow.clone();
+		return new DefaultKey(null, sizes, config.gap(), config.order(), config.arrangement(), bits);
 	}
 
 	/**

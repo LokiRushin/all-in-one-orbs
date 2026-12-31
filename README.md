@@ -91,7 +91,7 @@ attack), for a reminder or a restore preview, under the mouse or its own menu, a
 - **Number size** (under **Look**): *Small*, *Normal* or *Large*, always in the game's own sharp font. *Large* takes the
   biggest size that fits; *Small* only differs at an orb size of 200%.
 - **Number place** (under **Look**): *Inside* the orb or bar, or *Above*, *Below*, *Left* or *Right* of it. Nothing moves to make
-  room: at the window's edge, or with another orb or an open window in the way, the number stays inside. With the number below, a time stands inside. Grouped orbs do this together in one size; of grouped bars, those with room for it.
+  room: at the window's edge, or with another orb, an open window or the side panel in the way, the number stays inside. With the number below, a time stands inside. Grouped orbs do this together in one size; of grouped bars, those with room for it.
 - **Restore preview** (under **Look**, off by default): hover food or a potion in the inventory and the matching orb or bar shows
   in a lighter colour how far it would fill you. On a full orb an over-heal shows as a band of its size at the top. The
   numbers are RuneLite's own food and potion table, whether its Item Stats plugin is on or off.

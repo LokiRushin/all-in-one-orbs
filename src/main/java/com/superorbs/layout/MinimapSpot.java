@@ -3,10 +3,9 @@ package com.superorbs.layout;
 import java.awt.*;
 
 /**
- * Where the player Alt-dragged the minimap block (owner 2026-12-13, "move the minimap anywhere"): each axis keeps to
- * the nearest canvas edge or the centre, measured from the block's own matching edge. So a block dropped flush with the
- * right edge stays flush with it after a window resize, and a layout whose minimap block is wider or narrower (classic
- * or modern) keeps the same edge in the same place. Saved as text in this plugin's own config group; immutable.
+ * Where the player Alt-dragged the minimap block: each axis keeps to the nearest canvas edge or the centre, measured from
+ * the block's own matching edge. So a block flush with the right edge stays flush with it after a window resize, and in a
+ * layout whose block is wider or narrower. Saved as text in this plugin's own config group; immutable.
  */
 public final class MinimapSpot
 {
@@ -93,10 +92,7 @@ public final class MinimapSpot
 	@Override
 	public boolean equals(Object o)
 	{
-		if (!(o instanceof MinimapSpot))
-			return false;
-		var s = (MinimapSpot) o;
-		return x == s.x && y == s.y && dx == s.dx && dy == s.dy;
+		return o instanceof MinimapSpot && encode().equals(((MinimapSpot) o).encode());
 	}
 
 	@Override

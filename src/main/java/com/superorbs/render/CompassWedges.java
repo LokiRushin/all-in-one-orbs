@@ -29,6 +29,7 @@ import java.awt.*;
 import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 import java.util.*;
+import java.util.List;
 import static java.awt.RenderingHints.*;
 import static java.lang.Math.*;
 
@@ -103,55 +104,36 @@ public final class CompassWedges
 	void paintFace(Graphics2D g, int inner)
 	{
 		var w = (Graphics2D) g.create();
-		try
+		w.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
+		double reach = inner * 1.5; // past the corners of the square faces; the face clip trims it
+		double offset = toDegrees(wedgeRotation());
+		if (highlight && hovered >= 0)
 		{
-			w.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
-			double reach = inner * 1.5; // past the corners of the square faces; the face clip trims it
-			double offset = toDegrees(wedgeRotation());
-			if (highlight && hovered >= 0)
-			{
-				double endBearing = hovered * 90 + 45 + offset;
-				w.setColor(highlightColour);
-				w.fill(new Arc2D.Double(-reach, -reach, 2 * reach, 2 * reach, 90 - endBearing, 90, Arc2D.PIE));
-			}
-			if (guides)
-			{
-				w.setColor(guideColour);
-				w.setStroke(new BasicStroke(1f));
-				for (int i = 0; i < 4; i++)
-				{
-					double bearing = toRadians(i * 90 + 45 + offset);
-					w.draw(new Line2D.Double(0, 0, reach * sin(bearing), -reach * cos(bearing)));
-				}
-			}
+			double endBearing = hovered * 90 + 45 + offset;
+			w.setColor(highlightColour);
+			w.fill(new Arc2D.Double(-reach, -reach, 2 * reach, 2 * reach, 90 - endBearing, 90, Arc2D.PIE));
 		}
-		finally
+		w.setColor(guideColour);
+		w.setStroke(new BasicStroke(1f));
+		for (int i = 0; guides && i < 4; i++)
 		{
-			w.dispose();
+			double bearing = toRadians(i * 90 + 45 + offset);
+			w.draw(new Line2D.Double(0, 0, reach * sin(bearing), -reach * cos(bearing)));
 		}
+		w.dispose();
 	}
 
-	/** The true-north slice on the rim while the wedges stay still. Graphics centred, unclipped. */
-	void paintNorthMark(Graphics2D g, java.awt.Shape rim, int radius, int rimWidth)
+	/** The true-north slice on the rim while the wedges stay still. Graphics of our own, centred, unclipped. */
+	void paintNorthMark(Graphics2D g, Shape rim, int radius, int rimWidth)
 	{
-		if (followFace)
-			return;
-		var m = (Graphics2D) g.create();
-		try
-		{
-			m.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
-			m.clip(rim);
-			double width = max(2, rimWidth);
-			double r = radius - width / 2.0;
-			double start = toDegrees(faceRotation) + MARKER_ARC_DEGREES / 2;
-			m.setColor(northMark);
-			m.setStroke(new BasicStroke((float) (width + 2), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
-			m.draw(new Arc2D.Double(-r, -r, 2 * r, 2 * r, 90 - start, MARKER_ARC_DEGREES, Arc2D.OPEN));
-		}
-		finally
-		{
-			m.dispose();
-		}
+		g.setRenderingHint(KEY_ANTIALIASING, VALUE_ANTIALIAS_ON);
+		g.clip(rim);
+		double width = max(2, rimWidth);
+		double r = radius - width / 2.0;
+		double start = toDegrees(faceRotation) + MARKER_ARC_DEGREES / 2;
+		g.setColor(northMark);
+		g.setStroke(new BasicStroke((float) (width + 2), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+		g.draw(new Arc2D.Double(-r, -r, 2 * r, 2 * r, 90 - start, MARKER_ARC_DEGREES, Arc2D.OPEN));
 	}
 
 	@Override
@@ -209,63 +191,31 @@ public final class CompassWedges
 		double cx = (width - 1) / 2.0;
 		double cy = (height - 1) / 2.0;
 		double half = min(cx, cy);
-		int bins = (int) ceil(hypot(cx, cy)) + 1;
-		var counts = new int[bins];
-		for (int y = 0; y < height; y++)
-		{
-			for (int x = 0; x < width; x++)
-				counts[radiusOf(x, y, cx, cy)]++;
-		}
-		var reds = new int[bins][];
-		var greens = new int[bins][];
-		var blues = new int[bins][];
-		for (int i = 0; i < bins; i++)
-		{
-			reds[i] = new int[counts[i]];
-			greens[i] = new int[counts[i]];
-			blues[i] = new int[counts[i]];
-		}
-		var next = new int[bins];
-		for (int y = 0; y < height; y++)
-		{
-			for (int x = 0; x < width; x++)
+		// the median of each colour channel at each radius: the face behind the letter
+		var rings = new TreeMap<Integer, List<Integer>>();
+		for (int i = 0; i < source.length; i++)
+			rings.computeIfAbsent(radiusOf(i % width, i / width, cx, cy), r -> new ArrayList<>()).add(source[i]);
+		var face = new int[rings.lastKey() + 1];
+		rings.forEach((radius, colours) -> {
+			for (int shift = 0; shift <= 16; shift += 8)
 			{
-				int bin = radiusOf(x, y, cx, cy);
-				int rgb = source[y * width + x];
-				int at = next[bin]++;
-				reds[bin][at] = (rgb >> 16) & 0xFF;
-				greens[bin][at] = (rgb >> 8) & 0xFF;
-				blues[bin][at] = rgb & 0xFF;
+				int channel = shift;
+				face[radius] |= colours.stream().mapToInt(c -> c >> channel & 0xFF).sorted().toArray()[colours.size() / 2] << shift;
 			}
-		}
-		for (int i = 0; i < bins; i++)
+		});
+		for (int i = 0; i < source.length; i++)
 		{
-			Arrays.sort(reds[i]);
-			Arrays.sort(greens[i]);
-			Arrays.sort(blues[i]);
-		}
-		for (int y = 0; y < height; y++)
-		{
-			for (int x = 0; x < width; x++)
-			{
-				double dx = x - cx;
-				double dy = y - cy;
-				double distance = hypot(dx, dy);
-				if (distance < half * LETTER_INNER_EDGE || distance > half * LETTER_OUTER_EDGE || abs(IEEEremainder(toDegrees(atan2(dx, -dy)), 90)) > LETTER_SECTOR_DEGREES)
-				{
-					continue;
-				}
-				int bin = radiusOf(x, y, cx, cy);
-				int middle = counts[bin] / 2;
-				int index = y * width + x;
-				int rgb = source[index];
-				int difference = abs(((rgb >> 16) & 0xFF) - reds[bin][middle]) + abs(((rgb >> 8) & 0xFF) - greens[bin][middle]) + abs((rgb & 0xFF) - blues[bin][middle]);
-				if (difference > LETTER_DIFFERENCE)
-				{
-					pixels[index] = (rgb & 0xFF000000) | (reds[bin][middle] << 16) | (greens[bin][middle] << 8)
-						| blues[bin][middle];
-				}
-			}
+			double dx = i % width - cx;
+			double dy = i / width - cy;
+			double distance = hypot(dx, dy);
+			if (distance < half * LETTER_INNER_EDGE || distance > half * LETTER_OUTER_EDGE || abs(IEEEremainder(toDegrees(atan2(dx, -dy)), 90)) > LETTER_SECTOR_DEGREES)
+				continue;
+			int behind = face[radiusOf(i % width, i / width, cx, cy)];
+			int difference = 0;
+			for (int shift = 0; shift <= 16; shift += 8)
+				difference += abs((source[i] >> shift & 0xFF) - (behind >> shift & 0xFF));
+			if (difference > LETTER_DIFFERENCE)
+				pixels[i] = (source[i] & 0xFF000000) | behind;
 		}
 		var out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 		out.setRGB(0, 0, width, height, pixels, 0, width);

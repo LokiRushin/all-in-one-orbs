@@ -1,71 +1,46 @@
 package com.superorbs.nativeorbs;
 
 import com.superorbs.model.Orb;
-import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InterfaceID.*;
 
 /**
- * Widget ids of the game's own orbs: the orb box (orb circle + number tab, one layer) and its button (the circle,
- * the click target). Normal minimap = group 160 ({@code InterfaceID.Orbs}), minimised minimap = group 895
- * ({@code InterfaceID.OrbsNomap}).
+ * Widget ids of the game's four status orbs, in the order of {@link Orb}: the box (circle and number tab) and its button
+ * (the circle, the click target). The normal minimap is group 160, the minimised one group 895.
  */
 public final class OrbWidgets
 {
+	private static final int[][] NORMAL = {{Orbs.ORB_HEALTH, Orbs.HEALTHBUTTON}, {Orbs.ORB_PRAYER, Orbs.PRAYERBUTTON},
+		{Orbs.ORB_RUNENERGY, Orbs.RUNBUTTON}, {Orbs.ORB_SPECENERGY, Orbs.SPECBUTTON}};
+	private static final int[][] MINIMISED = {{OrbsNomap.ORB_HEALTH, OrbsNomap.HEALTHBUTTON}, {OrbsNomap.ORB_PRAYER, OrbsNomap.PRAYERBUTTON},
+		{OrbsNomap.ORB_RUNENERGY, OrbsNomap.RUNBUTTON}, {OrbsNomap.ORB_SPECENERGY, OrbsNomap.SPECBUTTON}};
+	private static final int[][] TEXT = {{Orbs.HEALTH_TEXT, OrbsNomap.HEALTH_TEXT}, {Orbs.PRAYER_TEXT, OrbsNomap.PRAYER_TEXT},
+		{Orbs.RUNENERGY_TEXT, OrbsNomap.RUNENERGY_TEXT}, {Orbs.SPECENERGY_TEXT, OrbsNomap.SPECENERGY_TEXT}};
+
 	private OrbWidgets()
 	{
 	}
 
-	/** {box, button} in the normal minimap group (160). */
+	/** {box, button} beside the normal minimap. */
 	public static int[] normal(Orb o)
 	{
-		switch (o)
-		{
-		case HP:
-			return new int[] {Orbs.ORB_HEALTH, Orbs.HEALTHBUTTON};
-		case PRAYER:
-			return new int[] {Orbs.ORB_PRAYER, Orbs.PRAYERBUTTON};
-		case RUN:
-			return new int[] {Orbs.ORB_RUNENERGY, Orbs.RUNBUTTON};
-		default:
-			return new int[] {Orbs.ORB_SPECENERGY, Orbs.SPECBUTTON};
-		}
+		return NORMAL[o.ordinal()];
 	}
 
-	/** True when {@code widgetId} (a menu entry's param1) is this orb's click button in either minimap group. */
+	/** {box, button} beside the minimised minimap. */
+	public static int[] minimised(Orb o)
+	{
+		return MINIMISED[o.ordinal()];
+	}
+
+	/** The game's own number of this orb, beside the normal and the minimised minimap. */
+	static int[] text(Orb o)
+	{
+		return TEXT[o.ordinal()];
+	}
+
+	/** True when {@code widgetId} (a menu entry's param1) is this orb's click button. */
 	public static boolean isButton(Orb o, int widgetId)
 	{
 		return widgetId == normal(o)[1] || widgetId == minimised(o)[1];
-	}
-
-	/** {box, button} in the minimised-minimap group (895). */
-	public static int[] minimised(Orb o)
-	{
-		switch (o)
-		{
-		case HP:
-			return new int[] {OrbsNomap.ORB_HEALTH, OrbsNomap.HEALTHBUTTON};
-		case PRAYER:
-			return new int[] {OrbsNomap.ORB_PRAYER, OrbsNomap.PRAYERBUTTON};
-		case RUN:
-			return new int[] {OrbsNomap.ORB_RUNENERGY, OrbsNomap.RUNBUTTON};
-		default:
-			return new int[] {OrbsNomap.ORB_SPECENERGY, OrbsNomap.SPECBUTTON};
-		}
-	}
-
-	/** The game's own number text of this orb, in the normal and the minimised minimap group. */
-	static int[] text(Orb o)
-	{
-		switch (o)
-		{
-		case HP:
-			return new int[] {Orbs.HEALTH_TEXT, OrbsNomap.HEALTH_TEXT};
-		case PRAYER:
-			return new int[] {Orbs.PRAYER_TEXT, OrbsNomap.PRAYER_TEXT};
-		case RUN:
-			return new int[] {Orbs.RUNENERGY_TEXT, OrbsNomap.RUNENERGY_TEXT};
-		default:
-			return new int[] {Orbs.SPECENERGY_TEXT, OrbsNomap.SPECENERGY_TEXT};
-		}
 	}
 }

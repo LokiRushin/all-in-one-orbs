@@ -3,10 +3,6 @@ package com.superorbs.render;
 import com.superorbs.model.*;
 import java.awt.*;
 import static java.lang.Math.*;
-import com.superorbs.model.Orb;
-import java.awt.Dimension;
-import java.awt.Font;
-import java.awt.Rectangle;
 
 /**
  * Pure geometry of the Bars look ("Fine rails", owner 2026-12-12): where a bar's face, its body (the fill and the
@@ -128,22 +124,7 @@ public final class BarGeometry
 	/** The body: the face less the rail and its gap. */
 	public static Rectangle body(Orb orb, Rectangle face, double scale)
 	{
-		Rectangle b = new Rectangle(face);
-		if (!hasRail(orb, face, scale))
-		{
-			return b;
-		}
-		int cut = railWidth(scale) + railGap(scale);
-		if (orb == Orb.HP || orb == Orb.PRAYER)
-		{
-			b.x += cut;
-			b.width -= cut;
-		}
-		else
-		{
-			b.height -= cut;
-		}
-		return b;
+		return body(face, scale, defaultSide(orb), railGap(scale));
 	}
 
 	/** The body for this state's rail side and gap. */

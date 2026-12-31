@@ -50,7 +50,7 @@ Every setting has a tooltip that says what it does and its default. The sections
 
 | Section | What is in it |
 | --- | --- |
-| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**, **Show world map orb** and **Show XP orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel** and **Detached minimap**. |
+| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel**, **Detached minimap** and **Snap when dragging**. |
 | Look | Choose Rings, Classic, Square, Rounded Square or Bars. Each bar has a length, width, rail side and rail gap setting (**Hitpoints bar length**, **Hitpoints bar width**, **Hitpoints bar rail side**, **Hitpoints bar rail gap** and the same for prayer, run and special attack). Rings and both square looks support **Ring thickness** and **Rim** (Dark, Silver or None). The square looks draw their own compass, chosen with **Compass face** (Needle, Letters ring, or Game image: the game's or your resource pack's compass art). **Full colour**, **Low colour** and **Smooth fade** for the numbers. **Show percent instead of number**, **Dim when switched off**, **Show orb icons** (Off, Inside or Inside at the top; for orbs and bars), **Hover glow** (status orbs and bars only) and **Reduced motion**. |
 | Compass | **Click a wedge to face it** (left-click a quarter of the compass ring), **Wedges follow the compass** (off: north stays at the top, a rim mark shows true north), **Wedge lines** (Always, On hover, Never), **Shade the hovered wedge**, their colours, **All four letters** and the letter colours. |
 | Hitpoints | **Hitpoint regen ring**, **Low hitpoints flash** with **Low hitpoints at**, an optional pulse, the **Next poison/venom hit line**, poison, venom and disease colours, **Colour by health** and the **Hitpoints hover tooltip**. |
@@ -61,6 +61,22 @@ Every setting has a tooltip that says what it does and its default. The sections
 | Alerts & sounds | **Low prayer notification**, **Quick-prayers-off reminder** with its **Quick-prayers-off screen tint**, the **Regen-potion reminder rim** and **Regen-potion reminder text**, and the **Metronome tick** and **Metronome tock**. |
 | Hide game parts | Hide the minimap, the XP, world map, store and activity adviser orbs, the wiki button, the compass or the logout X (resizable modern). |
 | Fine tuning | Numbers few people change: the reminder delay, the flick trainer's zone and click latency, and the metronome volumes. |
+
+### Overhead prayer icons
+
+In Look, set **Overhead prayer icons** to Clean to remove the round badge and add a one-pixel dark edge
+to the game's prayer symbols. Game is the default.
+Clean affects only your screen, including your character and up to 63 other players with icons in a busy scene.
+Choose Game or disable the plugin to restore the badges on the next frame.
+
+Clean checks the 15 known player icons in standard RuneLite. NPCs, unknown icons and changed sprite art keep
+their game appearance. Resource Packs currently cannot replace these sprites. Clean leaves pixels changed by
+other plugins alone. For see-through icons, use Prayer Transparency's own Clean setting. RuneMod may draw
+overheads separately.
+
+An icon more than about 40% covered may keep its badge. Overlapping icons can leave a round cutout in the
+one behind. Where a badge covered a health bar, hitsplat or a later scene overlay, the scene can show through
+instead. The two narrow arrows can be hard to see against dark ground.
 
 ### Prayer helpers
 

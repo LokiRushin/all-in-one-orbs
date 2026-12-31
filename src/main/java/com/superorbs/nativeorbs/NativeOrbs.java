@@ -16,17 +16,6 @@ import static com.superorbs.model.Orb.*;
 import static com.superorbs.render.OrbShape.*;
 import static java.lang.Math.*;
 import static java.util.Collections.*;
-import com.superorbs.Failsafe;
-import com.superorbs.render.OrbPainter;
-import com.superorbs.render.OrbShape;
-import java.awt.Point;
-import java.awt.Rectangle;
-import java.util.EnumMap;
-import java.util.EnumSet;
-import java.util.IdentityHashMap;
-import java.util.Map;
-import java.util.Set;
-import net.runelite.api.widgets.Widget;
 
 /**
  * Keeps the game's own orbs invisible (opacity 255, never hidden) and clickable exactly under the rings.
@@ -375,34 +364,6 @@ public class NativeOrbs
 	public int compassDiameter()
 	{
 		return mapOrbs.compassDiameter();
-	}
-
-	/**
-	 * Fable review N1: the game's own boxes of these status orbs as the widgets are now, visible ones only. For an orb
-	 * that stays the game's they are at home, and a ring that reaches one is given up by the check after placing.
-	 */
-	public java.util.List<Rectangle> gameBoxes(Set<Orb> orbs)
-	{
-		java.util.List<Rectangle> out = new java.util.ArrayList<>();
-		for (Orb o : orbs)
-		{
-			if (o.isMapControl())
-			{
-				continue;
-			}
-			for (Widget[] pair : pairs(o))
-			{
-				if (!pair[0].isHidden())
-				{
-					Rectangle box = gameBoxBounds(pair[0], pair[1]);
-					if (!box.isEmpty())
-					{
-						out.add(box);
-					}
-				}
-			}
-		}
-		return out;
 	}
 
 	/**
@@ -1186,21 +1147,34 @@ public class NativeOrbs
 		return failing;
 	}
 
+	/** @param exact the XP and world map buttons at their own size, as the check after placing finds them */
+	public List<Dimension> buttonSizes(Orb o, Rectangle ring, boolean exact)
+	{
+		return exact && (o == Orb.XP_ORB || o == Orb.WORLD_MAP) ? mapOrbs.ownSize(o) : buttonSizes(o, ring);
+	}
+
 	/** Where the buttons of these sizes sit when centred on the ring (made no bigger than its bounding square). */
 	public static List<Rectangle> clickBoxesAt(Rectangle ring, List<Dimension> sizes)
 	{
+		List<Dimension> fitted = new ArrayList<>();
+		if (sizes != null)
+			sizes.forEach(d -> fitted.add(new Dimension(min(d.width, ring.width), min(d.height, ring.height))));
+		return buttonsAt(ring, fitted);
+	}
+
+	/** Centred on the ring and kept inside it (as the game's button is placed); one bigger than the ring reaches past every side. */
+	public static List<Rectangle> buttonsAt(Rectangle ring, List<Dimension> sizes)
+	{
 		List<Rectangle> out = new ArrayList<>();
-		if (sizes == null)
-			return out;
 		for (Dimension d : sizes)
 		{
-			// the button is made no bigger than the ring's bounding square when it is placed
-			int w = min(d.width, ring.width);
-			int h = min(d.height, ring.height);
-			// centred, kept inside the ring (as the game's button is placed)
-			int x = max(ring.x, min(ring.x + ring.width - w, (int) round(ring.getCenterX()) - w / 2));
-			int y = max(ring.y, min(ring.y + ring.height - h, (int) round(ring.getCenterY()) - h / 2));
-			out.add(new Rectangle(x, y, w, h));
+			int x = (int) round(ring.getCenterX()) - d.width / 2;
+			int y = (int) round(ring.getCenterY()) - d.height / 2;
+			if (d.width <= ring.width)
+				x = max(ring.x, min(ring.x + ring.width - d.width, x));
+			if (d.height <= ring.height)
+				y = max(ring.y, min(ring.y + ring.height - d.height, y));
+			out.add(new Rectangle(x, y, d.width, d.height));
 		}
 		return out;
 	}
@@ -1558,11 +1532,11 @@ public class NativeOrbs
 			write(box).setOriginalHeight(boxH);
 			write(box).revalidate();
 		}
-		Rectangle bb = WidgetGeometry.bounds(box);
-		Rectangle btn = WidgetGeometry.bounds(button);
-		if (btn.width == face.width && btn.height == face.height && btn.x == bb.x && btn.y == bb.y
-			&& button.getWidthMode() == net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE
-			&& button.getHeightMode() == net.runelite.api.widgets.WidgetSizeMode.ABSOLUTE)
+		int relX = (boxW - face.width) / 2;
+		int relY = (boxH - face.height) / 2;
+		var bb = bounds(box);
+		var btn = bounds(button);
+		if (btn.width == face.width && btn.height == face.height && btn.x - bb.x == relX && btn.y - bb.y == relY && button.getWidthMode() == WidgetSizeMode.ABSOLUTE && button.getHeightMode() == WidgetSizeMode.ABSOLUTE)
 		{
 			return;
 		}
@@ -1577,7 +1551,7 @@ public class NativeOrbs
 		write(button).setHeightMode(WidgetSizeMode.ABSOLUTE);
 		write(button).setOriginalWidth(face.width);
 		write(button).setOriginalHeight(face.height);
-		WidgetWrites.write(button).setForcedPosition(0, 0);
+		write(button).setForcedPosition(relX, relY);
 		write(button).revalidate();
 	}
 

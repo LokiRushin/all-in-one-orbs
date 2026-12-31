@@ -549,6 +549,7 @@ per-orb scale are not in this release and come back with their own plans).
 | Prayer | Flick line `flickLine` (+ colour `flickLineColour`, always show `flickLineAlways`) | x | x | x |
 | Prayer | Flick dot `flickDot` | | x | x |
 | Prayer | Dose ghost line `doseGhost` | | x | x |
+| Prayer | Prayer dose preview `prayerDosePreview` | | | |
 | Prayer | Regen-potion interval line `regenPotionLine` | x | x | x |
 | Prayer | Low prayer flash `lowPrayerFlash` (+ `lowPrayerAt`, default 10) | x | x | x |
 | Prayer | Soft low-prayer pulse `lowPrayerPulse` (brightens the current fill every two seconds in place of the flash, steady with reduced motion) | | | |

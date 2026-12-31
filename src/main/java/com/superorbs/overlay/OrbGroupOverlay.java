@@ -233,10 +233,10 @@ public class OrbGroupOverlay extends Overlay implements OrbBounds
 	 * Fable review N1: the rings as they would be drawn with the overlay's top-left at this point, after the same canvas
 	 * clamp as {@link #nextBounds(int, int)} and RuneLite. Nothing is moved.
 	 */
-	public Map<Orb, Rectangle> boundsAt(Point topLeft, int canvasWidth, int canvasHeight)
+	public Function<Point, Map<Orb, Rectangle>> boundsAt(int canvasWidth, int canvasHeight)
 	{
 		var l = layout();
-		return l.at(CanvasPlacement.clamp(topLeft.x, canvasWidth, l.size.width),
+		return topLeft -> l.at(CanvasPlacement.clamp(topLeft.x, canvasWidth, l.size.width),
 			CanvasPlacement.clamp(topLeft.y, canvasHeight, l.size.height));
 	}
 

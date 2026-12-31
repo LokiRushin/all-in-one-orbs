@@ -78,6 +78,8 @@ public final class SingleOrbDrag extends MouseAdapter
 	private int attempts;
 	private static final int MAX_ATTEMPTS = 3;
 	private Point offset;
+	/** The orb's centre at the press: let go there again, nothing was dragged. */
+	private Point start;
 	private boolean captured;
 	private boolean consumeClick;
 	private SingleOrbOverlay reset;
@@ -263,6 +265,7 @@ public final class SingleOrbDrag extends MouseAdapter
 				var centre = new Point((int) ring.getCenterX(), (int) ring.getCenterY());
 				offset = new Point(centre.x - pointer.x, centre.y - pointer.y);
 				motion = new Motion(overlay, centre, false);
+				start = centre;
 				captured = true;
 				event.consume();
 			}
@@ -332,7 +335,7 @@ public final class SingleOrbDrag extends MouseAdapter
 		}
 		else if (motion != null)
 		{
-			motion = new Motion(motion.overlay, centre, dropped);
+			motion = dropped && centre.equals(start) ? null : new Motion(motion.overlay, centre, dropped);
 		}
 		event.consume();
 	}

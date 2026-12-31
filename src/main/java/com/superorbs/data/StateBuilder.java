@@ -189,11 +189,47 @@ public final class StateBuilder implements OrbStateSource
 				reportAlone(org.slf4j.LoggerFactory.getLogger(StateBuilder.class), "the orb icon", e);
 			}
 		}
+		if (restores != null)
+		{
+			try
+			{
+				restore(b, o, v, restores.gain(o));
+			}
+			catch (RuntimeException | LinkageError e)
+			{
+				reportAlone(LOG, "the restore preview", e);
+			}
+		}
 		if (frameLook == OrbLook.BARS && Orb.STATUS_ORBS.contains(o))
 		{
 			b.railSide(com.superorbs.BarSizes.railSide(config, o)).railGap(com.superorbs.BarSizes.railGap(config, o));
 		}
 		return Optional.of(b.orb(o).look(frameLook).ringThickness(config.ringThickness()).rim(config.rim()).flashBright(flashPhase(o, v, nowMs, b) == 2).build());
+	}
+
+	private RestorePreview restores;
+
+	/** "Restore preview": what the hovered inventory item would give back. */
+	public StateBuilder restores(RestorePreview preview)
+	{
+		restores = preview;
+		return this;
+	}
+
+	/**
+	 * The restore preview uses the dose ghost's place on the fill and wins over it while an item is hovered: a band from
+	 * the value now up to the new one, or to the top. Already full, an over-heal is a band of its size at the top.
+	 */
+	private static void restore(OrbState.Builder b, Orb o, Vitals v, int gain)
+	{
+		int max = o == Orb.HP ? v.hpMax : o == Orb.PRAYER ? v.prayerMax : 100;
+		int now = o == Orb.HP ? v.hp : o == Orb.PRAYER ? v.prayer : o == Orb.RUN ? v.runEnergy : v.specEnergy;
+		if (o == Orb.SPEC)
+			gain = min(gain, max - now);
+		if (gain <= 0 || max <= 0 || o == Orb.PRAYER && v.warming)
+			return;
+		double to = min(1, (double) (now + gain) / max);
+		b.ghostLevel(OptionalDouble.of(to)).restoreFrom(now < max ? (double) now / max : max(0, 1 - (double) gain / max)).textOutline(true);
 	}
 
 	private long pulseStart = -1;
@@ -442,7 +478,7 @@ public final class StateBuilder implements OrbStateSource
 	private static final String[] COMBO_TEXT = new String[100];
 
 	/**
-	 * True when these settings can ever give this orb an extra line (prayer time/ticks or the trainer's combo, soul
+	 * True when these settings can ever give this orb an extra line (prayer time/ticks, run time, the trainer's combo, soul
 	 * stacks, rondache charges): settings only, never the game, so an overlay that reserves room for the under-ring
 	 * label keeps one size while prayers, weapons and charges change. Must cover every {@code secondLine} set here.
 	 */
@@ -453,6 +489,8 @@ public final class StateBuilder implements OrbStateSource
 			case PRAYER:
 				return c.showNumber_PRAYER() && c.prayerTextMode() != PrayerTextMode.TIME_ONLY
 					&& (c.prayerTextMode() != PrayerTextMode.POINTS || c.flickTrainer());
+			case RUN:
+				return c.runTextMode() == RunTextMode.TIME_LEFT && c.showNumber_RUN();
 			case SPEC:
 				return c.showNumber_SPEC() && (c.specSoulStacks() || c.specRondache());
 			default:
@@ -552,7 +590,7 @@ public final class StateBuilder implements OrbStateSource
 	// ---- run ----
 
 	/** At or below the threshold percentage: the flash starts when the number reads the threshold. */
-	static boolean lowRun(int energy, int at)
+	public static boolean lowRun(int energy, int at)
 	{
 		return energy <= at;
 	}
@@ -562,14 +600,24 @@ public final class StateBuilder implements OrbStateSource
 		double f = Fractions.ring(v.runEnergy, 100);
 		var c = Palette.run(v.running, v.stamina);
 		var mode = config.runRingMode();
-		var b = OrbState.builder().fraction(runRing(v, f, mode)).level(f).classicRing(true).solidBorder(mode == RunRingMode.NONE).ringColour(c).discColour(c).dimmed(config.dimWhenOff() && !v.running);
+		var b = OrbState.builder().fraction(runRing(v, f, mode)).level(f).classicRing(true).solidBorder(mode == RunRingMode.NONE).ringColour(c).discColour(c).dimmed(!v.running && config.dimWhenOff());
 		// running or walking, with or without stamina: low energy matters either way
 		boolean low = lowRun(v.runEnergy, config.lowRunAt());
-		if (config.lowRunRim() && low)
+		if (low && config.lowRunRim())
 			b.breathing(Breathing.RED);
 		boolean status = v.stamina || low && (config.lowRunRim() || config.lowRunFlash());
 		OrbColours.apply(config, Orb.RUN, b, status ? c : null);
-		return number(b, config.showNumber_RUN(), CentreText.value(v.runEnergy, 100, config.showPercent()), f);
+		boolean show = config.showNumber_RUN();
+		var text = CentreText.value(v.runEnergy, 100, config.showPercent());
+		if (show && v.runTicksLeft != 0)
+		{
+			var textMode = config.runTextMode();
+			if (textMode == RunTextMode.TIME_LEFT)
+				b.secondLine(CentreText.runTime(v.runTicksLeft));
+			else if (textMode == RunTextMode.TIME_ONLY && v.runTicksLeft > 0)
+				text = CentreText.runTime(v.runTicksLeft);
+		}
+		return number(b, show, text, f);
 	}
 
 	private double runRing(Vitals v, double value, RunRingMode mode)

@@ -17,8 +17,6 @@ public final class SingleSpots
 {
 	/** How far (pixels) the search for a free spot looks; past that the ring keeps its spot (and is handed back). */
 	static final int SEARCH_RADIUS = 160;
-	/** Pixels between the spots {@link #anywhere} tries first. */
-	private static final int FAR_STEP = 4;
 
 	private SingleSpots()
 	{
@@ -28,73 +26,16 @@ public final class SingleSpots
 	 * @param order   who is placed first (earlier rings keep their spot, later ones give way)
 	 * @param want    wanted canvas centre per orb
 	 * @param buttons the game's click button sizes per orb (centred on the ring when placed)
-	 * @param radius  ring radius in pixels (the disc that is always painted)
-	 * @param pad     half the overlay's box: the whole box must stay inside the canvas
+	 * @param feet    what each orb takes up: a round or square orb, or a bar of its own length and thickness
+	 * @param below   per orb, pixels its overlay box reaches below the pad box (the reserved label strip): the whole box,
+	 *                strip included, stays inside the canvas, so RuneLite's edge clamp never moves a settled ring
 	 * @param cw      canvas width (0 or less: no canvas limit)
 	 * @param ch      canvas height
-	 * @return the canvas centre to draw each orb at (its wanted one when that is free, or no free spot was found)
-	 */
-	public static Map<Orb, Point> settle(List<Orb> order, Map<Orb, Point> want, Map<Orb, List<Dimension>> buttons,
-		int radius, int pad, int cw, int ch)
-	{
-		return settle(order, want, buttons, radius, pad, emptyMap(), cw, ch, OrbShape.CIRCLE,
-					  1, emptyList(), emptyList());
-	}
-
-	/**
-	 * @param below per orb, pixels its overlay box reaches below the pad box (the reserved label strip): the whole box,
-	 *              strip included, stays inside the canvas, so RuneLite's edge clamp never moves a settled ring
-	 */
-	public static Map<Orb, Point> settle(List<Orb> order, Map<Orb, Point> want, Map<Orb, List<Dimension>> buttons,
-		int radius, int pad, Map<Orb, Integer> below, int cw, int ch, OrbShape shape,
-		double gap, List<Rectangle> compass, List<Rectangle> controls)
-	{
-		Map<Orb, Integer> radii = new EnumMap<>(Orb.class);
-		Map<Orb, Integer> pads = new EnumMap<>(Orb.class);
-		for (Orb o : order)
-		{
-			radii.put(o, radius);
-			pads.put(o, pad);
-		}
-		return settle(order, want, buttons, radii, pads, below, cw, ch, shape, gap, compass, controls);
-	}
-
-	/** Each orb with its own radius and pad (each orb's own size, owner request 2026-12-08). */
-	public static Map<Orb, Point> settle(List<Orb> order, Map<Orb, Point> want, Map<Orb, List<Dimension>> buttons,
-		Map<Orb, Integer> radii, Map<Orb, Integer> pads, Map<Orb, Integer> below, int cw, int ch, OrbShape shape,
-		double gap, List<Rectangle> compass, List<Rectangle> controls)
-	{
-		Map<Orb, Footprint> feet = new EnumMap<>(Orb.class);
-		for (Orb o : order)
-		{
-			if (radii.containsKey(o))
-				feet.put(o, Footprint.orb(radii.get(o), pads.get(o)));
-		}
-		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls);
-	}
-
-	/** Each orb with its own footprint: a round or square orb, or a bar of its own length and thickness. */
-	public static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
-		Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
-		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls)
-	{
-		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls,
-								emptyList());
-	}
-
-	/** As above; bars also keep their painted reach and clear gap off {@code barsAvoid} (the visible minimap). */
-	public static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
-		Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
-		OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid)
-	{
-		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls, barsAvoid,
-								emptySet(), emptyList());
-	}
-
-	/**
-	 * As above. {@code manual}: the orbs the player placed (a drag). Owner, live 2026-12-12: a bar placed by hand may sit
+	 * @param barsAvoid what bars also keep their painted reach and clear gap off (the visible minimap)
+	 * @param manual  the orbs the player placed (a drag). Owner, live 2026-12-12: a bar placed by hand may sit
 	 * flush against the canvas edge and touch other faces; only its face keeps off the game's visible parts. The
 	 * others (placed by us) keep their clear gap, and also keep off {@code autoAvoid} (the open side panel).
+	 * @return the canvas centre to draw each orb at (its wanted one when that is free, or no free spot was found)
 	 */
 	public static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
 												   Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
@@ -102,13 +43,13 @@ public final class SingleSpots
 												   Set<Orb> manual, List<Rectangle> autoAvoid)
 	{
 		return settleFootprints(order, want, buttons, feet, below, cw, ch, shape, gap, compass, controls, barsAvoid, barsAvoid,
-								manual, autoAvoid, null, emptySet(), null, null);
+								manual, autoAvoid, null, null, emptySet(), null, null);
 	}
 
 	static Map<Orb, Point> settleFootprints(List<Orb> order, Map<Orb, Point> want,
 											Map<Orb, List<Dimension>> buttons, Map<Orb, Footprint> feet, Map<Orb, Integer> below, int cw, int ch,
 											OrbShape shape, double gap, List<Rectangle> compass, List<Rectangle> controls, List<Rectangle> barsAvoid,
-											List<Rectangle> placedAvoid, Set<Orb> manual, List<Rectangle> autoAvoid, Rectangle menu,
+											List<Rectangle> placedAvoid, Set<Orb> manual, List<Rectangle> autoAvoid, Rectangle menu, Set<Orb> everywhere,
 											Set<Orb> legacyBars, Orb dropped,
 											java.util.function.Function<List<Rectangle>, Point> snap)
 	{
@@ -148,6 +89,11 @@ public final class SingleSpots
 					}
 				}
 			}
+			if (at == null && everywhere != null && (!byHand || everywhere.contains(o)) && o != dropped)
+			{
+				var from = w;
+				at = anywhere(from, cw, ch, c -> free(c, sizes, f, extra, cw, ch, rings, clicks, shape, gap, compass, parts, avoid, byHand, near));
+			}
 			// under Classic's side menu it gets no clicks: the nearest free spot off it
 			if (at != null && !byHand && menu != null && f.face(at).intersects(menu))
 			{
@@ -164,7 +110,7 @@ public final class SingleSpots
 			}
 			if (at == null)
 			{
-				at = w; // nowhere free nearby: it keeps its spot, the check after placing gives the game's orb back
+				at = w; // nowhere free: it keeps its spot, the check after placing gives the game's orb back
 			}
 			out.put(o, at);
 			var ring = f.face(at);
@@ -174,11 +120,6 @@ public final class SingleSpots
 			clicks.addAll(own);
 		}
 		return out;
-	}
-
-	static Point clamp(Point centre, int pad, int below, int width, int height)
-	{
-		return clamp(centre, Footprint.orb(0, pad), below, width, height);
 	}
 
 	static Point clamp(Point centre, Footprint f, int below, int width, int height)
@@ -198,11 +139,6 @@ public final class SingleSpots
 		all.addAll(a);
 		all.addAll(b);
 		return all;
-	}
-
-	static Rectangle ring(Point c, int radius)
-	{
-		return new Rectangle(c.x - radius, c.y - radius, 2 * radius, 2 * radius);
 	}
 
 	/**
@@ -430,8 +366,11 @@ public final class SingleSpots
 		return true;
 	}
 
+	/** Pixels between the spots {@link #anywhere} tries first. */
+	private static final int FAR_STEP = 4;
+
 	/**
-	 * The second step, off Classic's side menu, when {@link #SEARCH_RADIUS} holds no free spot: the nearest
+	 * The second step, for a layout with a missing orb, when {@link #SEARCH_RADIUS} holds no free spot: the nearest
 	 * one on the whole canvas, on a coarse grid in growing squares and then to the pixel. It stops at the first square
 	 * farther away than the best spot, so an open canvas costs little however large it is.
 	 */

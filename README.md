@@ -41,8 +41,8 @@ the **Flick dot**, **Dose ghost line**, **Spec cost mark**, **Regen-potion remin
 **Quick prayer preview**. **Everything** also adds the *Time left* prayer line, **Low prayer notification**
 and **Quick-prayers-off reminder**. The trainer, metronome, prayer bar, screen tint and reminder text are optional.
 
-Hold Alt and drag to move the orbs together in resizable mode. Switch off **Move orbs as a group** to drag
-individual orbs in fixed or resizable mode. Dropping on another orb moves the dragged orb to the nearest clear spot. Set **Gap** to 0 to let single orbs touch. Alt-right-click a single orb to reset its position.
+Hold Alt and drag to move the orbs together. Switch off **Move orbs as a group** to drag individual orbs.
+Fixed mode keeps the game's own orbs and minimap. Dropping on another orb moves the dragged orb to the nearest clear spot. Set **Gap** to 0 to let single orbs touch. Alt-right-click a single orb to reset its position.
 
 ## Settings
 
@@ -50,7 +50,7 @@ Every setting has a tooltip that says what it does and its default. The sections
 
 | Section | What is in it |
 | --- | --- |
-| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel**, **Detached minimap** and **Snap when dragging**. |
+| Layout | **Move orbs as a group**, **Order** and **Gap**. Which orbs to replace, including **Show compass orb**. **Stop clicks passing through**. **Right-click Show/Hide minimap**, **Minimap toggle key** and **Minimap eye button**. **Hide orbs with the side panel**, **Hide orbs when idle**, **Detached minimap** and **Snap when dragging**. |
 | Look | Choose Rings, Classic, Square, Rounded Square or Bars. Each bar has a length, width, rail side and rail gap setting (**Hitpoints bar length**, **Hitpoints bar width**, **Hitpoints bar rail side**, **Hitpoints bar rail gap** and the same for prayer, run and special attack). Rings and both square looks support **Ring thickness** and **Rim** (Dark, Silver or None). The square looks draw their own compass, chosen with **Compass face** (Needle, Letters ring, or Game image: the game's or your resource pack's compass art). **Full colour**, **Low colour** and **Smooth fade** for the numbers. **Show percent instead of number**, **Dim when switched off**, **Show orb icons** (Off, Inside or Inside at the top; for orbs and bars), **Hover glow** (status orbs and bars only) and **Reduced motion**. |
 | Compass | **Click a wedge to face it** (left-click a quarter of the compass ring), **Wedges follow the compass** (off: north stays at the top, a rim mark shows true north), **Wedge lines** (Always, On hover, Never), **Shade the hovered wedge**, their colours, **All four letters** and the letter colours. |
 | Hitpoints | **Hitpoint regen ring**, **Low hitpoints flash** with **Low hitpoints at**, an optional pulse, the **Next poison/venom hit line**, poison, venom and disease colours, **Colour by health** and the **Hitpoints hover tooltip**. |
@@ -82,6 +82,9 @@ instead. The two narrow arrows can be hard to see against dark ground.
 
 - **Flick line**: a line sweeps across the prayer orb once per game tick while you pray. **Flick dot**: a dot at the
   top of the ring lights at the start of each tick.
+- **Restore preview** (under **Look**, off by default): hover food or a potion in the inventory and the matching orb or bar shows
+  in a lighter colour how far it would fill you. On a full orb an over-heal shows as a band of its size at the top. The
+  numbers are RuneLite's own food and potion table, whether its Item Stats plugin is on or off.
 - **Prayer time line** shows the estimated time left or the ticks to your next lost point while you pray and the
   prayer number is visible. Existing profiles with *Small second line* enabled in Points mode migrate to *Time left*. When the text can't fit inside
   the orb, it appears below it if there is room. *Time only* shows the countdown as the main number, for example
@@ -116,8 +119,7 @@ while one is on. The compass keeps the Square look; the world map and XP buttons
 Each bar's size comes from its length and width settings, such as **Prayer bar length** and **Prayer bar width**
 (times **UI scale**). With **Move orbs as a group** off, each bar is its own overlay: hold Alt and drag a bar's edge to resize it, and the new size is saved
 to those settings. In the group, the upright bars stand side by side with the compass and world map, and the flat
-bars are stacked below; **Order** applies within each part. Fixed mode with **Move orbs as a group** on draws the
-Square look instead, because bars on the game's orb spots would overlap the minimap.
+bars are stacked below; **Order** applies within each part.
 
 Clicks work as on the orbs, on the whole bar: the game's own orb button is sized to the bar, so a click anywhere on
 a bar toggles quick prayers, run or the special attack, or offers Cure for hitpoints, from the first click. The
@@ -131,6 +133,9 @@ extras (flick line and dot, flick trainer, dose ghost, the poison-hit and regen-
 
 ### Energy gauges
 
+- **Run orb text** shows the percentage. *Time left* adds how long you can keep running (on bars beside the number, if wide
+  enough) and *Time only* shows it instead, with the percentage on hover. The time is RuneLite's own Run Energy estimate and
+  shows only while your energy goes down; while you stand, walk or recover it is the percentage.
 - **Run ring** defaults to *Next percent timer*. Select *Run energy level* to track your current energy or *None*
   for a solid border with no energy fill. **Stamina time ring** shows the dose timer over either active gauge.
 - **Highlight when spec is on** lights the special attack orb’s entire fill and inner border with a steady purple
@@ -158,7 +163,7 @@ icons show once, never twice. Nothing shows on the Ruinous Powers book.
 ### Minimap
 
 Set **Minimap toggle key**, use **Hide minimap** or **Show minimap** in a ring's or control's right-click menu, or
-enable the **Minimap eye button** to hide or show the map. Hiding or showing the map never moves the orbs.
+enable the **Minimap eye button** (resizable mode only) to hide or show the map. Hiding or showing the map never moves the orbs.
 
 In resizable mode, hold Alt and drag the minimap (or any of its buttons) to put it anywhere; it moves as one block
 with its compass, world map globe and buttons. A drop within a few pixels of a window edge goes flush with that edge,
@@ -199,8 +204,9 @@ diagonals. A left click on a wedge runs the game's own "Look North",
 "Look East", "Look South" or "Look West" for that wedge (the right-click menu keeps all four, nothing is added). The
 wedges turn with the face, or with **Wedges follow the compass** off stay put with north at the top and a red rim mark
 for true north. With **All four letters**, N, E, S and W are drawn on the compass (the game's lone N is taken out of our
-copy of its art; the square looks' light letters stay until you change the letter colours). A resource pack's compass already has
-its own letters, so it is drawn untouched and only the wedges, shade and north mark are added. The click works where the
+copy of its art; the square looks' light letters stay until you change the letter colours). RuneLite does not let other plugins read a
+resource pack's compass, so set **Compass face** to "Game's own" to see it: the game's compass itself then moves into
+the orb, always at the game's size, and only our rim, the wedges, shade and north mark are added. The click works where the
 game's compass button sits under the ring, most of the face; the outermost edge does nothing. If the Compass
 Quadrants plugin is on too, this plugin's wedge decides the click and a chat note suggests switching Compass
 Quadrants off, since it would also draw over the ring.
@@ -208,6 +214,12 @@ Quadrants off, since it would also draw over the ring.
 In resizable modern,
 **Hide orbs with the side panel** hides the rings while the side panel is closed, but never while your hitpoints are
 low or you were hit in the last 10 ticks. Do not rely on it in dangerous content.
+
+**Hide orbs when idle** (default Never) hides each orb or bar while it is full, while you are out of combat, or only when both
+are true. Combat starts with the first hit you give or take, blocked ones too, not when something only targets you, and
+**Idle after combat** sets how long the orbs stay after the last hit. Low or poisoned hitpoints, hitpoints lost in the last 10
+ticks, low prayer, an active prayer, low run energy and a special attack that is switched on always show. Move the mouse to an
+orb's place to see and use it, or hold Alt (RuneLite's drag hotkey) to see them all; a click on an orb you cannot see yet does nothing.
 
 <!-- Screenshot: detached minimap with the rings arranged in an arc. -->
 

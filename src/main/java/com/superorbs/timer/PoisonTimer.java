@@ -27,7 +27,11 @@ public final class PoisonTimer
 		}
 		elapsed++;
 		if (elapsed >= CYCLE)
+		{
+			// due now: without a hit (an open interface holds it back) the phase is not known any more
 			elapsed = 0;
+			exact = false;
+		}
 	}
 
 	/** Login, hop or death: forget the phase (an estimate again until the next hit). */

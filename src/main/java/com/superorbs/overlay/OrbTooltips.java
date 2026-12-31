@@ -1,7 +1,7 @@
 package com.superorbs.overlay;
 
 import com.superorbs.*;
-import com.superorbs.data.Vitals;
+import com.superorbs.data.*;
 import com.superorbs.model.*;
 import com.superorbs.nativeorbs.OrbWidgets;
 import com.superorbs.render.*;
@@ -261,7 +261,8 @@ public final class OrbTooltips extends Overlay
 			}
 			break;
 		case RUN:
-			text = config.runTooltip() ? runText(v.runEnergyRaw, runInputs(v)) : null;
+			boolean time = config.runTextMode() == RunTextMode.TIME_ONLY && config.showNumber_RUN() && v.runTicksLeft > 0;
+			text = config.runTooltip() || time ? (time ? "Run energy: " + v.runEnergy + "%" + BR : "") + runText(v.runEnergyRaw, runInputs(v)) : null;
 			break;
 		default:
 			text = config.specTooltip() ? specText(v) : null;
@@ -571,7 +572,7 @@ public final class OrbTooltips extends Overlay
 		}
 		if (v.hp < v.hpMax)
 		{
-			line(b, timed("Next hitpoint in ", v.hpRegenTicks, v.hpRegenExact));
+			line(b, timed("Next hitpoint in ", v.hpRegenTicks, v.hpRegenExact) + (v.capeHeals && v.hpRegenExact ? EST : ""));
 		}
 		else if (v.hp > v.hpMax)
 			line(b, timed("Boost drops by 1 in ", v.hpRegenTicks, v.hpRegenExact));
@@ -617,8 +618,9 @@ public final class OrbTooltips extends Overlay
 		if (costOf.isPresent() && costOf.getAsInt() > 0)
 		{
 			int cost = costOf.getAsInt();
-			int ready = e / cost;
-			int most = 100 / cost;
+			// the dragon hasta (the only 5 %) uses the whole bar at once
+			int most = cost == 5 ? 1 : 100 / cost;
+			int ready = min(most, e / cost);
 			line(b, "Energy for " + ready + (ready == 1 ? " special attack" : " special attacks"));
 			if (e < 100 && ready < most)
 			{
@@ -660,40 +662,20 @@ public final class OrbTooltips extends Overlay
 		}
 	}
 
-	private static final int ENDURANCE_PASSIVE = 500;
-
-	/** Run: time to empty while running and to full while resting (core Run Energy's formulas), and the weight. */
+	/** Run: time to empty while running and to full while resting (core Run Energy's drain; OSRS Wiki's recovery), and the weight. */
 	static String runText(int energy, RunInputs in)
 	{
 		var b = new StringBuilder();
-		int w = min(max(in.weight, 0), 64);
-		int loss = (int) ((60 + (67 * w / 64)) * (1 - in.agility / 300.0));
-		if (in.stamina)
-		{
-			loss *= 0.3;
-		}
-		else if (in.enduranceRing && in.enduranceCharges != null && in.enduranceCharges >= ENDURANCE_PASSIVE)
-		{
-			loss *= 0.85; // the ring's passive (not with a stamina), as core Run Energy
-		}
+		// one rule with the run orb's own text, and RuneLite's number to the second
 		if (energy <= 0)
-		{
 			line(b, "Run energy empty");
-		}
-		else if (!in.stamina && in.enduranceRing && in.enduranceCharges == null)
-		{
-			// the passive needs 500 charges, which only core Run Energy tracks: no number rather than a wrong one
-			line(b, "Run to empty: ?" + EST);
-		}
 		else
-		{
-			int ticks = (int) ceil(energy / (double) max(1, loss));
-			line(b, "Run to empty: " + clock(ticks) + EST);
-		}
+			line(b, "Run to empty: " + CentreText.runTime(VitalsCollector.runTicks(energy, in.weight, in.agility, in.stamina, in.enduranceRing, in.enduranceCharges)) + EST);
 		if (energy < 10000)
 		{
-			double rate = (25 + in.agility / 6.0) * (1.0 + in.gracefulBoost / 100.0);
-			line(b, "Rest to full: " + seconds((int) ceil((10000 - energy) / rate)) + EST);
+			// a tick gives whole units only, rounded down (OSRS Wiki, Energy)
+			int gain = max(1, (in.agility / 10 + 15) * (100 + in.gracefulBoost) / 100);
+			line(b, "Rest to full: " + clock((9999 - energy) / gain + 1) + EST);
 		}
 		line(b, "Weight: " + in.weight + " kg");
 		return b.toString();

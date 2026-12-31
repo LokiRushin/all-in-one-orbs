@@ -19,6 +19,12 @@ public interface HoverSource
 		return true;
 	}
 
+	/** Where a number beside its orb may stand: the canvas, then the open interfaces it must keep off; empty: anywhere. */
+	default java.util.List<java.awt.Rectangle> numberRoom()
+	{
+		return java.util.List.of();
+	}
+
 	/** Canvas areas no orb may draw over this frame: the game's open tooltips. */
 	default java.awt.Rectangle[] keepOut()
 	{

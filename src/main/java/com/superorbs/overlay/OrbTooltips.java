@@ -262,7 +262,7 @@ public final class OrbTooltips extends Overlay
 			break;
 		case RUN:
 			boolean time = config.runTextMode() == RunTextMode.TIME_ONLY && config.showNumber_RUN() && v.runTicksLeft > 0;
-			text = config.runTooltip() || time ? (time ? "Run energy: " + v.runEnergy + "%" + BR : "") + runText(v.runEnergyRaw, runInputs(v)) : null;
+			text = config.runTooltip() || time ? (time ? "Run energy: " + v.runEnergy + "%" + BR : "") + runText(v) : null;
 			break;
 		default:
 			text = config.specTooltip() ? specText(v) : null;
@@ -309,10 +309,7 @@ public final class OrbTooltips extends Overlay
 		panel.setPreferredLocation(at.getLocation());
 		panel.render(g);
 		shownText = text;
-		var ids = new int[drawnIcons.size()];
-		for (int i = 0; i < ids.length; i++)
-			ids[i] = drawnIcons.get(i);
-		shownIcons = ids;
+		shownIcons = ids(drawnIcons);
 		shownBox = at;
 	}
 
@@ -329,9 +326,7 @@ public final class OrbTooltips extends Overlay
 		var panel = QuickPrayerPreview.panel(QuickPrayerIcons.chosen(client), icons, previewBackground.get(), drawn);
 		if (drawn.isEmpty())
 			return;
-		var ids = new int[drawn.size()];
-		for (int i = 0; i < ids.length; i++)
-			ids[i] = drawn.get(i);
+		var ids = ids(drawn);
 		if (config.quickPrayerPreviewPlace() == QuickPreviewPlace.WITH_OTHERS && withOtherTooltips.test(panel))
 		{
 			shownPreview = ids;
@@ -347,6 +342,11 @@ public final class OrbTooltips extends Overlay
 		panel.render(g);
 		shownPreview = ids;
 		shownPreviewBox = new Rectangle(at, size);
+	}
+
+	private static int[] ids(List<Integer> icons)
+	{
+		return icons.stream().mapToInt(Integer::intValue).toArray();
 	}
 
 	/** The box's size, laid out on a scratch picture with the same font (nothing reaches the screen). */
@@ -444,7 +444,7 @@ public final class OrbTooltips extends Overlay
 			for (int[] side : sides)
 			{
 				var at = beside(side[1], around, near, size, canvas);
-				if (at != null && canvas.contains(at) && clear(at, keepClear) && clear(at, alsoClear) && (around != group || gap(at, ringReach(near)) <= max(near.width, near.height)))
+				if (at != null && canvas.contains(at) && !SingleSpots.hits(at, keepClear) && !SingleSpots.hits(at, alsoClear) && (around != group || gap(at, ringReach(near)) <= max(near.width, near.height)))
 				{
 					return at;
 				}
@@ -463,43 +463,20 @@ public final class OrbTooltips extends Overlay
 
 	private static Rectangle beside(int side, Rectangle around, Rectangle near, Dimension size, Rectangle canvas)
 	{
-		int x;
-		int y;
-		switch (side)
-		{
-			case 0: // right
-				x = around.x + around.width + GAP;
-				y = clamp((int) near.getCenterY() - size.height / 2, canvas.y, canvas.y + canvas.height - size.height);
-				break;
-			case 1: // left
-				x = around.x - GAP - size.width;
-				y = clamp((int) near.getCenterY() - size.height / 2, canvas.y, canvas.y + canvas.height - size.height);
-				break;
-			case 2: // below
-				y = around.y + around.height + GAP;
-				x = clamp((int) near.getCenterX() - size.width / 2, canvas.x, canvas.x + canvas.width - size.width);
-				break;
-			default: // above
-				y = around.y - GAP - size.height;
-				x = clamp((int) near.getCenterX() - size.width / 2, canvas.x, canvas.x + canvas.width - size.width);
-				break;
-		}
+		int x = clamp((int) near.getCenterX() - size.width / 2, canvas.x, canvas.x + canvas.width - size.width);
+		int y = clamp((int) near.getCenterY() - size.height / 2, canvas.y, canvas.y + canvas.height - size.height);
+		if (side == 0) // right
+			x = around.x + around.width + GAP;
+		else if (side == 1) // left
+			x = around.x - GAP - size.width;
+		else // below, above
+			y = side == 2 ? around.y + around.height + GAP : around.y - GAP - size.height;
 		return new Rectangle(x, y, size.width, size.height);
 	}
 
 	private static int clamp(int v, int lo, int hi)
 	{
 		return max(lo, min(v, hi));
-	}
-
-	private static boolean clear(Rectangle box, List<Rectangle> keepClear)
-	{
-		for (Rectangle r : keepClear)
-		{
-			if (box.intersects(r))
-				return false;
-		}
-		return true;
 	}
 
 	/**
@@ -640,44 +617,22 @@ public final class OrbTooltips extends Overlay
 		return steps <= 0 ? 0 : max(1, ticksLeft) + (steps - 1) * period;
 	}
 
-	/** What the run estimate needs beyond the reading; read from the game only while the run ring is hovered. */
-	static final class RunInputs
-	{
-		final int weight;
-		final int agility;
-		final boolean stamina;
-		final boolean enduranceRing;
-		/** The ring's charges as core Run Energy keeps them (RS profile); null = unknown. */
-		final Integer enduranceCharges;
-		final int gracefulBoost;
-
-		RunInputs(int weight, int agility, boolean stamina, boolean enduranceRing, Integer enduranceCharges, int gracefulBoost)
-		{
-			this.weight = weight;
-			this.agility = agility;
-			this.stamina = stamina;
-			this.enduranceRing = enduranceRing;
-			this.enduranceCharges = enduranceCharges;
-			this.gracefulBoost = gracefulBoost;
-		}
-	}
-
 	/** Run: time to empty while running and to full while resting (core Run Energy's drain; OSRS Wiki's recovery), and the weight. */
-	static String runText(int energy, RunInputs in)
+	static String runText(int energy, int weight, int agility, boolean stamina, boolean enduranceRing, Integer enduranceCharges, int gracefulBoost)
 	{
 		var b = new StringBuilder();
 		// one rule with the run orb's own text, and RuneLite's number to the second
 		if (energy <= 0)
 			line(b, "Run energy empty");
 		else
-			line(b, "Run to empty: " + CentreText.runTime(VitalsCollector.runTicks(energy, in.weight, in.agility, in.stamina, in.enduranceRing, in.enduranceCharges)) + EST);
+			line(b, "Run to empty: " + CentreText.runTime(VitalsCollector.runTicks(energy, weight, agility, stamina, enduranceRing, enduranceCharges)) + EST);
 		if (energy < 10000)
 		{
 			// a tick gives whole units only, rounded down (OSRS Wiki, Energy)
-			int gain = max(1, (in.agility / 10 + 15) * (100 + in.gracefulBoost) / 100);
+			int gain = max(1, (agility / 10 + 15) * (100 + gracefulBoost) / 100);
 			line(b, "Rest to full: " + clock((9999 - energy) / gain + 1) + EST);
 		}
-		line(b, "Weight: " + in.weight + " kg");
+		line(b, "Weight: " + weight + " kg");
 		return b.toString();
 	}
 
@@ -688,13 +643,11 @@ public final class OrbTooltips extends Overlay
 		b.append(s);
 	}
 
-	// ---- run inputs from the game ----
-
-	private RunInputs runInputs(Vitals v)
+	private String runText(Vitals v)
 	{
 		var worn = client.getItemContainer(InventoryID.WORN);
 		var items = worn == null ? new Item[0] : worn.getItems();
-		return new RunInputs(client.getWeight(), client.getBoostedSkillLevel(Skill.AGILITY), v.stamina,
+		return runText(v.runEnergyRaw, client.getWeight(), client.getBoostedSkillLevel(Skill.AGILITY), v.stamina,
 							 worn != null && worn.count(RING_OF_ENDURANCE) == 1, enduranceCharges.get(), gracefulBoost(items));
 	}
 

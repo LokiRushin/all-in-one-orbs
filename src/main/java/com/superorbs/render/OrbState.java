@@ -58,9 +58,13 @@ public final class OrbState
 	public final CompassWedges compassWedges;
 	public final Breathing breathing;
 	public final boolean flickLit;
+	/** Poison, venom or disease marked with a pattern on the fill ("Condition patterns"), not by colour alone. */
+	public final HpCondition condition;
 	public final OptionalDouble costNotch;
 	/** Spec cost mark on the fill: height 0..1 of a short light tick on the disc edge. */
 	public final OptionalDouble costMark;
+	/** Safety marks on the hitpoints fill, drawn as the cost mark; 0 = none. */
+	public final double[] marks;
 	public final boolean armedHalo;
 	public final OptionalDouble ghostLevel;
 	/** Restore preview: where the gained part up to {@link #ghostLevel} starts, 0..1 (NaN: the dose ghost, or none). */
@@ -122,8 +126,10 @@ public final class OrbState
 		compassWedges = b.compassWedges;
 		breathing = b.breathing;
 		flickLit = b.flickLit;
+		condition = b.condition;
 		costNotch = b.costNotch;
 		costMark = b.costMark;
+		marks = b.marks;
 		armedHalo = b.armedHalo;
 		ghostLevel = b.ghostLevel;
 		restoreFrom = b.restoreFrom;
@@ -156,7 +162,7 @@ public final class OrbState
 	/** Compares freshly read values for raster reuse. The painter's breathing phase is checked by the caller. */
 	public boolean sameVisuals(OrbState other)
 	{
-		return this == other || other != null && orb == other.orb && hidden == other.hidden && turned == other.turned && numberSize == other.numberSize && numberPlace == other.numberPlace && widest.equals(other.widest) && opacity == other.opacity && same(fraction, other.fraction) && same(level, other.level) && pulse == other.pulse && Objects.equals(ringColour, other.ringColour) && Objects.equals(discColour, other.discColour) && customRing == other.customRing && customDisc == other.customDisc && dimmed == other.dimmed && flashBright == other.flashBright && Objects.equals(text, other.text) && Objects.equals(secondLine, other.secondLine) && Objects.equals(textColour, other.textColour) && textOutline == other.textOutline && lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing && solidBorder == other.solidBorder && compassLetters == other.compassLetters && railSide == other.railSide && railGap == other.railGap && compassGameImage == other.compassGameImage && Objects.equals(compassWedges, other.compassWedges) && breathing == other.breathing && flickLit == other.flickLit && costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo && ghostLevel.equals(other.ghostLevel) && same(restoreFrom, other.restoreFrom) && same(flickLineProgress, other.flickLineProgress) && Objects.equals(flickLineColour, other.flickLineColour) && same(trainerHand, other.trainerHand) && same(trainerZoneStart, other.trainerZoneStart) && same(trainerZoneEnd, other.trainerZoneEnd) && java.util.Arrays.equals(trainerClicks, other.trainerClicks) && icon == other.icon && iconRotation == other.iconRotation && compassDiameter == other.compassDiameter && mapBackground == other.mapBackground && classicArt == other.classicArt && ringThickness == other.ringThickness && shape == other.shape && (classicArt != null && !customRing || rim == other.rim) && lit == other.lit && prayerGlow == other.prayerGlow && iconTop == other.iconTop;
+		return this == other || other != null && orb == other.orb && hidden == other.hidden && turned == other.turned && numberSize == other.numberSize && numberPlace == other.numberPlace && widest.equals(other.widest) && opacity == other.opacity && same(fraction, other.fraction) && same(level, other.level) && pulse == other.pulse && Objects.equals(ringColour, other.ringColour) && Objects.equals(discColour, other.discColour) && customRing == other.customRing && customDisc == other.customDisc && dimmed == other.dimmed && flashBright == other.flashBright && Objects.equals(text, other.text) && Objects.equals(secondLine, other.secondLine) && Objects.equals(textColour, other.textColour) && textOutline == other.textOutline && lane == other.lane && same(laneProgress, other.laneProgress) && classicRing == other.classicRing && solidBorder == other.solidBorder && compassLetters == other.compassLetters && railSide == other.railSide && railGap == other.railGap && compassGameImage == other.compassGameImage && Objects.equals(compassWedges, other.compassWedges) && breathing == other.breathing && flickLit == other.flickLit && condition == other.condition && costNotch.equals(other.costNotch) && costMark.equals(other.costMark) && armedHalo == other.armedHalo && ghostLevel.equals(other.ghostLevel) && same(restoreFrom, other.restoreFrom) && same(flickLineProgress, other.flickLineProgress) && Objects.equals(flickLineColour, other.flickLineColour) && same(trainerHand, other.trainerHand) && same(trainerZoneStart, other.trainerZoneStart) && same(trainerZoneEnd, other.trainerZoneEnd) && java.util.Arrays.equals(trainerClicks, other.trainerClicks) && icon == other.icon && iconRotation == other.iconRotation && compassDiameter == other.compassDiameter && mapBackground == other.mapBackground && classicArt == other.classicArt && ringThickness == other.ringThickness && shape == other.shape && (classicArt != null && !customRing || rim == other.rim) && lit == other.lit && prayerGlow == other.prayerGlow && iconTop == other.iconTop && Arrays.equals(marks, other.marks);
 	}
 
 	private static boolean same(double left, double right)
@@ -197,8 +203,10 @@ public final class OrbState
 		b.compassWedges = compassWedges;
 		b.breathing = breathing;
 		b.flickLit = flickLit;
+		b.condition = condition;
 		b.costNotch = costNotch;
 		b.costMark = costMark;
+		b.marks = marks;
 		b.armedHalo = armedHalo;
 		b.ghostLevel = ghostLevel;
 		b.restoreFrom = restoreFrom;
@@ -257,8 +265,10 @@ public final class OrbState
 		private CompassWedges compassWedges;
 		private Breathing breathing = Breathing.NONE;
 		private boolean flickLit;
+		private HpCondition condition = HpCondition.NONE;
 		private OptionalDouble costNotch = OptionalDouble.empty();
 		private OptionalDouble costMark = OptionalDouble.empty();
+		private double[] marks = NO_CLICKS;
 		private boolean armedHalo;
 		private OptionalDouble ghostLevel = OptionalDouble.empty();
 		private double restoreFrom = Double.NaN;
@@ -518,9 +528,21 @@ public final class OrbState
 			return this;
 		}
 
+		public Builder condition(HpCondition v)
+		{
+			condition = v;
+			return this;
+		}
+
 		public Builder costMark(OptionalDouble v)
 		{
 			costMark = v;
+			return this;
+		}
+
+		public Builder marks(double... v)
+		{
+			marks = v;
 			return this;
 		}
 

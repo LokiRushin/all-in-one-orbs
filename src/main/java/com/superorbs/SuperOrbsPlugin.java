@@ -46,8 +46,8 @@ import static net.runelite.api.gameval.VarbitID.*;
 
 @PluginDescriptor(
 	name = "All-in-One Orbs",
-	description = "Movable hitpoints, prayer, run, special, compass and world map orbs with ring timers, flick help, warnings and custom colours",
-	tags = {"orbs", "hitpoints", "prayer", "run", "special", "compass", "minimap", "timer", "flick", "interface", "overhead"},
+	description = "Movable hitpoints, prayer, run, special, compass, XP and world map orbs or bars with timers, flick help, warnings and colours",
+	tags = {"orbs", "bars", "hitpoints", "prayer", "run", "special", "compass", "minimap", "timer", "flick", "interface", "overhead"},
 	conflicts = {SuperOrbsPlugin.COMPACT_ORBS, SuperOrbsPlugin.INTERFACE_LAYOUT, SuperOrbsPlugin.ORB_HIDER,
 		SuperOrbsPlugin.MOVABLE_ORBS, SuperOrbsPlugin.ORB_ONLY, SuperOrbsPlugin.ORB_MOVER,
 		SuperOrbsPlugin.CLICK_MINIMAP_ORBS}
@@ -582,7 +582,7 @@ public class SuperOrbsPlugin extends Plugin
 		readRuneLiteMinimapSpots();
 		invalidateLayout();
 	}
-	static final String MINIMAP_MOVE_NOTE = "All-in-One Orbs: turn on Detached minimap (Layout) to move the minimap with Alt.";
+	static final String MINIMAP_MOVE_NOTE = "All-in-One Orbs: turn on Detached minimap (Minimap) to move the minimap with Alt.";
 	/** RuneLite's logical canvas point of a mouse event this listener sees ahead of Stretched Mode's translator. */
 	Point canvasPoint(Point p)
 	{
@@ -784,7 +784,7 @@ public class SuperOrbsPlugin extends Plugin
 	private final Map<String, CanvasPlacement> canvasPositions = new ConcurrentHashMap<>();
 	private final Map<Overlay, Point> defaults = new IdentityHashMap<>();
 	/** Single rings ("Move orbs as a group" off) never drawn on each other. */
-	private final SingleSettle singleSettle = new SingleSettle();
+	private SingleSettle singleSettle = new SingleSettle();
 	/** Counts BeforeRender frames; the overlays stamp the frame in which each ring painted without an error. */
 	private volatile long frameNo;
 	/** The game's own orbs are kept (handed back) up to this frame after an error in our widget work. */
@@ -1061,6 +1061,7 @@ public class SuperOrbsPlugin extends Plugin
 		if (config.resetColours())
 			resetColours();
 		pendingProfile.set(null);
+		besideInventory.forget();
 		faceBoxChecked.clear();
 		vanillaFixed = false;
 		settlingLayout = false;
@@ -1190,7 +1191,7 @@ public class SuperOrbsPlugin extends Plugin
 	protected synchronized void shutDown()
 	{
 		hpReady = runReady = resting = false;
-		started = false;
+		started = splitDue = false;
 		// the game's own orbs first: nothing below may stand between the player and them. No event comes any more, so
 		// this and the queued copy are the last chance.
 		var n = nativeOrbs;
@@ -1929,8 +1930,8 @@ public class SuperOrbsPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick e)
 	{
-		menuReads = 3;
 		tickNo++;
+		besideInventory.reads = 3;
 		if (graceTicks > 0)
 			graceTicks--;
 		safely("the game tick", () -> {
@@ -1950,7 +1951,10 @@ public class SuperOrbsPlugin extends Plugin
 		boolean inGame = e.getGameState() == GameState.LOGGED_IN;
 		boolean left = !inGame && e.getGameState() != GameState.LOADING;
 		if (left)
+		{
 			hpReady = runReady = resting = false;
+			besideInventory.forget();
+		}
 		cornerCanvas = null;
 		invalidateLayout();
 		var v = vitals;
@@ -2378,10 +2382,42 @@ public class SuperOrbsPlugin extends Plugin
 		return b == null || b.width <= 0 || b.height <= 0 ? null : b;
 	}
 
-	/** The open side panel as you see it: Modern draws its frame 6 pixels outside the panel; a dragged bar snaps to that. */
+	private final BesideInventory besideInventory = new BesideInventory();
+
+	/** Bars set so stand beside the inventory, whatever their saved place; one being dragged is on its own. */
+	private void keepBesideInventory(int width, int height)
+	{
+		var drag = singleDrag.motion();
+		Map<Orb, InventorySide> sides = new EnumMap<>(Orb.class);
+		for (Overlay o : overlays)
+		{
+			Orb orb = ((OrbBounds) o).anchorOrb();
+			var side = frameLook == OrbLook.BARS ? BarSizes.beside(config, orb) : InventorySide.OFF;
+			if (side != InventorySide.OFF && (drag == null || !drag.moved || drag.overlay != o))
+				sides.put(orb, side);
+		}
+		Map<Orb, Rectangle> faces = sides.isEmpty() ? emptyMap()
+			: besideInventory.faces(client, config, sides, gameParts == null ? emptyList() : NativeOrbs.minimapCover(gameParts.minimaps()), width, height);
+		for (Overlay o : overlays)
+			((SingleOrbOverlay) o).beside(faces, sides);
+	}
+
+	/** Dragged away from the inventory, or Alt + right-clicked there: from now on it stands at its own place. */
+	private boolean leaveInventory(Orb o)
+	{
+		if (frameLook != OrbLook.BARS || BarSizes.beside(config, o) == InventorySide.OFF)
+			return false;
+		configManager.setConfiguration(GROUP, "barBeside_" + o, InventorySide.OFF.name());
+		return true;
+	}
+
+	/**
+	 * The open side panel as you see it: Modern draws its frame 6 pixels outside the panel, Classic has it in
+	 * the side menu, which takes the clicks on all of its box. A dragged bar snaps to that.
+	 */
 	private Rectangle panelFrame(Rectangle panel)
 	{
-		var w = client.getTopLevelInterfaceId() == InterfaceID.TOPLEVEL_PRE_EOC ? client.getWidget(ToplevelPreEoc.SIDE_CONTAINER) : null;
+		var w = client.getWidget(client.getTopLevelInterfaceId() == InterfaceID.TOPLEVEL_PRE_EOC ? ToplevelPreEoc.SIDE_CONTAINER : ToplevelOsrsStretch.SIDE_MENU);
 		var b = w == null || w.isHidden() ? null : w.getBounds();
 		return b != null && b.contains(panel) ? b : panel;
 	}
@@ -2673,6 +2709,12 @@ public class SuperOrbsPlugin extends Plugin
 		var canvas = canvas();
 		int width = canvas.width;
 		int height = canvas.height;
+		if (frame && placesDue && pendingProfile.get() == null && !profileLoading() && !placing())
+		{
+			placesDue = false;
+			if (secondPlacesWanted() != secondPlaces)
+				switchPlaces();
+		}
 		for (CanvasPlacement position : canvasPositions.values())
 			position.refresh(width, height);
 		Map<Orb, String> widgetDoubts = new EnumMap<>(Orb.class);
@@ -2722,7 +2764,7 @@ public class SuperOrbsPlugin extends Plugin
 		{
 			clearGuard();
 			// rings gone and the game's own orb boxes hidden; our changes to them are taken back once, then nothing to do
-			n.applyPrepared(new EnumMap<>(Orb.class), EnumSet.noneOf(Orb.class));
+			n.applyPrepared(new EnumMap<>(Orb.class), EnumSet.noneOf(Orb.class), emptyMap());
 			return;
 		}
 		Set<Orb> visibleControls = EnumSet.noneOf(Orb.class);
@@ -2760,7 +2802,7 @@ public class SuperOrbsPlugin extends Plugin
 			// Alt + right-click: only this one goes back to its automatic spot, in this same frame (else it vanishes for
 			// a moment and the others jump)
 			var reset = singleDrag.resetRequest();
-			if (reset != null && overlays.contains(reset))
+			if (reset != null && overlays.contains(reset) && !profileLoading() && !leaveInventory(reset.anchorOrb()))
 			{
 				reset.resetDrag();
 				overlayManager.resetOverlay(reset);
@@ -2768,8 +2810,12 @@ public class SuperOrbsPlugin extends Plugin
 				forgetSpot(reset);
 			}
 		}
+		if (frame && freeSingles)
+			keepBesideInventory(width, height);
 		Set<Orb> blocked = EnumSet.noneOf(Orb.class);
 		Map<Orb, Rectangle> rings = new EnumMap<>(Orb.class);
+		if (frame && splitDue && !shown.isEmpty())
+			splitGroups(n, statusHomes, givenBack, shown, shape, width, height);
 		boolean placed = placeDefaults(n, statusHomes, givenBack, keepClear, shape, width, height);
 		if (frame && freeSingles)
 			saveBarResizes(width, height);
@@ -2777,6 +2823,7 @@ public class SuperOrbsPlugin extends Plugin
 		if (frame)
 		{
 			drag = singleDrag.nextFrame();
+			singleDrag.typing = singleDrag.pressed != null && minimapToggle.typing();
 			if (drag != null && (!overlays.contains(drag.overlay) || !shown.contains(drag.overlay.anchorOrb())))
 				drag = null;
 			if (previewOverlay != null)
@@ -2969,6 +3016,7 @@ public class SuperOrbsPlugin extends Plugin
 			else if (!profileLoading() && singleDrag.complete(drag))
 			{
 				drag.overlay.saveDrag(new Point((int) drop.getCenterX(), (int) drop.getCenterY()), width, height);
+				leaveInventory(release);
 				singleSettle.placed(release);
 			}
 		}
@@ -3038,9 +3086,7 @@ public class SuperOrbsPlugin extends Plugin
 			defaultKeys.put(o, key);
 			var want = b.defaultLocation(home);
 			if (want != null && o instanceof OrbGroupOverlay)
-			{
 				want = clearOfMenu(n, (OrbGroupOverlay) o, want, givenBack, keepClear, shape, width, height);
-			}
 			if (want != null && !want.equals(pref))
 			{
 				o.setPreferredLocation(want);
@@ -3370,7 +3416,7 @@ public class SuperOrbsPlugin extends Plugin
 		var was = shownMinimapCover;
 		// another window mode or layout: that minimap was never shown here
 		if (was == null || mode != shownMinimapMode || !config.hideMinimap())
-			return now;
+			return ownPlaces ? NativeOrbs.minimapCover(g.minimaps(), true) : now; // with two sets nothing moves when it is hidden
 		if (width != shownMinimapCanvasWidth)
 		{
 			// the window changed while hidden: the minimap keeps to the right edge
@@ -3396,7 +3442,7 @@ public class SuperOrbsPlugin extends Plugin
 		{
 			var globe = n.mapObstacles(GameParts.Part.WORLD_MAP, shown);
 			// the round minimap too: a column from the hitpoints orb's home ran down over it
-			List<Rectangle> minimap = gameParts == null ? emptyList()
+			List<Rectangle> minimap = gameParts == null ? emptyList() : ownPlaces ? steadyMinimapCover(gameParts)
 														: NativeOrbs.minimapCover(gameParts.minimaps());
 			// the game's own compass (Show compass orb off): a ring on it is refused, frame after frame
 			List<Rectangle> compass = shown.contains(COMPASS) ? emptyList() : n.compassObstacles();
@@ -3418,7 +3464,7 @@ public class SuperOrbsPlugin extends Plugin
 					stamp = ((OrbGroupOverlay) overlay).layoutStamp();
 			}
 		}
-		var menu = group ? menu(width, height) : null;
+		var menu = group ? besideInventory.box(client, width, height) : null;
 		List<Object> key = keepClear.isEmpty() && menu == null ? emptyList()
 											   : Arrays.asList(keepClear, menu, EnumSet.copyOf(givenBack), width, height, frameLook, stamp);
 		if (!key.equals(lastKeepClear))
@@ -3455,47 +3501,20 @@ public class SuperOrbsPlugin extends Plugin
 			if (groupClearAt(rings.apply(at), givenBack, keepClear, buttons, shape, width, height))
 				return at;
 		}
+		// large bars: the nearest clear spot is further away than that
 		var far = everywhere ? SingleSpots.anywhere(want, width, height, at -> groupClearAt(rings.apply(at), givenBack, keepClear, buttons, shape, width, height)) : null;
 		return far == null ? want : far;
 	}
 
-	/** Classic's side menu as last read, from the canvas's bottom right corner. */
-	private Rectangle menuSeen;
-	private List<Integer> menuKey = emptyList();
-	/** How often it is still read: a few times after a change, then once per game tick. */
-	private int menuReads;
-
-	/** Its place on this canvas, where the game takes every click; null in Modern and while not known. */
-	private Rectangle menu(int width, int height)
-	{
-		int layout = client.getTopLevelInterfaceId();
-		if (layout != InterfaceID.TOPLEVEL_OSRS_STRETCH)
-		{
-			menuSeen = null;
-			menuKey = emptyList();
-			return null;
-		}
-		var now = List.of(layout, client.getVarcIntValue(VarClientID.TOPLEVEL_PANEL), width, height);
-		if (!now.equals(menuKey))
-			menuReads = 5;
-		menuKey = now;
-		if (menuReads > 0)
-		{
-			menuReads--;
-			var w = client.getWidget(ToplevelOsrsStretch.SIDE_MENU);
-			var b = w == null || menuSeen != null && w.isHidden() ? null : w.getBounds();
-			if (b != null && !b.isEmpty() && new Rectangle(width, height).contains(b))
-				menuSeen = new Rectangle(b.x - width, b.y - height, b.width, b.height);
-		}
-		return menuSeen == null ? null : new Rectangle(width + menuSeen.x, height + menuSeen.y, menuSeen.width, menuSeen.height);
-	}
-
-	/** {@link #clearOfGivenBack}, and where that lies under the menu, the clear spot off it nearest to the game's orb. */
+	/**
+	 * {@link #clearOfGivenBack}, and where that lies under the inventory (Classic: the side menu), whose box takes every
+	 * click, the clear spot off it nearest to the game's own orb. Closed it counts as well: nothing moves when it opens.
+	 */
 	private Point clearOfMenu(NativeOrbs n, OrbGroupOverlay group, Point want, Set<Orb> givenBack,
 							  List<Rectangle> keepClear, OrbShape shape, int width, int height)
 	{
-		var at = keepClear.isEmpty() ? want : clearOfGivenBack(n, group, want, givenBack, keepClear, shape, width, height, rescue);
-		var menu = menu(width, height);
+		var at = keepClear.isEmpty() ? want : clearOfGivenBack(n, group, want, givenBack, keepClear, shape, width, height, rescue || frameLook == OrbLook.BARS);
+		var menu = besideInventory.box(client, width, height);
 		if (menu == null || group.boundsAt(width, height).apply(at).values().stream().noneMatch(menu::intersects))
 			return at;
 		List<Rectangle> all = new ArrayList<>(keepClear);
@@ -3637,6 +3656,82 @@ public class SuperOrbsPlugin extends Plugin
 		groupSeeds = emptyMap();
 	}
 
+	/** Ungrouped: the orbs of the other set, or of both, are still to start where their own group stood. */
+	private boolean splitDue;
+	/** The set that has its starts since then (true: the second), or null. */
+	private Boolean splitDone;
+
+	/**
+	 * In the first frame after ungrouping that lays the orbs out: each set's orbs start where its own group would stand now,
+	 * at its saved spot or else at its automatic one, on this canvas and in this profile.
+	 */
+	private void splitGroups(NativeOrbs n, Map<Orb, Point> statusHomes, Set<Orb> givenBack, Set<Orb> shown, OrbShape shape, int width, int height)
+	{
+		splitDue = false;
+		for (boolean second : new boolean[] {false, true})
+		{
+			boolean inUse = second == secondPlaces;
+			if (splitDone != null && splitDone == second || !inUse && second && configManager.getConfiguration(GROUP, SECOND_MADE) == null)
+				continue;
+			var group = new OrbGroupOverlay(config, overlaySource);
+			group.useSecondPlaces(second);
+			group.useMapControls(mapControls);
+			group.setPreferredLocation(configManager.getConfiguration(RUNELITE_GROUP, group.getName() + "_preferredLocation", Point.class));
+			Map<Orb, Rectangle> faces;
+			var origin = rlSetting(group.getName() + "_origin");
+			var part = partOrigin(origin);
+			// tied to the minimap's container, which we stretch over the window: as if it was never dragged
+			if ("MINIMAP".equals(origin))
+				group.setPreferredLocation(null);
+			var at = group.getPreferredLocation();
+			if (at != null && part != null)
+				faces = group.boundsAt(width, height).apply(new Point(part.x + at.x, part.y + at.y));
+			else if (at != null)
+			{
+				var saved = new CanvasPlacement(configManager, group);
+				saved.refresh(width, height);
+				group.useCanvasPlacement(saved);
+				faces = group.nextBounds(width, height);
+			}
+			else
+			{
+				var home = statusHomes.getOrDefault(group.anchorOrb(), n.homeCentre(group.anchorOrb()));
+				var want = group.defaultLocation(home);
+				if (want == null)
+					continue;
+				faces = group.boundsAt(width, height).apply(clearOfMenu(n, group, want, givenBack, keepClearOf(n, givenBack, shown, true, width, height), shape, width, height));
+			}
+			if (inUse)
+				overlays.forEach(o -> startWhereTheGroupHadIt(o, faces));
+			else
+				faces.forEach((orb, face) -> seedOtherSet(orb, faces));
+		}
+	}
+
+	/** The side panel or the chat box, if RuneLite ties a spot to it ("Overlay Origin"); null for any other spot. */
+	private Rectangle partOrigin(String origin)
+	{
+		boolean modern = client.getTopLevelInterfaceId() == InterfaceID.TOPLEVEL_PRE_EOC;
+		int id = "SIDEPANEL".equals(origin) ? modern ? ToplevelPreEoc.SIDE_CONTAINER : ToplevelOsrsStretch.SIDE_MENU
+			: "CHATBOX".equals(origin) ? modern ? ToplevelPreEoc.CHAT_CONTAINER : ToplevelOsrsStretch.CHAT_CONTAINER : 0;
+		var w = id == 0 ? null : client.getWidget(id);
+		return w == null ? null : w.getBounds();
+	}
+
+	/** The set not in use has no overlays now: its orb's start is saved by one that is never drawn, if nothing is saved yet. */
+	private void seedOtherSet(Orb orb, Map<Orb, Rectangle> faces)
+	{
+		var single = newSingle(orb);
+		single.useSecondPlaces(!secondPlaces);
+		var name = single.getName();
+		if (rlSetting(name + "_preferredLocation") != null || configManager.getConfiguration(GROUP, name + "DragAnchor") != null)
+			return;
+		configManager.setConfiguration(GROUP, name + "FaceBox", "1");
+		single.setBounds(new Rectangle(faces.get(orb)));
+		trackCanvasPosition(single).legacyInset(single::legacyInset);
+		startWhereTheGroupHadIt(single, faces);
+	}
+
 	/**
 	 * A single ring's or bar's RuneLite box is its face. A spot saved by an older version was the painted box's corner:
 	 * it is moved once by the face's inset (the face stays on the same pixels), and a marker in the profile says so.
@@ -3732,10 +3827,13 @@ public class SuperOrbsPlugin extends Plugin
 		var cover = barsNow && gameParts != null ? steadyMinimapCover(gameParts) : Collections.<Rectangle>emptyList();
 		singleSettle.barsAvoid(cover, minimapCovers ? cover : emptyList());
 		var panel = sidePanel();
-		List<Rectangle> panelList = panel == null ? emptyList() : List.of(panel);
-		singleSettle.autoAvoid(panelList);
-		singleSettle.menu = menu(width, height);
-		singleSettle.snapTo(panel == null ? panelList : List.of(panelFrame(panel)));
+		var box = besideInventory.box(client, width, height);
+		var kept = panel;
+		// Modern: closed as when open, so that opening it moves nothing (its frame is 6 pixels wide)
+		if (panel == null && box != null && client.getTopLevelInterfaceId() == InterfaceID.TOPLEVEL_PRE_EOC)
+			kept = new Rectangle(box.x + 6, box.y + 6, box.width - 12, box.height - 12);
+		singleSettle.autoAvoid(kept == null ? emptyList() : List.of(kept), box);
+		singleSettle.snapTo(panel == null ? emptyList() : List.of(panelFrame(panel)));
 		updateSnapScale();
 		if (!profileLoading())
 			singleSettle.join(singles, this::footprint, width, height);
@@ -3751,7 +3849,8 @@ public class SuperOrbsPlugin extends Plugin
 	/** On-screen pixels per game pixel (Stretched Mode draws the game larger); 1 otherwise. */
 	private void updateSnapScale()
 	{
-		singleSettle.snapping(config.snapWhenDragging());
+		var drag = singleDrag.motion();
+		singleSettle.snapping(config.snapWhenDragging() && (drag == null || !drag.dropped || drag.moved));
 		if (!client.isStretchedEnabled())
 		{
 			singleSettle.screenScale(1);
@@ -3913,7 +4012,6 @@ public class SuperOrbsPlugin extends Plugin
 		Map<Orb, Rectangle> groupSpots = new EnumMap<>(Orb.class);
 		for (Overlay o : overlays)
 		{
-			canvasPositions.remove(o.getName());
 			if (o instanceof OrbGroupOverlay)
 			{
 				groupSpots.putAll(plannedFaces); // also a ring not drawn now (under an open bank)
@@ -3940,6 +4038,11 @@ public class SuperOrbsPlugin extends Plugin
 				}
 			}
 		}
+		boolean split = !overlays.isEmpty() && overlays.get(0) instanceof OrbGroupOverlay && !config.groupOrbs() && pendingProfile.get() == null && !profileLoading();
+		boolean wasSecond = secondPlaces;
+		canvasPositions.keySet().retainAll(Set.of("SuperOrbsMinimap"));
+		secondPlaces = secondPlacesWanted();
+		makeSecondPlaces();
 		removeOverlays();
 		singleDrag.cancel();
 		previewOverlay = null;
@@ -3965,7 +4068,16 @@ public class SuperOrbsPlugin extends Plugin
 		}
 		for (Overlay o : overlays)
 			configureOrbOverlay(o);
-		groupSeeds = pendingProfile.get() == null && !profileLoading() ? groupSpots : emptyMap();
+		// not taken up yet: they stay for another rebuild in the same frame, in the same set
+		if (split || wasSecond != secondPlaces && !groupSeeds.isEmpty())
+		{
+			groupSeeds = split && wasSecond == secondPlaces ? groupSpots : emptyMap();
+			splitDone = groupSeeds.isEmpty() ? null : (Boolean) secondPlaces;
+		}
+		// still due after another rebuild before the orbs were seen, in this profile
+		splitDue = split || splitDue && !grouped && pendingProfile.get() == null && !profileLoading();
+		if (!splitDue)
+			groupSeeds = emptyMap();
 		overlayView = unmodifiableList(new ArrayList<>(overlays));
 		builtGrouped = grouped; // published with the overlay list it was built for
 	}
@@ -4054,6 +4166,7 @@ public class SuperOrbsPlugin extends Plugin
 			}
 		});
 		orb.usePlacement(() -> vanillaFixed ? null : appliedRings);
+		orb.useSecondPlaces(secondPlaces);
 		if (overlay.isMovable())
 		{
 			var position = trackCanvasPosition(overlay);
@@ -4106,6 +4219,132 @@ public class SuperOrbsPlugin extends Plugin
 		}
 		if (changed)
 			overlayView = unmodifiableList(new ArrayList<>(overlays));
+	}
+
+	/** "Own places while hidden": the second set of places is in use. */
+	private boolean secondPlaces;
+	/** The switch itself, read when it changes. */
+	private boolean ownPlaces;
+	/** A setting that decides the set of places changed. */
+	private volatile boolean placesDue;
+	/** The overlays of the set not in use, off the screen; null until the first change of sets. */
+	private List<Overlay> otherOverlays;
+	private SingleSettle otherSettle;
+	private List<Object> otherMissing;
+	private boolean otherExact;
+	/** Marks a profile whose second set was made. */
+	private static final String SECOND_MADE = "SuperOrbsSecondPlaces";
+
+	private boolean secondPlacesWanted()
+	{
+		ownPlaces = config.ownPlacesWhileHidden();
+		return ownPlaces && config.hideMinimap();
+	}
+
+	/**
+	 * A drag, a resize or a reset ends in the set of places it began in. RuneLite holds the overlay it was pressed on for as
+	 * long as the drag hotkey is down; a bar's new size is saved a moment after that.
+	 */
+	private boolean placing()
+	{
+		return singleDrag.motion() != null || singleDrag.modifierHeld() || singleDrag.resetWaits() || overlays.stream().anyMatch(o -> o instanceof SingleOrbOverlay && o.getPreferredSize() != null);
+	}
+
+	/**
+	 * Client thread, before a frame is laid out: the other set of places from now on. Each set has its own overlays with
+	 * their own names and remembers how it was settled, so an orb is drawn at its new place in this very frame.
+	 */
+	private void switchPlaces()
+	{
+		var from = new ArrayList<>(overlays);
+		var to = otherOverlays;
+		var settle = singleSettle;
+		// the layout an orb was missing in (null: none), see rescueMissing
+		var missing = rescue ? missingKey : null;
+		boolean exact = exactButtons;
+		secondPlaces = !secondPlaces;
+		makeSecondPlaces();
+		for (Overlay o : from)
+			overlayManager.remove(o);
+		overlays.clear();
+		if (to == null)
+		{
+			singleSettle = settle.copy();
+			for (Overlay o : from)
+				overlays.add(otherOverlay((OrbBounds) o));
+		}
+		else
+		{
+			singleSettle = otherSettle;
+			singleSettle.resume();
+			rescue = otherMissing != null;
+			missingKey = otherMissing;
+			exactButtons = otherExact;
+			for (Overlay o : to)
+			{
+				// RuneLite loads the saved spot of an overlay it adds: one never saved stands where we had put it
+				var at = o.getPreferredLocation();
+				overlayManager.add(o);
+				o.setPreferredLocation(at);
+				overlays.add(o);
+			}
+		}
+		otherOverlays = from;
+		otherSettle = settle;
+		otherMissing = missing;
+		otherExact = exact;
+		overlayView = unmodifiableList(new ArrayList<>(overlays));
+		missingFor = acrossFor = 0;
+		lastFreePositions.clear();
+		defaultKeys.clear();
+		playerMoved = true;
+	}
+
+	/** The overlay of this orb (or the group) for the set now in use, the first time: at its saved spot, else as this one. */
+	private OrbBounds otherOverlay(OrbBounds from)
+	{
+		Orb orb = from.anchorOrb();
+		var made = from instanceof OrbGroupOverlay ? new OrbGroupOverlay(config, overlaySource, () -> clock.getAsLong()) : newSingle(orb);
+		made.takeOver(from);
+		configureOrbOverlay(made);
+		var spot = defaults.get(from);
+		if (made.getPreferredLocation() == null && spot != null && spot.equals(singleSettle.wanted(orb, from.getPreferredLocation())))
+		{
+			// moved in neither set: it follows the game's orb, or stands where we made room for it
+			made.setPreferredLocation(new Point(from.getPreferredLocation()));
+			defaults.put(made, spot);
+		}
+		else
+			singleSettle.forget(orb);
+		return made;
+	}
+
+	/** Once per profile, when it is first needed: the second set starts as a copy of everything saved for the first. */
+	private void makeSecondPlaces()
+	{
+		if (!secondPlaces || profileLoading() || configManager.getConfiguration(GROUP, SECOND_MADE) != null)
+			return;
+		List<String> names = new ArrayList<>(List.of("SuperOrbsGroup"));
+		for (Orb o : Orb.values())
+			names.add("SuperOrbs" + o);
+		for (String name : names)
+		{
+			for (String field : new String[] {"_preferredLocation", "_origin", "_originX", "_originY"})
+				copySetting(RUNELITE_GROUP, name, field);
+			for (String field : new String[] {"CanvasAnchor", "DragAnchor", "FaceBox"})
+				copySetting(GROUP, name, field);
+			// a spot from before the box was the face is still to be moved once (see faceBoxOnce); no spot, nothing to move
+			if (rlSetting(name + "_preferredLocation") == null)
+				configManager.setConfiguration(GROUP, name + OrbBounds.SECOND + "FaceBox", "1");
+		}
+		configManager.setConfiguration(GROUP, SECOND_MADE, "1");
+	}
+
+	private void copySetting(String group, String name, String field)
+	{
+		String value = configManager.getConfiguration(group, name + field);
+		if (value != null)
+			configManager.setConfiguration(group, name + OrbBounds.SECOND + field, value);
 	}
 
 	private CanvasPlacement trackCanvasPosition(Overlay overlay)
@@ -4356,6 +4595,7 @@ public class SuperOrbsPlugin extends Plugin
 				{
 					faceBoxChecked.clear();
 					registerOverlays();
+					plannedFaces = emptyMap(); // the other profile's
 					if (pendingProfile.compareAndSet(change, null))
 					{
 						// Migrate loaded spots immediately. Missing spots are checked before the first layout.
@@ -4407,6 +4647,8 @@ public class SuperOrbsPlugin extends Plugin
 		}
 		overlays.clear();
 		overlayView = emptyList();
+		otherOverlays = null;
+		otherSettle = null;
 	}
 
 	/** Everything the default spot is computed from; compared field by field, no string building per frame. */
@@ -4542,6 +4784,8 @@ public class SuperOrbsPlugin extends Plugin
 			opacity = config.opacity();
 		if ("hideMinimap".equals(key) || "hideWorldMap".equals(key) || "minimapToggleMenu".equals(key))
 			hiddenNoteCheck = true;
+		if ("hideMinimap".equals(key) || "ownPlacesWhileHidden".equals(key))
+			placesDue = true;
 		invalidateLayout();
 		if ("lowHpPercent".equals(key) || "lowHpNotify".equals(key))
 			hpDirty = true;
@@ -4580,16 +4824,18 @@ public class SuperOrbsPlugin extends Plugin
 			return;
 		if ("preset".equals(key))
 		{
-			applyPreset(config.preset());
+			applyPreset(config.preset(), e.getOldValue());
 			return;
 		}
+		if ("quickBars".equals(key) && e.getOldValue() != null)
+			write(keep("ownBars", QuickBars.settings(""), QuickBars.settings(e.getOldValue())) + QuickBars.settings(e.getNewValue()));
 		var active = config.preset();
 		if (active == Preset.CUSTOM)
 			return;
 		var wanted = Preset.values(active).get(key);
 		if (wanted != null && !wanted.equals(e.getNewValue()))
 		{
-			configManager.setConfiguration(GROUP, "preset", Preset.CUSTOM);
+			ourWrites(() -> configManager.setConfiguration(GROUP, "preset", Preset.CUSTOM));
 		}
 	}
 
@@ -4717,10 +4963,52 @@ public class SuperOrbsPlugin extends Plugin
 		}
 	}
 
-	private void applyPreset(Preset p)
+	/** RuneLite's Reset sets the defaults in any order, so "Quick bars" may bring kept values back on the way: once more, with nothing kept. */
+	@Override
+	public void resetConfiguration()
 	{
-		var values = Preset.values(p);
-		ourWrites(() -> values.forEach((key, value) -> configManager.setConfiguration(GROUP, key, value)));
+		for (String kept : List.of("ownTicks", "ownBars"))
+			configManager.unsetConfiguration(GROUP, kept);
+		configManager.setDefaultConfiguration(config, true);
+	}
+
+	/** Picking Custom returns what a preset replaced; a tick newer than that is as in Minimal. */
+	private void applyPreset(Preset p, String was)
+	{
+		var kept = own("ownTicks");
+		if ("CUSTOM".equals(was))
+			keep("ownTicks", "" + Preset.values(p), "");
+		write(p == Preset.CUSTOM && kept != null ? Preset.values(Preset.MINIMAL) + kept : "" + Preset.values(p));
+	}
+
+	/** Keeps the player's values of these settings under a name and returns them: today's, or for one still as we had set it the value kept before. */
+	private String keep(String in, String of, String had)
+	{
+		var kept = read(own(in));
+		var own = read(of);
+		own.replaceAll((k, v) -> own(k).equals(read(had).get(k)) ? kept.getOrDefault(k, own(k)) : own(k));
+		configManager.setConfiguration(GROUP, in, "" + own);
+		return "" + own;
+	}
+
+	private String own(String key)
+	{
+		return configManager.getConfiguration(GROUP, key);
+	}
+
+	/** Settings as one or more maps print them; of two values the last counts. */
+	private Map<String, String> read(String of)
+	{
+		var out = new LinkedHashMap<String, String>();
+		var s = ("" + of).split("\\W+");
+		for (int i = s.length % 2; i < s.length; i += 2)
+			out.put(s[i], s[i + 1]);
+		return out;
+	}
+
+	private void write(String of)
+	{
+		ourWrites(() -> read(of).forEach((k, v) -> configManager.setConfiguration(GROUP, k, v)));
 	}
 
 	// ---- flick trainer, metronome, prayer bar (all off by default; each fails alone) ----

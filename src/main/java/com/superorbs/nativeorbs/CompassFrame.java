@@ -25,7 +25,8 @@ final class CompassFrame
 		this.sprites = sprites;
 	}
 
-	boolean suppress(Widget face, Widget minimap, int[] candidates)
+	/** False when the surround cannot be drawn without its compass: the compass then stays the game's. */
+	boolean suppress(Widget face, Widget minimap, int surround)
 	{
 		var cut = WidgetGeometry.bounds(face);
 		cut.grow(6, 6);
@@ -33,11 +34,8 @@ final class CompassFrame
 		if (!map.isEmpty())
 			map.grow(5, 5);
 		Map<Widget, Boolean> checked = new IdentityHashMap<>();
-		for (int id : candidates)
-		{
-			if (!suppress(client.getWidget(id), cut, map, checked))
-				return false;
-		}
+		if (!suppress(client.getWidget(surround), cut, map, checked))
+			return false;
 		var parent = face.getParent();
 		for (int depth = 0; parent != null && depth < 2; depth++, parent = parent.getParent())
 		{
@@ -138,21 +136,14 @@ final class CompassFrame
 		if (!applied.isEmpty())
 		{
 			var overrides = client.getWidgetSpriteOverrides();
-			for (Map.Entry<Widget, Override> entry : overrides == null ? java.util.Collections.<Widget, Override>emptyMap().entrySet()
-				: applied.entrySet())
+			if (overrides != null)
 			{
-				var frame = entry.getValue();
-				Failsafe.quietly(() -> {
-					int id = entry.getKey().getId();
+				applied.forEach((widget, frame) -> Failsafe.quietly(() -> {
 					if (frame.previous == null)
-					{
-						overrides.remove(id, frame.replacement);
-					}
+						overrides.remove(widget.getId(), frame.replacement);
 					else
-					{
-						overrides.replace(id, frame.replacement, frame.previous);
-					}
-				});
+						overrides.replace(widget.getId(), frame.replacement, frame.previous);
+				}));
 			}
 			applied.clear();
 		}

@@ -44,9 +44,17 @@ public class OrbGroupOverlay extends OrbBounds
 	}
 
 	@Override
-	public String getName()
+	String baseName()
 	{
 		return "SuperOrbsGroup";
+	}
+
+	@Override
+	public void takeOver(OrbBounds from)
+	{
+		super.takeOver(from);
+		requested = ((OrbGroupOverlay) from).requested;
+		unplaced = ((OrbGroupOverlay) from).unplaced;
 	}
 
 	@Override

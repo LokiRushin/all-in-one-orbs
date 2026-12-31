@@ -60,7 +60,7 @@ public final class OrbTooltips extends Overlay
 	private final Runnable step;
 
 	/** The game's mouse-over action text in the top-left corner ("Activate Quick-prayers / 2 more options"). */
-	static final List<Rectangle> MOUSE_OVER_TEXT = java.util.Collections.singletonList(new Rectangle(0, 0, 400, 22));
+	static final List<Rectangle> MOUSE_OVER_TEXT = Collections.singletonList(new Rectangle(0, 0, 400, 22));
 
 	private Orb dwellOrb;
 	private long dwellStart;
@@ -231,6 +231,8 @@ public final class OrbTooltips extends Overlay
 		{
 		case HP:
 			text = config.hpTooltip() ? hpText(v) : null;
+			if (config.safetyMarks())
+				text = safety(safety(safety(text, "Redemption", v.redemptionAt), "Ring of life", v.lifeAt), "Phoenix necklace", v.phoenixAt);
 			break;
 		case PRAYER:
 			boolean timeOnly = config.prayerTextMode() == PrayerTextMode.TIME_ONLY && config.showNumber_PRAYER() && v.anyPrayerOn && v.prayerSeconds.isPresent();
@@ -440,7 +442,7 @@ public final class OrbTooltips extends Overlay
 				{canvas.y + canvas.height - (around.y + around.height), 2},
 				{around.y - canvas.y, 3},
 			};
-			java.util.Arrays.sort(sides, (a, b) -> Integer.compare(b[0], a[0]));
+			Arrays.sort(sides, (a, b) -> Integer.compare(b[0], a[0]));
 			for (int[] side : sides)
 			{
 				var at = beside(side[1], around, near, size, canvas);
@@ -532,6 +534,11 @@ public final class OrbTooltips extends Overlay
 		return exact && ticks > 0 ? before + clock(ticks) : before + "?" + EST;
 	}
 
+	private static String safety(String text, String name, int at)
+	{
+		return at <= 0 ? text : (text == null ? "" : text + BR) + name + ": " + at + " hitpoints";
+	}
+
 	/** Hitpoints: the next poison or venom hit (damage, when, when it wears off) and the next hitpoint change. */
 	static String hpText(Vitals v)
 	{
@@ -572,9 +579,9 @@ public final class OrbTooltips extends Overlay
 		{
 			var s = v.prayerSeconds;
 			line(b, "Time left: " + (s.isPresent() ? seconds(s.getAsInt()) : "?") + EST);
-			if (v.regenPotionActive)
-				line(b, "Drain only. Potion restores extra points.");
 		}
+		if (v.potionTicks > 0)
+			line(b, "Prayer regeneration: " + clock(v.potionTicks));
 		// an item RuneLite has no stats for counts 0 here: the sum is then labelled, never shown as exact (R5)
 		line(b, "Prayer bonus: " + (v.prayerBonus >= 0 ? "+" : "") + v.prayerBonus + (v.prayerBonusKnown ? "" : EST));
 		return b.toString();
@@ -584,37 +591,23 @@ public final class OrbTooltips extends Overlay
 	static String specText(Vitals v)
 	{
 		var b = new StringBuilder();
-		int e = v.specEnergy;
-		int period = max(1, v.specRegenPeriod);
+		int e = v.specRaw;
 		boolean exact = v.specRegenExact;
 		if (v.soulreaperWielded)
 			line(b, "Soulreaper stacks: " + v.soulStacks + "/5");
 		if (v.rondacheWorn)
 			line(b, "Rondache charges: " + v.rondacheCharges + "/20 (10 per attack)");
-		var costOf = v.weaponHasSpecial && !v.soulreaperWielded ? v.weaponCost : OptionalInt.empty();
-		if (costOf.isPresent() && costOf.getAsInt() > 0)
+		int cost = v.specCost();
+		if (cost > 0)
 		{
-			int cost = costOf.getAsInt();
-			// the dragon hasta (the only 5 %) uses the whole bar at once
-			int most = cost == 5 ? 1 : 100 / cost;
-			int ready = min(most, e / cost);
+			int ready = v.specials(e);
 			line(b, "Energy for " + ready + (ready == 1 ? " special attack" : " special attacks"));
-			if (e < 100 && ready < most)
-			{
-				int ticks = ticksToReach(e, cost * (ready + 1), v.specRegenTicks, period);
-				line(b, timed("Energy for another in ", ticks, exact));
-			}
+			if (e < 1000 && ready < v.specials(1000))
+				line(b, timed("Energy for another in ", v.ticksToReach(cost * (ready + 1)), exact));
 		}
-		if (e < 100)
-			line(b, timed("Full energy in ", ticksToReach(e, 100, v.specRegenTicks, period), exact));
+		if (e < 1000)
+			line(b, timed("Full energy in ", v.ticksToReach(1000), exact));
 		return b.length() == 0 ? null : b.toString();
-	}
-
-	/** Ticks until the energy reaches the target in +10 % steps: the step pending now, then whole periods. */
-	private static int ticksToReach(int energy, int target, int ticksLeft, int period)
-	{
-		int steps = (target - energy + 9) / 10;
-		return steps <= 0 ? 0 : max(1, ticksLeft) + (steps - 1) * period;
 	}
 
 	/** Run: time to empty while running and to full while resting (core Run Energy's drain; OSRS Wiki's recovery), and the weight. */
@@ -647,7 +640,7 @@ public final class OrbTooltips extends Overlay
 	{
 		var worn = client.getItemContainer(InventoryID.WORN);
 		var items = worn == null ? new Item[0] : worn.getItems();
-		return runText(v.runEnergyRaw, client.getWeight(), client.getBoostedSkillLevel(Skill.AGILITY), v.stamina,
+		return (v.staminaTicks > 0 ? "Stamina: " + clock(v.staminaTicks) + BR : "") + runText(v.runEnergyRaw, client.getWeight(), client.getBoostedSkillLevel(Skill.AGILITY), v.stamina,
 							 worn != null && worn.count(RING_OF_ENDURANCE) == 1, enduranceCharges.get(), gracefulBoost(items));
 	}
 

@@ -49,7 +49,7 @@ public class SingleOrbOverlay extends OrbBounds
 	{
 		layoutFrame = frames.getAsLong();
 		measure();
-		setResizable(frameBars && isMovable());
+		setResizable(frameBars && isMovable() && beside == null);
 		setMinimumSize(8); // RuneLite's 32 px would stop a thin bar from being resized
 		return planned.containsKey(orb) ? singletonMap(orb, frameFoot.faceAt(requestedX, requestedY)) : emptyMap();
 	}
@@ -111,11 +111,11 @@ public class SingleOrbOverlay extends OrbBounds
 		var size = new Dimension(request);
 		if (size.width != previous.width)
 		{
-			size.width = settle.resizeSpan(orb, previous, faces, true, left, size.width, width);
+			size.width = settle.resizeSpan(orb, previous, faces, true, left, size.width, width, BarSizes.upright(config, orb) ? null : config);
 		}
 		if (size.height != previous.height)
 		{
-			size.height = settle.resizeSpan(orb, previous, faces, false, top, size.height, height);
+			size.height = settle.resizeSpan(orb, previous, faces, false, top, size.height, height, BarSizes.upright(config, orb) ? config : null);
 		}
 		var values = settings(size);
 		var actual = BarGeometry.face(BarSizes.upright(config, orb), values[0], values[1],
@@ -137,6 +137,8 @@ public class SingleOrbOverlay extends OrbBounds
 	{
 		if (!asBar)
 			return Footprint.orb(scale);
+		if (beside != null)
+			return Footprint.bar(beside.getSize(), scale);
 		var resized = resizedSettings();
 		var face = resized == null ? BarSizes.face(config, orb, scale)
 								   : BarGeometry.face(BarSizes.upright(config, orb), resized[0], resized[1], scale);
@@ -160,13 +162,13 @@ public class SingleOrbOverlay extends OrbBounds
 
 	public boolean hasLegacyDrag()
 	{
-		return resizeFace == null && canvasPlacement != null && canvasPlacement.hasLegacyDrag();
+		return beside == null && resizeFace == null && canvasPlacement != null && canvasPlacement.hasLegacyDrag();
 	}
 
 	/** {@link CanvasPlacement#dragEdge}; -1 as well while the bar is being resized. */
 	public int dragEdge(boolean vertical)
 	{
-		return resizeFace != null || canvasPlacement == null ? -1 : canvasPlacement.dragEdge(vertical);
+		return beside != null || resizeFace != null || canvasPlacement == null ? -1 : canvasPlacement.dragEdge(vertical);
 	}
 
 	public boolean savedAt(int size, boolean vertical)
@@ -179,8 +181,26 @@ public class SingleOrbOverlay extends OrbBounds
 		canvasPlacement.reanchor(vertical, edge, width, height);
 	}
 
+	/** The bar's place beside the inventory while it keeps to it, else null. Its saved place and size stay as they are. */
+	private volatile Rectangle beside;
+	private boolean turned;
+	private final OrbStateSource besideSource = (o, now) -> source.state(o, now).map(s -> s.turned == turned ? s : s.toBuilder().turned(turned).build());
+
+	public void beside(Map<Orb, Rectangle> faces, Map<Orb, InventorySide> sides)
+	{
+		beside = faces.get(orb);
+		turned = BarGeometry.vertical(orb) == (sides.get(orb) == InventorySide.ABOVE);
+	}
+
+	public boolean beside()
+	{
+		return beside != null;
+	}
+
 	public Point savedLocation(int width, int height)
 	{
+		if (beside != null)
+			return beside.getLocation();
 		if (resizeFace != null)
 			return resizeFace.getLocation();
 		return canvasPlacement == null ? null : canvasPlacement.at(width, height);
@@ -232,9 +252,19 @@ public class SingleOrbOverlay extends OrbBounds
 	}
 
 	@Override
-	public String getName()
+	String baseName()
 	{
 		return "SuperOrbs" + orb;
+	}
+
+	@Override
+	public void takeOver(OrbBounds from)
+	{
+		super.takeOver(from);
+		var other = (SingleOrbOverlay) from;
+		rendered = other.rendered;
+		requestedX = other.requestedX;
+		requestedY = other.requestedY;
 	}
 
 	@Override
@@ -246,7 +276,8 @@ public class SingleOrbOverlay extends OrbBounds
 	@Override
 	public Point defaultLocation(Point canvasCentre)
 	{
-		var f = footprintNow();
+		// a bar beside the inventory goes back to its own size here
+		var f = beside == null ? footprintNow() : Footprint.bar(BarSizes.face(config, orb, BarSizes.scale(config)), 1);
 		return at(new Point(f.faceWidth / 2, f.faceHeight / 2), canvasCentre);
 	}
 
@@ -270,7 +301,7 @@ public class SingleOrbOverlay extends OrbBounds
 		long frame = frames.getAsLong();
 		if (layoutFrame != frame)
 			measure();
-		return pixels.prepare(frame, source, clock.getAsLong(), frameScale, frameHasLabel, config.reducedMotion(), hover, plan);
+		return pixels.prepare(frame, beside == null ? source : besideSource, clock.getAsLong(), frameScale, frameHasLabel, config.reducedMotion(), hover, plan);
 	}
 
 	@Override
@@ -308,7 +339,7 @@ public class SingleOrbOverlay extends OrbBounds
 		var verified = placement == null ? planned : placement.get();
 		var target = verified.get(orb);
 		// Free placements can be above widgets drawn after the normal orb overlay pass.
-		if (target == null || (!dragPreview && (canvasPlacement == null || !canvasPlacement.hasDrag() || menuOpen.getAsBoolean())))
+		if (target == null || (!dragPreview && (beside == null && (canvasPlacement == null || !canvasPlacement.hasDrag()) || menuOpen.getAsBoolean())))
 		{
 			present(g, verified, frame, requestedX, requestedY, false);
 		}

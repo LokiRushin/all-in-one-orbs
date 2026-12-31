@@ -1,5 +1,6 @@
 package com.superorbs.overlay;
 
+import com.superorbs.*;
 import com.superorbs.model.Orb;
 import com.superorbs.render.*;
 import java.awt.*;
@@ -85,6 +86,31 @@ public final class SingleSettle
 		moves.clear();
 		lastKey = null;
 		lastResult = null;
+		placed = null;
+	}
+
+	/** The same memory once more, for the other set of places to go on from. */
+	public SingleSettle copy()
+	{
+		var c = new SingleSettle();
+		c.want.putAll(want);
+		c.mine.putAll(mine);
+		c.expect.putAll(expect);
+		c.stuck.putAll(stuck);
+		c.stuckAt.putAll(stuckAt);
+		c.corrected.putAll(corrected);
+		c.order.clear();
+		c.order.addAll(order);
+		c.expectCanvas = expectCanvas;
+		c.rescue = rescue;
+		c.joined = joined;
+		return c;
+	}
+
+	/** In use again: the spots loaded meanwhile were the other set's, nothing of this one changed. */
+	public void resume()
+	{
+		joined = com.superorbs.layout.CanvasPlacement.loads;
 	}
 
 	/** Who gives way last (for tests and the log). */
@@ -105,10 +131,11 @@ public final class SingleSettle
 
 	/** What the orbs we place (not the player) keep clear of: the open side panel (owner, live 2026-12-12). */
 	private List<Rectangle> autoAvoid = emptyList();
-	/** Classic's side menu: none of the faces we place lies under it. */
-	public Rectangle menu;
-	public void autoAvoid(List<Rectangle> parts)
+	/** The inventory's place, open or closed, or Classic's side menu: none of their faces lies on it. */
+	private Rectangle menu;
+	public void autoAvoid(List<Rectangle> parts, Rectangle menu)
 	{
+		this.menu = menu;
 		autoAvoid = parts == null ? Collections.<Rectangle>emptyList() : parts;
 	}
 
@@ -179,17 +206,24 @@ public final class SingleSettle
 	private Set<Orb> placedFaces = emptySet();
 	/** Snap only the moving end, keeping the other end fixed even at the canvas boundary. */
 	int resizeSpan(Orb orb, Rectangle face, Map<Orb, Rectangle> faces, boolean horizontal,
-				   boolean start, int requested, int extent)
+				   boolean start, int requested, int extent, SuperOrbsConfig lengthwise)
 	{
 		int low = horizontal ? face.x : face.y;
 		int fixed = start ? low + (horizontal ? face.width : face.height) : low;
 		int available = start ? fixed : extent - fixed;
 		int reach = horizontal ? snapX : snapY;
 		List<Rectangle> targets = new ArrayList<>(snapTo);
+		// lengthwise (then with the settings) it also takes the length of another bar, or a side of the inventory, wherever that is
+		List<Integer> spans = new ArrayList<>();
+		snapTo.forEach(r -> Collections.addAll(spans, r.width, r.height));
 		for (Map.Entry<Orb, Rectangle> entry : faces.entrySet())
 		{
-			if (entry.getKey() != orb && placedFaces.contains(entry.getKey()))
-				targets.add(entry.getValue());
+			if (entry.getKey() == orb || !placedFaces.contains(entry.getKey()))
+				continue;
+			targets.add(entry.getValue());
+			int length = lengthwise == null ? 0 : (int) round(BarSizes.length(lengthwise, entry.getKey()) * BarSizes.scale(lengthwise));
+			if (length == entry.getValue().width || length == entry.getValue().height)
+				spans.add(length); // no orb, nor a bar beside the inventory, which has another length there
 		}
 		int result = requested;
 		int best = reach + 1;
@@ -215,6 +249,15 @@ public final class SingleSettle
 					best = distance;
 					result = span;
 				}
+			}
+		}
+		for (int span : spans)
+		{
+			int distance = abs(span - requested);
+			if (lengthwise != null && span <= available && distance <= reach * 5 / 12 && distance < best)
+			{
+				best = distance;
+				result = span;
 			}
 		}
 		return requested >= available - reach ? limit : min(limit, result);
@@ -348,6 +391,7 @@ public final class SingleSettle
 		Map<Orb, Point> prefs = new EnumMap<>(Orb.class);
 		Set<Orb> anchored = EnumSet.noneOf(Orb.class);
 		Set<Orb> legacyBars = EnumSet.noneOf(Orb.class);
+		Set<Orb> beside = EnumSet.noneOf(Orb.class); // flush to the inventory: the others make room
 		boolean ready = true;
 		long canvas = ((long) cw << 32) | (ch & 0xFFFFFFFFL);
 		if (canvas != expectCanvas)
@@ -390,6 +434,8 @@ public final class SingleSettle
 			var saved = s.savedLocation(cw, ch);
 			if (saved != null)
 			{
+				if (s.beside())
+					beside.add(o);
 				if (f.bar() && s.hasLegacyDrag())
 					legacyBars.add(o);
 				int x = f.clampFaceX(saved.x, cw, true);
@@ -463,7 +509,7 @@ public final class SingleSettle
 			// 2026-12-12: never moved to make room for another), then ours, which make room round them
 			// the latest drop gives way to everything (it settles beside what it was dropped on)
 			List<Orb> first = new ArrayList<>(order);
-			first.sort(Comparator.comparingInt(o -> stuck.containsKey(o) ? 0 : o == lastDropped ? 3 : anchored.contains(o) ? 1 : 2));
+			first.sort(Comparator.comparingInt(o -> beside.contains(o) ? -1 : stuck.containsKey(o) ? 0 : o == lastDropped ? 3 : anchored.contains(o) ? 1 : 2));
 			settled = SingleSpots.settleFootprints(first, wantCentre, sizes, feet, strips, cw, ch, shape, gap, compass,
 												   controls, barsAvoid, placedAvoid, anchored, autoAvoid, menu, rescue, legacyBars, lastDropped,
 												   rings -> snapDragged(dragged, pointer, feet.get(dragged), rings, cw, ch));
@@ -575,6 +621,23 @@ public final class SingleSettle
 		joined = com.superorbs.layout.CanvasPlacement.loads;
 		if (now == null && !loaded)
 			return;
+		List<SingleOrbOverlay> tied = new ArrayList<>(singles);
+		tied.removeIf(s -> s.anchorOrb() != now || !onInventory(s, singles, feet, cw, ch));
+		for (int i = 0; i < tied.size(); i++)
+		{
+			var a = tied.get(i);
+			for (boolean v : new boolean[] {false, true})
+			{
+				if (edge(a, feet, v) != 2)
+					a.reanchor(v, 2, cw, ch);
+			}
+			// with those that stood flush on it before; one at the top or the left stays there
+			for (SingleOrbOverlay s : singles)
+			{
+				if (!tied.contains(s) && edge(s, feet, true) > 0 && edge(s, feet, false) > 0 && flush(face(a, feet, cw, ch), face(s, feet, cw, ch)))
+					tied.add(s);
+			}
+		}
 		for (int axis = 0; axis < 2; axis++)
 		{
 			boolean v = axis == 1;
@@ -607,6 +670,28 @@ public final class SingleSettle
 		}
 	}
 
+	/** Flush on the open inventory or on a bar kept beside it, or on a face that is and hangs where the inventory does: bottom right. */
+	private boolean onInventory(SingleOrbOverlay dropped, List<SingleOrbOverlay> singles, Function<Orb, Footprint> feet, int cw, int ch)
+	{
+		if (edge(dropped, feet, true) < 0)
+			return false;
+		List<SingleOrbOverlay> group = new ArrayList<>(List.of(dropped));
+		for (int i = 0; i < group.size(); i++)
+		{
+			var a = face(group.get(i), feet, cw, ch);
+			if (snapTo.stream().anyMatch(r -> flush(a, r)) || singles.stream().anyMatch(s -> s.beside() && flush(a, face(s, feet, cw, ch))))
+				return true;
+			for (SingleOrbOverlay s : singles)
+			{
+				if (group.contains(s) || edge(s, feet, true) != 2 || edge(s, feet, false) != 2)
+					continue;
+				if (flush(a, face(s, feet, cw, ch)))
+					group.add(s);
+			}
+		}
+		return false;
+	}
+
 	/** {@link SingleOrbOverlay#dragEdge} of a face that snaps flush (a bar or a map control); -1 for a ring. */
 	private static int edge(SingleOrbOverlay s, Function<Orb, Footprint> feet, boolean v)
 	{
@@ -628,6 +713,11 @@ public final class SingleSettle
 		var a = face(b, feet, w, h);
 		var r = face(f, feet, w, h);
 		return flush(a, r, v) || (feet.apply(b.anchorOrb()).bar() && feet.apply(f.anchorOrb()).bar() && flush(a, r, !v) && (v ? a.y == r.y && a.height == r.height : a.x == r.x && a.width == r.width));
+	}
+
+	private static boolean flush(Rectangle a, Rectangle b)
+	{
+		return flush(a, b, true) || flush(a, b, false);
 	}
 
 	/** Edge to edge along the axis, side by side for at least a pixel across it. */

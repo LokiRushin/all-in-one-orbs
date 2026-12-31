@@ -1,6 +1,7 @@
 package com.superorbs.overlay;
 
 import java.awt.Point;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.util.function.*;
 import net.runelite.client.config.Keybind;
@@ -16,9 +17,12 @@ public final class SingleOrbDrag extends MouseAdapter
 		public final SingleOrbOverlay overlay;
 		public final Point centre;
 		public final boolean dropped;
+		/** False from the press until the mouse moves; a drop without it is the arrow keys' and goes exactly there. */
+		public final boolean moved;
 
-		private Motion(SingleOrbOverlay overlay, Point centre, boolean dropped)
+		private Motion(SingleOrbOverlay overlay, Point centre, boolean dropped, boolean moved)
 		{
+			this.moved = moved;
 			this.overlay = overlay;
 			this.centre = centre;
 			this.dropped = dropped;
@@ -61,6 +65,8 @@ public final class SingleOrbDrag extends MouseAdapter
 	};
 	private final HotkeyListener hotkey;
 	private volatile boolean modifier;
+	/** Shift is down. With Alt, X11 can report it as Meta, and the next key without it. */
+	private boolean shift;
 	private final Supplier<Keybind> key;
 	private Runnable onHotkey;
 	public void onHotkey(Runnable action)
@@ -75,11 +81,16 @@ public final class SingleOrbDrag extends MouseAdapter
 	{
 		return movingEye != null;
 	}
+	/** The orb pressed while Alt is held: until it is let go of the arrow keys move it, but for text being entered. */
+	public volatile SingleOrbOverlay pressed;
+	public volatile boolean typing;
 	private int attempts;
 	private static final int MAX_ATTEMPTS = 3;
 	private Point offset;
 	/** The orb's centre at the press: let go there again, nothing was dragged. */
 	private Point start;
+	/** It leaves the inventory and gets its own size back: held in its middle. */
+	private boolean besideInventory;
 	private boolean captured;
 	private boolean consumeClick;
 	private SingleOrbOverlay reset;
@@ -146,9 +157,50 @@ public final class SingleOrbDrag extends MouseAdapter
 			@Override
 			public void hotkeyReleased()
 			{
-				modifier = false;
+				modifier = shift = false;
+				pressed = null;
+			}
+
+			@Override
+			public void keyPressed(KeyEvent event)
+			{
+				super.keyPressed(event);
+				shift(event, true);
+				int held = event.getModifiersEx();
+				// `modifier` knows the drag key is down; an arrow can come without its mark (seen live), only another one blocks
+				held |= (held & KeyEvent.META_DOWN_MASK) << 1; // Alt, with Shift, can be Meta on X11
+				if (modifier && !typing && (held & ~key.get().getModifiers() & (KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK)) == 0 && nudge(event.getKeyCode() - KeyEvent.VK_LEFT, shift || event.isShiftDown() ? 10 : 1))
+					event.consume();
+			}
+
+			@Override
+			public void keyReleased(KeyEvent event)
+			{
+				super.keyReleased(event);
+				shift(event, false);
+			}
+
+			private void shift(KeyEvent event, boolean down)
+			{
+				int code = event.getKeyCode();
+				// Key Remapping can make Shift another key: its press still carries the mark
+				if (code == KeyEvent.VK_SHIFT || code == KeyEvent.VK_META || code == KeyEvent.VK_CONTROL && (!down || event.isShiftDown()))
+					shift = down;
 			}
 		};
+	}
+
+	/** One step to the left, up, right or down (0 to 3): from where the step before it goes, when no frame came between. */
+	private synchronized boolean nudge(int way, int step)
+	{
+		var ring = pressed == null ? null : pressed.lastBounds().get(pressed.anchorOrb());
+		if (way < 0 || way > 3 || ring == null || captured || pressed.beside())
+			return false;
+		var to = new Point(motion != null ? motion.centre : new Point((int) ring.getCenterX(), (int) ring.getCenterY()));
+		to.translate(way % 2 == 0 ? (way - 1) * step : 0, way % 2 == 1 ? (way - 2) * step : 0);
+		motion = new Motion(pressed, to, true, false);
+		attempts = 0;
+		return true;
 	}
 
 	public HotkeyListener hotkey()
@@ -182,6 +234,11 @@ public final class SingleOrbDrag extends MouseAdapter
 		return true;
 	}
 
+	public synchronized boolean resetWaits()
+	{
+		return reset != null;
+	}
+
 	public synchronized SingleOrbOverlay resetRequest()
 	{
 		var current = reset;
@@ -191,6 +248,7 @@ public final class SingleOrbDrag extends MouseAdapter
 
 	public synchronized void cancel()
 	{
+		pressed = null;
 		motion = null;
 		movingEye = null;
 		minimapMotion = null;
@@ -212,6 +270,7 @@ public final class SingleOrbDrag extends MouseAdapter
 		}
 		if (!modifier && !(event.isAltDown() && Keybind.ALT.equals(key.get())))
 			return event;
+		pressed = null;
 		motion = null;
 		movingEye = null;
 		minimapMotion = null;
@@ -264,7 +323,9 @@ public final class SingleOrbDrag extends MouseAdapter
 			{
 				var centre = new Point((int) ring.getCenterX(), (int) ring.getCenterY());
 				offset = new Point(centre.x - pointer.x, centre.y - pointer.y);
-				motion = new Motion(overlay, centre, false);
+				motion = new Motion(overlay, centre, false, false);
+				pressed = overlay;
+				besideInventory = overlay.beside();
 				start = centre;
 				captured = true;
 				event.consume();
@@ -335,7 +396,10 @@ public final class SingleOrbDrag extends MouseAdapter
 		}
 		else if (motion != null)
 		{
-			motion = dropped && centre.equals(start) ? null : new Motion(motion.overlay, centre, dropped);
+			boolean click = dropped && centre.equals(start);
+			if (besideInventory)
+				centre.translate(-offset.x, -offset.y);
+			motion = click ? null : new Motion(motion.overlay, centre, dropped, true);
 		}
 		event.consume();
 	}

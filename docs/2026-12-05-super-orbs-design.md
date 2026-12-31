@@ -163,6 +163,8 @@ Anti-goals (a failure even if it "works")
 >     re-arms when the value goes back above the level. Reduced motion: steady bright fill for the 3 s, no blinking.
 >     Toggles `lowHpFlash`, `lowPrayerFlash`, `lowRunFlash`, on in every preset. Prayer and run follow HP so the three
 >     warnings look the same (lead's call; the owner named HP).
+>   - 2026-12-30: the flash still lights the whole inside, but the empty part in a dark tint of the orb's colour, so the real
+>     level stays readable; the same while the special is armed, and with Reduced motion.
 >   - Round 2 rulings (lead, after the sheet): the flash lights the WHOLE inner disc (filled and empty part alike,
 >     fill colour mixed 60 % toward white; run: #FF1F1F), not just the fill, so it reads at low values where the
 >     fill is a sliver. Only HP re-flashes on a further drop while low (each hit); prayer and run flash once on
@@ -541,11 +543,14 @@ per-orb scale are not in this release and come back with their own plans).
 | Look | Reduced motion `reducedMotion` | | | |
 | Hitpoints | Hitpoint regen ring `hpRegenLine` | x | x | x |
 | Hitpoints | Low hitpoints flash `lowHpFlash` (+ `lowHpPercent`, default 20 %) | x | x | x |
+| Hitpoints | Show last hit `lastHit` | | | |
 | Hitpoints | Low hitpoints optional pulse `lowHpRim` | | | |
+| Hitpoints | Safety marks `safetyMarks` | | | |
 | Hitpoints | Next poison/venom hit line `poisonHitLine` | x | x | x |
 | Hitpoints | Poison colour `poisonColour` | x | x | x |
 | Hitpoints | Venom colour `venomColour` | x | x | x |
 | Hitpoints | Disease colour `diseaseColour` | x | x | x |
+| Hitpoints | Condition patterns `conditionPatterns` | | | |
 | Hitpoints | Colour by health `hpColourRamp` (off = pure red) | | | |
 | Hitpoints | Hitpoints hover tooltip `hpTooltip` | | x | x |
 | Prayer | Prayer time line: Points (none) / Time left / Ticks / Auto / Time only `prayerTextMode` (Points in Minimal and PvM, Time left in Everything) | | | |
@@ -574,6 +579,7 @@ per-orb scale are not in this release and come back with their own plans).
 | Special attack | Spec regen ring `specRegenLine` | x | x | x |
 | Special attack | Soulreaper axe soul stacks `specSoulStacks` | x | x | x |
 | Special attack | Rondache charges `specRondache` | x | x | x |
+| Special attack | Time to next special `nextSpecial` | | | |
 | Special attack | Hide when no special `hideSpecWithoutSpecial` | | | |
 | Special attack | Special hover tooltip `specTooltip` | | x | x |
 | Alerts & sounds | Low prayer notification `lowPrayerNotify` | | | x |
@@ -586,6 +592,7 @@ per-orb scale are not in this release and come back with their own plans).
 | Alerts & sounds | Metronome tick `metronomeTick` (+ volume) | | | |
 | Alerts & sounds | Metronome tock `metronomeTock` (+ volume) | | | |
 | Hide game parts | Hide minimap `hideMinimap` | | | |
+| | Own places while hidden `ownPlacesWhileHidden` | | | |
 | Hide game parts | Hide XP orb `hideXpOrb` | | | |
 | Hide game parts | Hide world map orb `hideWorldMap` | | | |
 | Hide game parts | Hide store orb `hideStore` | | | |

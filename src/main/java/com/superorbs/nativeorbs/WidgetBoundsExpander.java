@@ -49,24 +49,6 @@ import static com.superorbs.Failsafe.*;
  */
 public class WidgetBoundsExpander
 {
-	private static final class State
-	{
-		final int width;
-		final int height;
-		final int widthMode;
-		final int heightMode;
-		final boolean noClickThrough;
-
-		State(Widget w)
-		{
-			width = w.getOriginalWidth();
-			height = w.getOriginalHeight();
-			widthMode = w.getWidthMode();
-			heightMode = w.getHeightMode();
-			noClickThrough = w.getNoClickThrough();
-		}
-	}
-
 	/** How far the grown container reaches beyond the canvas on its top and left sides. */
 	static final int MARGIN = 64;
 	private int margin = MARGIN;
@@ -81,9 +63,9 @@ public class WidgetBoundsExpander
 	}
 
 	private final Client client;
-	private final Map<Widget, State> states = new IdentityHashMap<>();
-	/** the grown parents, with their own position settings */
-	private final Map<Widget, int[]> expanded = new IdentityHashMap<>();
+	/** Every widget touched: the grown parents and their children. */
+	private final Map<Widget, GameValues> touched = new IdentityHashMap<>();
+	private final Set<Widget> grown = Collections.newSetFromMap(new IdentityHashMap<>());
 
 	public WidgetBoundsExpander(Client client)
 	{
@@ -92,18 +74,13 @@ public class WidgetBoundsExpander
 
 	void remember(LayoutState state)
 	{
-		states.keySet().forEach(state::remember);
-	}
-
-	public boolean isEmpty()
-	{
-		return states.isEmpty();
+		touched.keySet().forEach(state::remember);
 	}
 
 	/** True while this container has been grown to the canvas and its children pinned. */
 	public boolean isGrown(Widget container)
 	{
-		return expanded.containsKey(container);
+		return grown.contains(container);
 	}
 
 	private boolean coversCanvas(Widget w)
@@ -129,62 +106,59 @@ public class WidgetBoundsExpander
 
 	private void expand(Widget parent)
 	{
-		if (expanded.containsKey(parent) || coversCanvas(parent))
+		if (grown.contains(parent) || coversCanvas(parent))
 			return;
-		expanded.put(parent, WidgetGeometry.position(parent));
+		grown.add(parent);
 		Map<Widget, Point> canvasSpots = new IdentityHashMap<>();
 		for (Widget k : WidgetGeometry.children(parent))
 			canvasSpots.put(k, WidgetGeometry.location(k));
 		for (Widget k : canvasSpots.keySet())
 		{
-			states.putIfAbsent(k, new State(k));
+			touched.computeIfAbsent(k, GameValues::new);
 			if (parent.getNoClickThrough() && k.getType() == WidgetType.LAYER)
 				write(k).setNoClickThrough(true);
 			size(k, k.getWidth(), k.getHeight());
 		}
-		states.putIfAbsent(parent, new State(parent));
+		touched.computeIfAbsent(parent, GameValues::new);
 		var outer = WidgetGeometry.bounds(parent.getParent());
-		// from MARGIN px above and left of the canvas, so a box whose ring sits at the window edge never needs a
+		// from the margin above and left of the canvas, so a box whose ring sits at the window edge never needs a
 		// negative position (and so is never clamped away from its ring)
-		WidgetGeometry.force(parent, -outer.x - margin, -outer.y - margin);
+		force(parent, -outer.x - margin, -outer.y - margin);
 		size(parent, client.getCanvasWidth() + 2 * margin, client.getCanvasHeight() + 2 * margin);
 		write(parent).setNoClickThrough(false);
 		write(parent).revalidate();
 		var now = WidgetGeometry.bounds(parent);
-		for (Map.Entry<Widget, Point> e : canvasSpots.entrySet())
-		{
-			write(e.getKey()).setForcedPosition(e.getValue().x - now.x, e.getValue().y - now.y);
-			write(e.getKey()).revalidate();
-		}
+		canvasSpots.forEach((k, at) -> {
+			write(k).setForcedPosition(at.x - now.x, at.y - now.y);
+			write(k).revalidate();
+		});
 	}
 
 	/**
-	 * Puts every widget this expander touched back: forced position off, original size, modes and click-through.
-	 * Revalidates parents first, so a child never computes against a parent that is still canvas-sized. A widget with a
-	 * step that failed keeps its record: the next restore tries again, and no growth in between takes our values for the game's.
+	 * Puts every widget this expander touched back: forced position off, original size, modes and click-through. Lays
+	 * out parents first, so a child never computes against a parent that is still canvas-sized. A widget with a step that
+	 * failed keeps its record: the next restore tries again, and no growth in between takes our values for the game's.
 	 */
 	public void restore()
 	{
 		Set<Widget> failed = Collections.newSetFromMap(new IdentityHashMap<>());
-		states.forEach((w, s) -> {
-			var at = expanded.get(w);
-			// best effort per call: a widget that throws never stops the rest
-			if (!(attempt(() -> write(w).setForcedPosition(-1, -1)) & attempt(() -> size(w, s.width, s.height, s.widthMode, s.heightMode))
-				& attempt(() -> write(w).setNoClickThrough(s.noClickThrough)) & (at == null || attempt(() -> WidgetGeometry.setPosition(w, at)))))
+		touched.forEach((w, game) -> {
+			if (!(attempt(() -> unforce(w)) & attempt(() -> game.restoreSize(w)) & attempt(() -> game.restoreClicks(w))
+				& (!grown.contains(w) || attempt(() -> game.restorePlace(w)))))
 				failed.add(w);
 		});
 		Map<Widget, Integer> depths = new IdentityHashMap<>();
-		for (Widget w : states.keySet())
+		for (Widget w : touched.keySet())
 			depths.put(w, depth(w));
-		List<Widget> byDepth = new ArrayList<>(states.keySet());
+		List<Widget> byDepth = new ArrayList<>(touched.keySet());
 		byDepth.sort(Comparator.comparingInt(depths::get));
 		for (Widget w : byDepth)
 		{
 			if (!attempt(() -> layOut(w)))
 				failed.add(w);
 		}
-		states.keySet().retainAll(failed);
-		expanded.keySet().retainAll(failed);
+		touched.keySet().retainAll(failed);
+		grown.retainAll(failed);
 	}
 
 	/**
